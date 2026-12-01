@@ -13,8 +13,8 @@
     "docs:preview": "pnpm -C docs preview"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5",
+    "@types/node": "^26.6.11",
     "vite-plus": "catalog:"
   },
-  "packageManager": "pnpm@10.33.0"
+  "packageManager": "pnpm@12.25.1"
 }

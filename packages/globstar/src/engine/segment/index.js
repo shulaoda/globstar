@@ -80,7 +80,7 @@ export class SegmentMatcher {
       return e.kind === EL_G0 ? "G0" : "G1";
     });
     const runs = [];
-    for (let i = 0; i < elems.length; ) {
+    for (let i = 0; i < elems.length;) {
       let n = 1;
       while (elems[i + n] === elems[i]) n++;
       runs.push(n > 1 ? `${elems[i]}(${n})` : elems[i]);

@@ -2,16 +2,16 @@ packages:
   - "packages/*"
   - "docs"
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@latest
-  vitest: npm:@voidzero-dev/vite-plus-test@latest
-  vite-plus: latest
+  # The two move together: the core version is the one
+  # `npm view vite-plus@<version> dependencies.vite` gives.
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vite-plus: 1.8.0
 overrides:
-  vite: "catalog:"
-  vitest: "catalog:"
+  vite@*: "catalog:"
 peerDependencyRules:
-  allowAny:
-    - vite
-    - vitest
   allowedVersions:
-    vite: "*"
-    vitest: "*"
+    # VitePress 1 asks for Vite 5; the docs build on the one above.
+    "@vitejs/plugin-vue>vite": "8"
+allowBuilds:
+  # Only checks the binary, which its own package already carries.
+  esbuild: false

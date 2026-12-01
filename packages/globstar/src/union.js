@@ -28,7 +28,7 @@ export function factorBranches(branches) {
   sortEntries(entries);
   const done = new Uint8Array(seqs.length);
   const absorbed = new Uint8Array(seqs.length);
-  for (let run = 0; run < entries.length; ) {
+  for (let run = 0; run < entries.length;) {
     const [k, hash] = entries[run];
     let end = run + 1;
     while (end < entries.length && entries[end][0] === k && entries[end][1] === hash) end++;
