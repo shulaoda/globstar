@@ -5,8 +5,9 @@
 //! made its shortest union rows read 2 to 6% slower, the library being
 //! the same.
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use globstar::{CompileOptions, Glob};
+use std::hint::black_box;
 
 mod common;
 use common::{DIRS, SINGLE};

@@ -3,10 +3,11 @@
 //! its column loops its single-pattern function over the set, stopping at
 //! the first hit, as a caller would.
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use fast_glob::glob_match as fg_glob_match;
 use globset::GlobBuilder;
 use globstar::Glob;
+use std::hint::black_box;
 use std::path::Path;
 use wax::Program as WaxPattern;
 

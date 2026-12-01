@@ -4,10 +4,11 @@
 //! compiled matcher over every path of [`PATHS`]). `fast_glob` is
 //! stateless, so it has a `match` row only.
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use fast_glob::glob_match as fg_glob_match;
 use globset::GlobBuilder;
 use globstar::{CompileOptions, Glob};
+use std::hint::black_box;
 use std::path::Path;
 use wax::Program as WaxPattern;
 

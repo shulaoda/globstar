@@ -2,10 +2,11 @@
 //! three tree scales (about 120, 3.7K and 25K files) with a 4- and a
 //! 10-pattern set. `wax::walk` takes one pattern, so it is left out.
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use globstar_walk::Walk;
 use ignore::{WalkBuilder, overrides::OverrideBuilder};
 use std::fs;
+use std::hint::black_box;
 use std::path::PathBuf;
 
 const TREE_SCALES: &[&TreeShape] = &[&TREE_SMALL, &TREE_MEDIUM, &TREE_LARGE];
