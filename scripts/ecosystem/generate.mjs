@@ -143,7 +143,7 @@ const GLOBSET_OPTS = { SLASHLIT: {}, BSESC: {}, CASEI: { ci: true } };
 // A pattern or path past this length is a stress test, not a case.
 const MAX_ROW_BYTES = 512;
 const EXTGLOB = /[@!+?*]\(/;
-const POSIX_CLASS = /\[\[:/;
+const POSIX_CLASS = /\[(\[:|[^\]]*\[:[a-z]+:\])/;
 
 // A harvested case as a row, or dropped with a reason.
 function normalize(source, c) {

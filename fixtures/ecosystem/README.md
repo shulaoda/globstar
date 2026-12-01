@@ -70,8 +70,8 @@ other paths the suite tried it on.
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [picomatch](https://github.com/micromatch/picomatch/tree/4.0.7/test) | 4.0.7 | [agree](js/picomatch.txt) · [diff](js/picomatch-diff.txt) | 10979 | 4216 | 3891 (92.3%) | 318 | 7 | 0 |
 | [micromatch](https://github.com/micromatch/micromatch/tree/4.0.8/test) | 4.0.8 | [agree](js/micromatch.txt) · [diff](js/micromatch-diff.txt) | 7140 | 2406 | 2146 (89.2%) | 178 | 82 | 0 |
-| [minimatch](https://github.com/isaacs/minimatch/tree/v10.2.6/test) | 10.2.6 | [agree](js/minimatch.txt) · [diff](js/minimatch-diff.txt) | 1647 | 1208 | 1037 (85.8%) | 23 | 148 | 0 |
-| [globset](https://github.com/BurntSushi/ripgrep/blob/master/crates/globset/src/glob.rs) | 0.4.20 | [agree](rust/globset.txt) · [diff](rust/globset-diff.txt) | 138 | 133 | 128 (96.2%) | 2 | 1 | 2 |
+| [minimatch](https://github.com/isaacs/minimatch/tree/v11.0.9/test) | 11.0.9 | [agree](js/minimatch.txt) · [diff](js/minimatch-diff.txt) | 1647 | 1203 | 1037 (86.2%) | 23 | 143 | 0 |
+| [globset](https://github.com/BurntSushi/ripgrep/blob/master/crates/globset/src/glob.rs) | 0.4.22 | [agree](rust/globset.txt) · [diff](rust/globset-diff.txt) | 185 | 141 | 135 (95.7%) | 2 | 2 | 2 |
 | [fast-glob](https://github.com/oxc-project/fast-glob/blob/v1.1.2/tests/test.rs) | 1.1.2 | [agree](rust/fast-glob.txt) · [diff](rust/fast-glob-diff.txt) | 1444 | 1290 | 1270 (98.4%) | 4 | 16 | 0 |
 | [wax](https://github.com/olson-sean-k/wax/blob/v0.7.0/src/lib.rs) | 0.7.0 | [agree](rust/wax.txt) · [diff](rust/wax-diff.txt) | 171 | 168 | 63 (37.5%) | 18 | 7 | 80 |
 
@@ -81,10 +81,10 @@ other paths the suite tried it on.
 
 ## What was not imported
 
-- **picomatch**: syntax: extglob (2756), option: format (787), option: windows (726), option: ignore (504), option: bash (270), syntax: POSIX class (154), a list of patterns (66), option: posix (48), option: matchBase (14), option: nonegate (12), option: unescape (8), option: noglobstar (7), longer than 512 bytes (6), option: keepQuotes (6), option: flags (6), option: nobracket (3), option: regex (2), nonString (1), option: basename (1), option: noextglob (1), option: relaxSlashes (1); 1451 duplicate rows merged.
-- **micromatch**: syntax: extglob (2843), a list of patterns (1107), option: bash (289), option: windows (198), option: format (169), syntax: POSIX class (152), option: posix (99), option: nobrace (9), option: regex (5), nonString (3), longer than 512 bytes (3), option: toPosixSlashes (2); 965 duplicate rows merged.
-- **minimatch**: syntax: extglob (351), syntax: POSIX class (35), option: noglobstar (13), option: nonegate (6), option: matchBase (4), option: nocomment (3); 27 duplicate rows merged.
-- **globset**: option: NOBSESC (3), option: EALTRE (1); 1 duplicate rows merged.
+- **picomatch**: syntax: extglob (2756), option: format (787), option: windows (726), option: ignore (504), option: bash (270), syntax: POSIX class (185), a list of patterns (66), option: posix (17), option: matchBase (14), option: nonegate (12), option: unescape (8), option: noglobstar (7), longer than 512 bytes (6), option: keepQuotes (6), option: flags (6), option: nobracket (3), option: regex (2), nonString (1), option: basename (1), option: noextglob (1), option: relaxSlashes (1); 1451 duplicate rows merged.
+- **micromatch**: syntax: extglob (2843), a list of patterns (1107), option: bash (289), option: windows (198), syntax: POSIX class (190), option: format (169), option: posix (61), option: nobrace (9), option: regex (5), nonString (3), longer than 512 bytes (3), option: toPosixSlashes (2); 965 duplicate rows merged.
+- **minimatch**: syntax: extglob (351), syntax: POSIX class (40), option: noglobstar (13), option: nonegate (6), option: matchBase (4), option: nocomment (3); 27 duplicate rows merged.
+- **globset**: syntax: POSIX class (37), option: NOBSESC (3), option: EALTRE (1); 3 duplicate rows merged.
 - **fast-glob**: syntax: extglob (24); 130 duplicate rows merged.
 - **wax**: compiles-only assertion (no path) (116), syntax: extglob (3); 0 duplicate rows merged.
 
@@ -95,8 +95,8 @@ rows and a paragraph on each reason.
 
 - **picomatch**: A `.` or `..` segment (228), A `+` after a class, brace or group (33), Regex syntax in the pattern (32), A trailing `/` (10), Quotes in the pattern (9), A `[` that never closes (7), A backslash in the pattern (3), A class matching its own text (3).
 - **micromatch**: A `+` after a class, brace or group (77), Regex syntax in the pattern (69), A reversed class range (36), A `{` that never closes (30), A `[` that never closes (12), A trailing `/` (9), A backslash in the pattern (8), A `.` or `..` segment (4), Quotes in the pattern (4), A pattern ending in `\` (3), A `{a..z}` range (3), A name starting with `.` (3), A class matching its own text (1), An escaped separator (1).
-- **minimatch**: A reversed class range (108), A `{` that never closes (30), A `.` or `..` segment (14), A `[` that never closes (8), A trailing `/` (4), A backslash in the pattern (2), Case folding beyond ASCII (2), A negated class and a `/` (1), The empty pattern (1), A pattern ending in `\` (1).
-- **globset**: The library refuses the pattern (2), A brace with one branch (2), A `[` that never closes (1).
+- **minimatch**: A reversed class range (103), A `{` that never closes (30), A `.` or `..` segment (14), A `[` that never closes (8), A trailing `/` (4), A backslash in the pattern (2), Case folding beyond ASCII (2), A negated class and a `/` (1), The empty pattern (1), A pattern ending in `\` (1).
+- **globset**: The library refuses the pattern (2), A `[` that never closes (2), A brace with one branch (2).
 - **fast-glob**: A `{` that never closes (7), A `[` that never closes (6), A brace with one branch (3), A pattern ending in `\` (3), A backslash in the pattern (1).
 - **wax**: The library refuses the pattern (80), wax's own syntax (14), A `[` that never closes (5), The empty pattern (2), A non-ASCII character in a class (2), Regex syntax in the pattern (2).
 
@@ -108,14 +108,14 @@ only the rows the library can be asked about.
 
 | Suite | globstar | picomatch | micromatch | minimatch | globset | fast-glob | wax |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| picomatch | 92.3% (4216) | 100% (4216) | 100% (4216) | 96.5% (4216) | 87.1% (3735) | 89.9% (3734) | 68.8% (3734) |
+| picomatch | 92.3% (4216) | 100% (4216) | 100% (4216) | 97.4% (4216) | 87.1% (3735) | 89.9% (3734) | 68.8% (3734) |
 | micromatch | 89% (2406) | 100% (2406) | 100% (2406) | 92.5% (2406) | 86.2% (2281) | 91.7% (2255) | 58.6% (2255) |
-| minimatch | 85.8% (1208) | 98.5% (1208) | 98.5% (1208) | 100% (1208) | 88.8% (883) | 96.7% (786) | 68.2% (786) |
-| globset | 90.2% (133) | 85% (133) | 85% (133) | 89.5% (133) | 100% (133) | 91.5% (129) | 77.5% (129) |
-| fast-glob | 98.4% (1290) | 97.8% (1290) | 97.8% (1290) | 97.8% (1290) | 90.9% (1290) | 100% (1290) | 66% (1290) |
-| wax | 36.9% (168) | 36.3% (168) | 36.3% (168) | 42.3% (168) | 38.7% (168) | 41.1% (168) | 100% (168) |
+| minimatch | 86.2% (1203) | 98.5% (1203) | 98.5% (1203) | 100% (1203) | 89.2% (878) | 96.7% (781) | 68.6% (781) |
+| globset | 90.1% (141) | 82.3% (141) | 82.3% (141) | 88.7% (141) | 100% (141) | 92.7% (137) | 79.6% (137) |
+| fast-glob | 98.4% (1290) | 97.8% (1290) | 97.8% (1290) | 97.8% (1290) | 91.6% (1290) | 100% (1290) | 66% (1290) |
+| wax | 36.9% (168) | 36.3% (168) | 36.3% (168) | 42.3% (168) | 39.9% (168) | 41.1% (168) | 100% (168) |
 
-Versions run: globstar 0.0.4, picomatch 4.0.7, micromatch 4.0.8, minimatch 10.2.6, globset 0.4.20, fast-glob 1.1.2, wax 0.7.0.
+Versions run: globstar 0.0.7, picomatch 4.0.7, micromatch 4.0.8, minimatch 11.0.9, globset 0.4.22, fast-glob 1.1.2, wax 0.7.0.
 micromatch matches through picomatch 2, which is also what fast-glob (npm)
 and globby use; tinyglobby uses picomatch 4. wax refuses much of what the
 others accept (`a//b`, `**/**`, `***`), which is most of its distance

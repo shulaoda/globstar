@@ -12,8 +12,8 @@ const REJECTS = {
     text:
       `globstar reads classes by POSIX's rules (${SPEC} §8.5): a \`]\` first in the list is ` +
       "literal, and a class cannot hold `/`, so a `[` with no closing `]` after that is a " +
-      "parse error. The library accepts the pattern, as literal text or with the class " +
-      "crossing `/`; its answer is the row's comment.",
+      "parse error. The library accepts the pattern, as literal text or as a class, which " +
+      "may or may not match `/`; its answer is the row's comment.",
   },
   UnterminatedBrace: {
     title: "A `{` that never closes",
