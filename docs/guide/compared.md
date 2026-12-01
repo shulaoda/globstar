@@ -3,7 +3,7 @@
 This page compares globstar with the tools the spec measures against: Bash, picomatch, globset (Rust), fast-glob (the npm walker and the Rust crate, which differ), and doublestar (Go). If you move patterns from one of them to globstar, check the rows below first.
 
 ::: tip What the other columns mean
-Every cell for another tool was measured on 2026-10-16, the same runs as [GLOB_SPEC Appendix A](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md): Bash 5.2.37, picomatch 4.0.7, globset 0.4.20, fast-glob 3.3.3 from npm (it matches through micromatch and picomatch 2), the fast-glob crate 1.1.2 and doublestar v4.10.3. Windows cells come from a simulated platform, and tools change between versions. The globstar column is checked against `@globstar/core`, and each section shows the examples. The comparison does not include minimatch or gitignore. For every case the libraries' own test suites assert, and where globstar answers differently, see [`fixtures/ecosystem/`](https://github.com/shulaoda/globstar/blob/main/fixtures/ecosystem/README.md).
+Every cell for another tool was measured on 2026-10-16, the globset ones again on 2026-12-01, the same runs as [GLOB_SPEC Appendix A](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md): Bash 5.2.37, picomatch 4.0.7, globset 0.4.22, fast-glob 3.3.3 from npm (it matches through micromatch and picomatch 2), the fast-glob crate 1.1.2 and doublestar v4.10.3. Windows cells come from a simulated platform, and tools change between versions. The globstar column is checked against `@globstar/core`, and each section shows the examples. The comparison does not include minimatch or gitignore. For every case the libraries' own test suites assert, and where globstar answers differently, see [`fixtures/ecosystem/`](https://github.com/shulaoda/globstar/blob/main/fixtures/ecosystem/README.md).
 :::
 
 `partial` is conditional, and the cell says how; `n/a` does not apply to that tool. ¹ Measured on Unix only.
@@ -53,12 +53,12 @@ A brace means "any one of these". globstar judges each `**` as if the brace were
 
 ## Character classes
 
-| Behavior                | globstar          | Bash    | picomatch                          | globset     | fast-glob (npm) | fast-glob (crate) | doublestar                            |
-| ----------------------- | ----------------- | ------- | ---------------------------------- | ----------- | --------------- | ----------------- | ------------------------------------- |
-| POSIX character classes | no                | yes     | yes                                | no          | yes             | no                | no                                    |
-| `[/]` inside a class    | parse error       | literal | partial (`/` or the literal text)  | matches `/` | never matches   | never matches     | partial (`Match`: `/`; `Glob`: error) |
-| POSIX first-`]` rule    | yes               | yes     | yes                                | yes         | yes             | yes               | no (error)                            |
-| `[!a]` same as `[^a]`   | yes (both negate) | yes     | no (only `[^a]`; yes with `posix`) | yes         | yes             | yes               | yes                                   |
+| Behavior                | globstar          | Bash    | picomatch                          | globset       | fast-glob (npm) | fast-glob (crate) | doublestar                            |
+| ----------------------- | ----------------- | ------- | ---------------------------------- | ------------- | --------------- | ----------------- | ------------------------------------- |
+| POSIX character classes | no                | yes     | yes                                | yes           | yes             | no                | no                                    |
+| `[/]` inside a class    | parse error       | literal | partial (`/` or the literal text)  | never matches | never matches   | never matches     | partial (`Match`: `/`; `Glob`: error) |
+| POSIX first-`]` rule    | yes               | yes     | yes                                | yes           | yes             | yes               | no (error)                            |
+| `[!a]` same as `[^a]`   | yes (both negate) | yes     | no (only `[^a]`; yes with `posix`) | yes           | yes             | yes               | yes                                   |
 
 In globstar:
 
@@ -77,7 +77,7 @@ A class can never hold `/`, so `[/]` fails to compile instead of silently matchi
 | Behavior               | globstar | Bash | picomatch | globset | fast-glob (npm) | fast-glob (crate) | doublestar |
 | ---------------------- | -------- | ---- | --------- | ------- | --------------- | ----------------- | ---------- |
 | Brace ranges `{1..10}` | no       | yes  | yes       | no      | yes             | no                | no         |
-| Brace nesting          | ≤ 32     | yes  | yes       | yes     | yes             | ≤ 10              | yes        |
+| Brace nesting          | ≤ 32     | yes  | yes       | ≤ 100   | yes             | ≤ 10              | yes        |
 
 In globstar:
 
