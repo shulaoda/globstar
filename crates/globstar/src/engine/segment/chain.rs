@@ -18,7 +18,7 @@ use super::wild::{Pieces, Pos, Wild, WildKind};
 const MAX_TAIL_CHECKS: usize = 4096;
 
 /// The graph's paths: the literal ones as one set, the others as chains.
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Paths {
     pub(super) literals: Option<Box<Literals>>,
     pub(super) chains: Box<[Chain]>,
@@ -26,7 +26,8 @@ pub(super) struct Paths {
 
 #[derive(Debug, Clone)]
 pub(super) struct Chain {
-    /// Empty for a linear pattern's lone path (`0..elems.len()`).
+    /// Its elements, in order. A linear pattern's line names none: it is
+    /// all of them.
     pub(super) nodes: Box<[u32]>,
     pub(super) shape: Shape,
 }
@@ -151,10 +152,12 @@ impl Graph {
                 any_from: if lone { first_from(Elem::any_seg) } else { 0 },
             }),
         };
-        Some(Chain {
-            nodes: path.map_or_else(Default::default, Vec::into_boxed_slice),
-            shape,
-        })
+        let nodes = match (path, &shape) {
+            (Some(path), _) => path.into_boxed_slice(),
+            (None, Shape::Line(_)) => Box::default(),
+            (None, Shape::Block { .. }) => (0..n as u32).collect(),
+        };
+        Some(Chain { nodes, shape })
     }
 }
 
@@ -264,36 +267,23 @@ impl ChainElems for Indexed<'_> {
 }
 
 impl SegmentMatcher {
+    /// A lone line's `is_match`.
+    pub(super) fn line_matches(&self, line: &Line, path: &[u8]) -> bool {
+        let elems = &&self.elems[..];
+        let g = line.g as usize;
+        if g == elems.len() {
+            return self.fixed_run(elems, 0..g, path, 0);
+        }
+        self.run(elems, 0..g, path, 0)
+            .is_some_and(|mid_start| self.tail_and_globstar(elems, g, path, mid_start))
+    }
+
+    /// A union's chain.
     pub(super) fn chain_matches(&self, chain: &Chain, path: &[u8]) -> bool {
-        if chain.nodes.is_empty() {
-            self.chain_matches_on(chain, &&self.elems[..], path)
-        } else {
-            let elems = Indexed {
-                nodes: &chain.nodes,
-                elems: &self.elems,
-            };
-            self.chain_matches_on(chain, &elems, path)
-        }
-    }
-
-    pub(super) fn chain_dir(&self, dir: &[u8]) -> DirMatch {
-        let chain = &self.chains[0];
-        let Shape::Line(line) = chain.shape else {
-            unreachable!("only a lone chain with at most one globstar serves alone")
+        let elems = &Indexed {
+            nodes: &chain.nodes,
+            elems: &self.elems,
         };
-        if chain.nodes.is_empty() {
-            self.chain_dir_on(line, &&self.elems[..], dir)
-        } else {
-            let elems = Indexed {
-                nodes: &chain.nodes,
-                elems: &self.elems,
-            };
-            self.chain_dir_on(line, &elems, dir)
-        }
-    }
-
-    #[inline]
-    fn chain_matches_on<E: ChainElems>(&self, chain: &Chain, elems: &E, path: &[u8]) -> bool {
         match &chain.shape {
             Shape::Line(line) if line.g as usize == elems.len() => {
                 self.fixed_run(elems, 0..elems.len(), path, 0)
@@ -518,11 +508,12 @@ impl SegmentMatcher {
             .map_or(usize::MAX, |i| i + 1)
     }
 
-    /// The tokens the NFA would hold after `dir`: a head position when
-    /// `dir` ends inside the head, the globstar when it took everything
-    /// after the head, a tail position when the tail's first elements
-    /// take the last segments.
-    fn chain_dir_on<E: ChainElems>(&self, line: Line, elems: &E, dir: &[u8]) -> DirMatch {
+    /// A lone line's `match_dir`, from the tokens the NFA would hold
+    /// after `dir`: a head position when `dir` ends inside the head, the
+    /// globstar when it took everything after the head, a tail position
+    /// when the tail's first elements take the last segments.
+    pub(super) fn chain_dir(&self, line: &Line, dir: &[u8]) -> DirMatch {
+        let elems = &&self.elems[..];
         let n = elems.len();
         let g = line.g as usize;
         let open_from = line.open_from as usize;
@@ -555,7 +546,7 @@ impl SegmentMatcher {
         let mut prefix = globstar_alive && open(g + 1);
         let mut all = self.dot && globstar_alive && tail_any;
         if (!prefix || all) && tail_len > 1 {
-            (prefix, all) = self.tail_tokens(elems, line, dir, mid_start, prefix, all);
+            (prefix, all) = self.tail_tokens(line, dir, mid_start, prefix, all);
         }
         DirMatch::new(exact, prefix, all)
     }
@@ -563,15 +554,15 @@ impl SegmentMatcher {
     /// `elems[g + 1..g + 1 + j]` on the last `j` segments, for each `j`,
     /// within `MAX_TAIL_CHECKS`.
     #[inline(never)]
-    fn tail_tokens<E: ChainElems>(
+    fn tail_tokens(
         &self,
-        elems: &E,
-        line: Line,
+        line: &Line,
         dir: &[u8],
         mid_start: usize,
         mut prefix: bool,
         mut all: bool,
     ) -> (bool, bool) {
+        let elems = &&self.elems[..];
         let n = elems.len();
         let g = line.g as usize;
         let open_from = line.open_from as usize;
@@ -625,8 +616,8 @@ pub(super) struct Gate {
 
 impl Chain {
     pub(super) fn gate(&self, elems: &[Elem], ci: bool) -> Gate {
-        let first = self.nodes.first().map_or(0, |&n| n as usize);
-        let last = self.nodes.last().map_or(elems.len() - 1, |&n| n as usize);
+        let first = self.nodes[0] as usize;
+        let last = self.nodes[self.nodes.len() - 1] as usize;
         let last = match &elems[last] {
             Elem::Lit(lit) => ByteSketch::of_last_bytes(std::iter::once(&lit[..]), ci),
             Elem::Wild(w) => match &w.kind {
@@ -649,12 +640,8 @@ impl Chain {
 impl SegmentMatcher {
     /// Out of line: keeps `is_match` small for the other matchers.
     #[inline(never)]
-    pub(super) fn any_chain_matches(
-        &self,
-        gates: &[Gate],
-        literals: Option<&Literals>,
-        path: &[u8],
-    ) -> bool {
+    pub(super) fn any_chain_matches(&self, gates: &[Gate], paths: &Paths, path: &[u8]) -> bool {
+        let literals = paths.literals.as_deref();
         if literals.is_some_and(|set| set.contains(path, self.case_insensitive)) {
             return true;
         }
@@ -662,7 +649,7 @@ impl SegmentMatcher {
             .first()
             .map_or(NO_HEAD, |&b| fold(b, self.case_insensitive));
         let mut last_start = None;
-        self.chains.iter().zip(gates).any(|(chain, gate)| {
+        paths.chains.iter().zip(gates).any(|(chain, gate)| {
             gate.last.may_end(path)
                 && (gate.head == NO_HEAD || gate.head == first)
                 && self.ends_like(chain, path, &mut last_start)
@@ -672,10 +659,7 @@ impl SegmentMatcher {
 
     #[inline]
     fn ends_like(&self, chain: &Chain, path: &[u8], last_start: &mut Option<usize>) -> bool {
-        let last = chain
-            .nodes
-            .last()
-            .map_or(self.elems.len() - 1, |&n| n as usize);
+        let last = chain.nodes[chain.nodes.len() - 1] as usize;
         let kind = match &self.elems[last] {
             Elem::Lit(lit) => return self.tail_is(path, lit),
             Elem::Wild(w) => &w.kind,
@@ -812,15 +796,15 @@ impl SegmentMatcher {
     pub(super) fn indexed_chain_matches(
         &self,
         index: &ChainIndex,
-        literals: Option<&Literals>,
+        paths: &Paths,
         nfa: &AnyNfa,
         path: &[u8],
     ) -> bool {
         let ci = self.case_insensitive;
-        let matches = |id| match literals {
-            None => self.chain_matches(&self.chains[id], path),
+        let matches = |id| match paths.literals.as_deref() {
+            None => self.chain_matches(&paths.chains[id], path),
             Some(set) if id == 0 => set.contains(path, ci),
-            Some(_) => self.chain_matches(&self.chains[id - 1], path),
+            Some(_) => self.chain_matches(&paths.chains[id - 1], path),
         };
         index.any(path, ci, matches, || nfa.is_match(self, path))
     }

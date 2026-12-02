@@ -280,7 +280,8 @@ fn one_more_state_costs_little() {
         2,
         20,
     );
-    even_steps("graph NFA", |k| format!("**/a{}", "/**/a".repeat(k)), 1, 14);
+    // From three globstars on: two are a chain beside the NFA.
+    even_steps("graph NFA", |k| format!("**/a{}", "/**/a".repeat(k)), 2, 14);
 }
 
 fn even_steps(name: &str, shape: fn(usize) -> String, from: usize, to: usize) {

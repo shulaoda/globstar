@@ -1,21 +1,3 @@
-//! The segment engine: a pattern as a graph of per-segment elements,
-//! matched segment by segment. The design and its thresholds:
-//! `references/theory/03-segment-engine.md`.
-//!
-//! This file is the matcher: what it is built of, the route a call
-//! takes, and the literal ends read off the pattern. The others, in
-//! reading order:
-//!
-//! - `graph`: the pattern as a graph of segment elements, and the budget
-//!   of the build;
-//! - `chain`: the paths through the graph, each matched by anchored
-//!   compares, and how a union picks the ones to try;
-//! - `graph_nfa`: the NFA over the graph, for every `match_dir` but a
-//!   lone chain's and the matches the chains leave to it;
-//! - `wild`: one segment with a wildcard, in the kinds that have a form
-//!   of their own and as an NFA inside the segment;
-//! - `bits`: the bit sets of both NFAs and of the classes.
-
 mod bits;
 mod chain;
 mod graph;
@@ -24,11 +6,11 @@ mod wild;
 
 use crate::CompileOptions;
 use crate::dir_match::DirMatch;
+use crate::engine::bytes::{self, has_escaped_sep};
 use crate::parse::ast::{Node, ends_in_globstar};
 
-use crate::engine::bytes::{self, has_escaped_sep};
 use bits::ByteSketch;
-use chain::{Chain, ChainIndex, Gate, Literals, MAX_CHAINS, Paths, Shape};
+use chain::{ChainIndex, Gate, Line, Literals, MAX_CHAINS, Paths, Shape};
 use graph::{Elem, Graph, node_weight, room};
 use graph_nfa::{AnyNfa, any_nfa};
 use wild::WildKind;
@@ -37,13 +19,8 @@ type Bytes = Box<[u8]>;
 
 #[derive(Debug, Clone)]
 pub(crate) struct SegmentMatcher {
+    kind: Kind,
     elems: Box<[Elem]>,
-    /// The wildcard paths; empty when the NFA answers alone.
-    chains: Box<[Chain]>,
-    /// What a lone line does without.
-    union: Option<Box<Union>>,
-    /// Literal suffixes one of which every match ends with (empty: none
-    /// known), sketched by last byte.
     suffixes: Box<[Bytes]>,
     suffix_last: ByteSketch,
     prefixes: Box<[Bytes]>,
@@ -52,12 +29,16 @@ pub(crate) struct SegmentMatcher {
 }
 
 #[derive(Debug, Clone)]
+enum Kind {
+    Line(Line),
+    Union(Box<Union>),
+}
+
+#[derive(Debug, Clone)]
 enum Union {
-    /// Literal paths only: the sorted set answers every call.
     Set(Box<Literals>),
     Graph {
-        /// The literal paths, searched first.
-        literals: Option<Box<Literals>>,
+        paths: Paths,
         nfa: AnyNfa,
         route: Route,
     },
@@ -96,32 +77,40 @@ impl SegmentMatcher {
             literals = None;
             chains = Box::default();
         }
-        let union = match (literals, &chains[..]) {
-            (None, [c]) if matches!(c.shape, Shape::Line(_)) => None,
-            (Some(set), []) => Some(Box::new(Union::Set(set))),
+        let kind = match (literals, &chains[..]) {
+            (None, [c]) if let Shape::Line(line) = c.shape => {
+                // The line's own elements, in its order.
+                if !c.nodes.is_empty() {
+                    graph.elems = c
+                        .nodes
+                        .iter()
+                        .map(|&n| std::mem::replace(&mut graph.elems[n as usize], Elem::Join))
+                        .collect();
+                }
+                Kind::Line(line)
+            }
+            (Some(set), []) => {
+                graph.elems.clear();
+                Kind::Union(Box::new(Union::Set(set)))
+            }
             (literals, _) => {
                 let route = match index {
                     Some(index) => Route::Index(index),
                     None if chains.is_empty() => Route::Nfa,
                     None => Route::Gates(chains.iter().map(|c| c.gate(&graph.elems, ci)).collect()),
                 };
-                Some(Box::new(Union::Graph {
-                    literals,
+                Kind::Union(Box::new(Union::Graph {
+                    paths: Paths { literals, chains },
                     nfa: any_nfa(&graph.elems, ci, graph.edges.as_ref(), graph.glue.take()),
                     route,
                 }))
             }
         };
-        let elems = match union.as_deref() {
-            Some(Union::Set(_)) => Box::default(),
-            _ => graph.elems.into_boxed_slice(),
-        };
         Box::new(SegmentMatcher {
             suffix_last: ByteSketch::of_last_bytes(suffixes.iter().map(|s| &s[..]), ci),
             suffixes,
-            chains,
-            union,
-            elems,
+            kind,
+            elems: graph.elems.into_boxed_slice(),
             prefixes,
             case_insensitive: ci,
             dot,
@@ -137,35 +126,33 @@ impl SegmentMatcher {
         if !self.prefilter(path) {
             return false;
         }
-        match self.union.as_deref() {
-            None => self.chain_matches(&self.chains[0], path),
-            Some(Union::Set(set)) => set.contains(path, self.case_insensitive),
-            Some(Union::Graph {
-                literals,
-                nfa,
-                route,
-            }) => match route {
-                Route::Nfa => nfa.is_match(self, path),
-                Route::Index(index) => {
-                    self.indexed_chain_matches(index, literals.as_deref(), nfa, path)
-                }
-                Route::Gates(gates) => self.any_chain_matches(gates, literals.as_deref(), path),
+        match &self.kind {
+            Kind::Line(line) => self.line_matches(line, path),
+            Kind::Union(union) => match union.as_ref() {
+                Union::Set(set) => set.contains(path, self.case_insensitive),
+                Union::Graph { paths, nfa, route } => match route {
+                    Route::Nfa => nfa.is_match(self, path),
+                    Route::Index(index) => self.indexed_chain_matches(index, paths, nfa, path),
+                    Route::Gates(gates) => self.any_chain_matches(gates, paths, path),
+                },
             },
         }
     }
 
     pub(crate) fn match_dir(&self, dir_path: &[u8]) -> DirMatch {
-        match self.union.as_deref() {
-            None => self.chain_dir(dir_path),
-            Some(Union::Set(set)) => {
-                let ci = self.case_insensitive;
-                DirMatch::new(
-                    set.contains(dir_path, ci),
-                    dir_path.is_empty() || set.any_below(dir_path, ci),
-                    false,
-                )
-            }
-            Some(Union::Graph { nfa, .. }) => nfa.match_dir(self, dir_path),
+        match &self.kind {
+            Kind::Line(line) => self.chain_dir(line, dir_path),
+            Kind::Union(union) => match union.as_ref() {
+                Union::Set(set) => {
+                    let ci = self.case_insensitive;
+                    DirMatch::new(
+                        set.contains(dir_path, ci),
+                        dir_path.is_empty() || set.any_below(dir_path, ci),
+                        false,
+                    )
+                }
+                Union::Graph { nfa, .. } => nfa.match_dir(self, dir_path),
+            },
         }
     }
 
@@ -199,23 +186,26 @@ impl SegmentMatcher {
             });
             i += n;
         }
-        let (literals, nfa) = match self.union.as_deref() {
-            None => (None, "none"),
-            Some(Union::Set(set)) => (Some(set.len()), "none"),
-            Some(Union::Graph { literals, nfa, .. }) => (
-                literals.as_ref().map(|set| set.len()),
-                match nfa {
-                    AnyNfa::Small(_) => "small",
-                    AnyNfa::Wide(_) => "wide",
-                    AnyNfa::Sparse(_) => "sparse",
-                },
-            ),
+        let (chains, literals, nfa) = match &self.kind {
+            Kind::Line(_) => (1, None, "none"),
+            Kind::Union(union) => match union.as_ref() {
+                Union::Set(set) => (0, Some(set.len()), "none"),
+                Union::Graph { paths, nfa, .. } => (
+                    paths.chains.len(),
+                    paths.literals.as_ref().map(|set| set.len()),
+                    match nfa {
+                        AnyNfa::Small(_) => "small",
+                        AnyNfa::Wide(_) => "wide",
+                        AnyNfa::Sparse(_) => "sparse",
+                    },
+                ),
+            },
         };
         let mut parts = Vec::new();
         if !runs.is_empty() {
             parts.push(runs.join(" "));
         }
-        parts.push(format!("chains {}", self.chains.len()));
+        parts.push(format!("chains {chains}"));
         if let Some(n) = literals {
             parts.push(format!("literals {n}"));
         }
