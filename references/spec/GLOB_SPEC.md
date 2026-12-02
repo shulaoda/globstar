@@ -1,10 +1,10 @@
 # GLOB_SPEC: The Glob Pattern Language
 
-**Status.** This document is the normative definition of the glob dialect implemented by the `globstar` Rust crate and the `@globstar/core` JS package. Where code, tests or other documents disagree with it, they are wrong.
+**Status.** This document defines the glob dialect of globstar: the `globstar` Rust crate and the `@globstar/core` JS package. It is normative: where code, tests or other documents disagree with it, they are wrong.
 
-**Conformance.** The executable form of this document is the corpus in `fixtures/corpus/`: one row per pattern, path and expected answer. Both implementations run every row. A behavior is specified only where this document states it or a row pins it.
+**Conformance.** The executable form of this document is the corpus in `fixtures/corpus/`: one row per pattern, path and expected answer. The crate and the package run every row. A behavior is specified only where this document states it or a row pins it.
 
-**Conventions.** The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119 and state requirements on an implementation or on a caller. Sentences without a key word define the language. Paragraphs headed *Remark* and all examples are informative.
+**Conventions.** Every sentence states what globstar does. The crate and the package behave alike unless one of them is named. Paragraphs headed *Remark* and all examples are informative.
 
 **Notation.** Σ is the set of bytes `0..255`. Σ* is the set of finite byte strings and ε the empty string. `u · v` is the concatenation of `u` and `v`. For a pattern `P`, `L(P) ⊆ Σ*` is the set of paths it denotes (§2.4). `Seps ⊆ Σ` is the separator set (§2.2).
 
@@ -59,7 +59,7 @@ The following constructs are not part of the language. Where their syntax can oc
 
 ### 1.3 Compatibility
 
-The dialect is that of no existing tool. Appendix A compares it with six tools on the behaviors where glob dialects most often differ; `fixtures/ecosystem/` holds the differences measured on six libraries' own test suites.
+This document alone defines the dialect; it follows no other tool. Appendix A lists where other tools differ, and `fixtures/ecosystem/` holds the differences measured on their own test suites.
 
 ---
 
@@ -69,8 +69,8 @@ The dialect is that of no existing tool. Appendix A compares it with six tools o
 
 Matching is defined over bytes.
 
-- A pattern is a Unicode string, read as its UTF-8 bytes. A string with no UTF-8 form (a JS string with a lone surrogate) is not a pattern, and an implementation MUST reject it.
-- A path is an arbitrary byte string. An implementation whose paths are strings encodes them as UTF-8; a lone surrogate encodes as U+FFFD.
+- A pattern is a Unicode string, read as its UTF-8 bytes. A JS string that holds a lone surrogate has no UTF-8 form: it is not a pattern, and the JS package rejects it with a `TypeError`.
+- A path is an arbitrary byte string. The Rust crate takes it as bytes. The JS package takes a string and encodes it as UTF-8; a lone surrogate encodes as U+FFFD.
 - Only ASCII bytes carry a meta meaning. Every byte outside ASCII is literal.
 - Comparison is byte for byte, and every construct consumes bytes, not characters (§14.3).
 
@@ -84,9 +84,9 @@ In a pattern, `/` is the only separator, on every platform. `\` is the escape (�
 | `src\main.rs`  | no        | one segment, `srcmain.rs`, on every platform       |
 | `src\\main.rs` | no        | one segment, `src\main.rs`, holding a literal `\`  |
 
-A tool that accepts native paths as patterns MUST normalize them to `/` first.
+A caller that has native paths rewrites them with `/` before using them as patterns.
 
-In a path, a separator is any byte of a set `Seps`. `/ ∈ Seps` on every platform. The other members of `Seps` are the implementation's choice and SHOULD follow the platform: the reference implementations put `\` in `Seps` on Windows and nowhere else.
+In a path, a separator is any byte of the set `Seps`: `/` and `\` on Windows, `/` alone on every other platform.
 
 Wherever this document asks whether a path byte is a separator, it asks whether the byte is in `Seps`.
 
@@ -94,7 +94,7 @@ Wherever this document asks whether a path byte is a separator, it asks whether 
 
 A path is a sequence of segments joined by single separator bytes. A segment is a possibly empty run of non-separator bytes. Position `i` of a path is a *segment start* when `i = 0` or `path[i − 1] ∈ Seps`. A segment is *dot-led* when its first byte is `.`.
 
-A pattern is likewise read as segments between its `/` bytes. Every construct but the globstar (§9) lies within one segment: `*`, `?` and a class never consume a separator, and a brace branch holds a `/` only as a pattern separator of its own.
+A pattern is likewise read as segments between its `/` bytes. Every construct but the globstar (§9) lies within one segment: `*`, `?` and a class never consume a separator, and a `/` inside a brace branch is a pattern separator like any other.
 
 ### 2.4 The language of a pattern
 
@@ -149,11 +149,11 @@ The meta bytes are `* ? \ [ ] { } ,`, and `!` at the start of the pattern. Every
 | Group       | Bytes       | Rule                                                                                                                                    | Literal form                 |
 | ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | Always meta | `* ? \`     | `*` and `?` are wildcards (§7); `\` is the escape (§4.2)                                                                                | `\*`, `\?`, `\\`             |
-| Scoped      | `[ ] { } ,` | an opener starts a scope that MUST be closed; a closer, and the `,` between the branches of a brace, is meta only inside its open scope | `\[`, `\]`, `\{`, `\}`, `\,` |
+| Scoped      | `[ ] { } ,` | an opener starts a scope that must be closed; a closer, and the `,` between the branches of a brace, is meta only inside its open scope | `\[`, `\]`, `\{`, `\}`, `\,` |
 | Prefix      | `!`         | negates only as a leading run (§4.3, §11); elsewhere literal                                                                            | `\!`                         |
 
-- `[` opens a class and MUST be closed; otherwise the pattern is the error `UnterminatedClass` (§6.1).
-- `{` opens a brace and MUST be closed; otherwise `UnterminatedBrace`.
+- `[` opens a class. A class that is not closed is the error `UnterminatedClass` (§6.1).
+- `{` opens a brace. A brace that is not closed is the error `UnterminatedBrace`.
 - `]`, `}` and `,` with no open scope are literal: `a]b` matches `a]b`, `a,b` matches `a,b`, and `{a,}}` is the brace `{a,}` followed by a literal `}`, matching `a}` and `}`.
 - `|`, `@`, `+`, `(` and `)` have no meaning: `file(1).txt` and `@(a|b)` are literal (§1.2).
 
@@ -169,7 +169,7 @@ Inside a class the bytes have the roles of §8.3 instead: there `*`, `?`, `{`, `
 | end of the pattern | the error `TrailingBackslash`                                               |
 | any other `X`      | the literal byte `X`, whether `X` is a meta byte (`\*`) or not (`\a` ≡ `a`) |
 
-`\\` is a literal `\`. A literal never matches a separator byte (§7.1), so on a platform where `\ ∈ Seps` an escaped backslash matches nothing (§14.4).
+`\\` is a literal `\`. A literal never matches a separator byte (§7.1), so on Windows an escaped backslash matches nothing (§14.4).
 
 *Remark.* No file name on any platform contains a `/`, so an escaped separator could never match. Reporting it is more useful than a pattern that matches nothing.
 
@@ -253,7 +253,7 @@ Beside a brace, whether a `**` owns a segment is judged on each expansion (§10.
 
 ### 6.1 Compile-time errors
 
-Compilation MUST reject exactly the following inputs. It has no other failure mode: a pattern either compiles or raises one of these.
+Compilation rejects exactly the following inputs. It has no other failure mode: a pattern either compiles or raises one of these errors.
 
 | Error                 | Example                | Rule                                                                                             |
 | --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------ |
@@ -266,7 +266,7 @@ Compilation MUST reject exactly the following inputs. It has no other failure mo
 | `InvalidRange`        | `[z-a]`                | the end of a range is below its start (§8.1)                                                     |
 | `BraceNestingTooDeep` | 33 nested `{`          | §6.2                                                                                             |
 | `EmptyPatternSet`     | a union of no patterns | §16.1                                                                                            |
-| `NegatedInUnion`      | a union member `!b`    | an implementation that rejects negated union members (§16.1)                                     |
+| `NegatedInUnion`      | a union member `!b`    | the Rust crate takes no negated member in a union (§16.1)                                        |
 
 A stray `]`, `}`, `(` or `)` is not an error but a literal byte (§4.1). The spellings of §5.2 are not errors.
 
@@ -275,9 +275,9 @@ A stray `]`, `}`, `(` or `)` is not an error but a literal byte (§4.1). The spe
 Two limits are resource guards and not rules of the language. A pattern inside them means what §7–§13 say; a pattern outside them is refused.
 
 - Length: 65,536 bytes (§4.5).
-- Nesting: an implementation MUST accept braces nested up to 32 levels deep and MUST reject deeper nesting with `BraceNestingTooDeep`. The depth counts every `{` as it opens, including one that turns out to be literal (§10.4). Braces side by side do not nest.
+- Nesting: braces nest up to 32 levels deep; deeper nesting is the error `BraceNestingTooDeep`. The depth counts every `{` as it opens, including one that turns out to be literal (§10.4). Braces side by side do not nest.
 
-Nothing else is bounded. An implementation MUST compile every pattern within these limits, whatever its braces: the number of branches, the breadth of a product `{a,b}{c,d}…`, braces beside a `**`, and braces whose branches cross a `/`. Compile time and memory SHOULD be linear in the length of the pattern.
+Nothing else is bounded. Every pattern within these limits compiles, whatever its braces: the number of branches, the breadth of a product `{a,b}{c,d}…`, braces beside a `**`, and braces whose branches cross a `/`. Compile time and memory grow with the length of the pattern, not with the number of its expansions.
 
 ### 6.3 Reporting
 
@@ -325,7 +325,7 @@ A range whose end is below its start (`[z-a]`) is the error `InvalidRange` (§6.
 
 A class closes inside the segment that contains it. A `/` in a class, written directly (`[/]`, `[a/b]`, `[^/]`) or escaped (`[\/]`), ends the segment before a closer was found, and the pattern is the error `UnterminatedClass`.
 
-At match time a class never matches a member of `Seps`, whatever its polarity. Since `/ ∈ Seps` always, the rule adds something only where `\ ∈ Seps` (Windows, §14.4): there `[^abc]` rejects `\`, and the positive class `[\\]` never matches. On Unix, `\` is an ordinary byte and `[\\]` matches it.
+At match time a class never matches a separator, whatever its polarity: `[^abc]` does not match `/`. On Windows this holds for `\` as well (§14.4): `[^abc]` rejects `\`, and the positive class `[\\]` never matches. On other platforms `\` is an ordinary byte and `[\\]` matches it.
 
 ### 8.3 Bytes inside a class
 
@@ -505,7 +505,7 @@ A separator stays structural and never becomes literal content: `x{a/b}y` is the
 
 Each rule here is the equation of §10.1 at work: a construct is judged on the expansion it stands in.
 
-**The globstar.** Whether a `**` owns a segment (§9.1) is judged on each expansion. The neighbor of a `**` beside a brace is the first or last token of each branch, or what lies beyond the brace when the branch is empty; the neighbor of a `**` at the edge of a branch is what surrounds the brace. A brace therefore neither gives a `**` a power it lacks outside nor takes away a power it has, and the same `**` can be a globstar in one expansion and a star in another.
+**The globstar.** Whether a `**` owns a segment (§9.1) is judged on each expansion, by what stands next to the `**` there. A brace therefore neither gives a `**` a power it lacks outside nor takes away a power it has, and the same `**` can be a globstar in one expansion and a star in another.
 
 | Pattern      | Expansions       | Remark                                           |
 | ------------ | ---------------- | ------------------------------------------------ |
@@ -529,7 +529,7 @@ A globstar has all of its properties in its expansion:
 
 ### 10.6 Limits and cost
 
-An unclosed brace (`{a,b`) is `UnterminatedBrace` (§4.1), and nesting is bounded at 32 levels (§6.2). Nothing else about braces is bounded. The cost of compiling and matching a pattern is bounded by the pattern's length, not by the number of its expansions (§6.2): a product `{a,b}{c,d}{e,f}…`, or braces whose branches cross a `/`, does not multiply the work of an implementation.
+An unclosed brace (`{a,b`) is `UnterminatedBrace` (§4.1), and nesting is bounded at 32 levels (§6.2). Nothing else about braces is bounded. The cost of compiling and matching a pattern is bounded by the pattern's length, not by the number of its expansions (§6.2): a product `{a,b}{c,d}{e,f}…`, or braces whose branches cross a `/`, does not multiply the work.
 
 ---
 
@@ -575,9 +575,9 @@ Under `dot = true` no position is protected: `*`, `?`, negated classes and `**` 
 
 Under `case_insensitive` (§3.2), ASCII letters compare case-folded wherever a pattern byte meets a path byte: `*.ts` matches `MAIN.TS`, and `[A-Z]` matches `a`.
 
-Case folding is a rule of matching, not of syntax. Parsing MUST NOT depend on the option, so every validity check is byte-level and case-sensitive: `[a-A]` is `InvalidRange` under `case_insensitive = true` as well, and an error describes the pattern as written.
+Case folding is a rule of matching, not of syntax. Parsing does not depend on the option, so every validity check is byte-level and case-sensitive: `[a-A]` is `InvalidRange` under `case_insensitive = true` as well, and an error describes the pattern as written.
 
-Folding covers ASCII only (§14.3). Non-ASCII bytes compare verbatim: `café.txt` matches `CAFé.txt` and not `CAFÉ.txt`. A caller who needs Unicode folding MUST normalize pattern and path first, for instance to NFKC and lower case.
+Folding covers ASCII only (§14.3). Non-ASCII bytes compare verbatim: `café.txt` matches `CAFé.txt` and not `CAFÉ.txt`. A caller who needs Unicode folding normalizes pattern and path first, for instance to NFKC and lower case.
 
 ---
 
@@ -603,7 +603,7 @@ Matching is byte-wise (§2.1). `?` consumes one byte and not one code point: one
 
 ### 14.4 Platforms
 
-The same pattern and path MAY match on one platform and not on another, because `Seps` differs (§2.2). Where `\ ∈ Seps`, a path may use `\`, a literal `\` in a pattern (`\\`) matches nothing, and a class never matches `\` (§7.1, §8.2). A caller who needs portable results SHOULD normalize paths to `/` first.
+The same pattern and path can match on one platform and not on another, because `Seps` differs (§2.2). On Windows a path may use `\`, a literal `\` in a pattern (`\\`) matches nothing, and a class never matches `\` (§7.1, §8.2). A caller who needs the same answer on every platform rewrites paths with `/` first.
 
 ---
 
@@ -645,15 +645,18 @@ may_below(P, d)  := below(d) ∩ L(P) ≠ ∅
 all_below(P, d)  := see §15.5
 ```
 
-The two flags about "below" are one-sided. `may_match_below = false` is a guarantee that nothing below matches; `true` MAY be conservative. `matches_all_below = true` is a guarantee that everything below matches; `false` MAY be conservative. An implementation MUST NOT report `may_match_below = false` while `may_below(P, d)` holds, and MUST NOT report `matches_all_below = true` unless `all_below(P, d)` holds.
+`matches` is exact. The two flags about "below" are guarantees in one direction:
 
-*Remark.* At the root (`d = ""`) the reference implementations report `may_match_below = true` for every pattern.
+- `may_match_below = false` guarantees that nothing below `d` matches: it is never reported while `may_below(P, d)` holds. `true` can be conservative; at the root (`d = ""`) it is `true` for every pattern.
+- `matches_all_below = true` guarantees that everything below `d` matches: it is never reported unless `all_below(P, d)` holds. `false` can be conservative (§15.5).
 
 ### 15.3 The query path
 
-`d` is taken as given and never canonicalized. `match_dir("src", "src")` is `Match`. A trailing slash asks about that byte string: `match_dir("a/**", "a/")` is `DescendAndMatch` under `dot = false` (`a/ ∈ L`, `a//x ∈ L`, `a//.x ∉ L`) and `DescendAllAndMatch` under `dot = true`, while `match_dir("a/b", "a/")` is `Pruned`, since nothing in `{a/b}` starts with `a//`.
+`d` is taken as the bytes given and is never normalized.
 
-Directory listings return names without a trailing separator, so the slashless form is the canonical query: `a`, not `a/`, and a drive as `C:`, not `C:/`. The filesystem root has no slashless form, and `/` asks about the paths below `//`, so `match_dir("/p/**", "/")` is `Pruned`; the root is asked about as `""`, whose answers hold for every path.
+- A directory is passed without a trailing separator, as a listing names it: `a`, not `a/`, and a drive as `C:`, not `C:/`. `match_dir("src", "src")` is `Match`.
+- The root, of a walk or of the filesystem, is passed as `""`. Its answer covers every non-empty path (§15.2).
+- A trailing separator is not removed: `d = "a/"` asks about the paths that start with `a//`. So `match_dir("a/b", "a/")` is `Pruned`, and so is `match_dir("/p/**", "/")`, where `/` asks about the paths below `//`.
 
 The forms of `a` against `a/**`, under `dot = false`:
 
@@ -687,18 +690,23 @@ Whether `d` itself matches plays no part.
 
 #### Guarantee
 
-The flag is set only when `all_below(P, d)` holds (§15.2), so a consumer that skips a directory only on `matches_all_below` never hides a path the pattern does not match. An implementation MAY leave the flag unset where it cannot prove the property within a fixed amount of work.
+The flag is set only when `all_below(P, d)` holds (§15.2), so a consumer that skips a directory only on `matches_all_below` never hides a path the pattern does not match. Where the property is not proven within a fixed amount of work, the flag stays unset.
 
 #### Precision
 
 Under `dot = false` the flag is never set: `**` does not match `d/.cache`, so no subtree is covered.
 
-Under `dot = true` the reference implementations set the flag when, from every state the directory can leave the pattern in, every name of one or more segments is accepted through wildcards alone: a `**` takes any segment, and a construct inside a segment counts when its wildcards alone take every non-empty name (`*`, `?*`, `{?,??*}`; not `?`, `*.js` or a class). Constructs are judged one at a time and not combined, so two shapes that cover a subtree are not proven and get no covering result:
+Under `dot = true` the flag is set when, in every way `d` can match the start of the pattern, the rest of the pattern accepts every path below through wildcards alone:
+
+- a `**` accepts any number of segments;
+- a construct inside one segment counts when its wildcards alone take every non-empty name: `*`, `?*` and `{?,??*}` do; `?`, `*.js` and a class do not.
+
+Each construct is judged by itself. A subtree that only several constructs cover together therefore gets no covering result:
 
 - coverage through classes: `/p/dist/**/{a*,[!a]*}` takes every name, as one that starts with `a` or one that does not;
-- coverage by length across branches: `?/**/?` with `**/??*` takes every name below `c/x.js`, as a one-byte name or a longer one; the brace `{**/?,**/??*}` likewise.
+- coverage by length across branches: `{**/?,**/??*}` takes every name, as a one-byte name or a longer one. It receives `DescendAndMatch` at `a`, while `**/{?,??*}`, one construct, receives `DescendAllAndMatch` there.
 
-A union is judged as the brace of its members: `["**/?", "**/??*"]` and `{**/?,**/??*}` both receive `DescendAndMatch` at `a`, while `**/{?,??*}`, one construct, receives `DescendAllAndMatch` there.
+A union is judged as the brace of its members: `["**/?", "**/??*"]` receives `DescendAndMatch` at `a` as well.
 
 #### Examples
 
@@ -750,9 +758,9 @@ A union is the disjunction of `N ≥ 1` patterns, compiled into one matcher:
 L(union) = ⋃ᵢ L(Pᵢ)
 ```
 
-A union answers the same questions as a pattern (`is_match`, `match_dir`, `static_prefixes`); which member matched is not part of the answer. A union of no patterns is the error `EmptyPatternSet` (§6.1). A pattern given twice counts once. A list of members that each compile compiles: the members share no limit (§6.2). An error one member raises identifies the member (§6.3).
+A union answers the same questions as a pattern (`is_match`, `match_dir`, `static_prefixes`); which member matched is not part of the answer. A union of no patterns is the error `EmptyPatternSet` (§6.1). A pattern given twice counts once. A union compiles whenever each of its members does: the members share no limit (§6.2). An error one member raises identifies the member (§6.3).
 
-An implementation MAY reject a negated member with `NegatedInUnion` or MAY accept it; the reference implementations differ (Rust rejects, JS accepts). Where accepted, a negated member contributes its complement to the disjunction: `["src/**", "!**/*.test.ts"]` matches `lib/a.ts`, because the second member does. A `!` member never subtracts from the others; include-and-exclude filtering belongs to a walker (WALKER_SPEC.md §4).
+The two treat a negated member differently: the Rust crate rejects it with `NegatedInUnion`, and the JS package accepts it. There a negated member contributes its complement to the disjunction: `["src/**", "!**/*.test.ts"]` matches `lib/a.ts`, because the second member does. A `!` member never subtracts from the others; include-and-exclude filtering belongs to a walker (WALKER_SPEC.md §4).
 
 ### 16.2 Directory matching of a union
 
@@ -762,15 +770,17 @@ may_below(union, d)  := ∃ i. may_below(Pᵢ, d)
 all_below(union, d)  := all_below over L(union)        (§15.5)
 ```
 
-A union MUST NOT report `Pruned` unless every member does. A negated member, where accepted, contributes its own `matches` and `may_below` (§15.4). All-below is a property of the union's language: one covering member suffices, and members that each cover a part cover together (`a/*` the children, `a/*/**` everything deeper).
+A union reports `Pruned` only when every member does. A negated member, in the JS package, contributes its own `matches` and `may_below` (§15.4). All-below is a property of the union's language: one covering member suffices, and members that each cover a part cover together (`a/*` the children, `a/*/**` everything deeper).
 
 ---
 
 ## 17. Static Prefixes
 
-`static_prefixes(P)` is a finite set of byte strings such that every path in `L(P)` starts with one of them, where "starts with" means byte for byte, with `/` as the separator, and either the whole path or a prefix followed by a separator. A walker seeds its traversal from them (WALKER_SPEC.md §7).
+`static_prefixes(P)` is the set of literal heads that the matches of `P` start with. A walker seeds its traversal from them (WALKER_SPEC.md §7).
 
-An implementation MUST return a sound set: no path in `L(P)` may lack a prefix in it. The empty string is always sound and covers every other prefix. The reference implementations return, for each brace expansion of `P` (§10.1), its literal head up to its last whole segment, without a trailing `/`; a head that a shorter one covers is removed. The set is listed shorter prefixes first, and prefixes of one length in byte order.
+The set is sound: every path in `L(P)` starts with one of its members, as the whole path or followed by a separator.
+
+Each brace expansion of `P` (§10.1) gives one prefix: its literal head up to its last whole segment, without a trailing `/`. A prefix that a shorter one covers is removed. The set lists shorter prefixes first, and prefixes of one length in byte order.
 
 | Pattern             | Static prefixes                    |
 | ------------------- | ---------------------------------- |
@@ -783,7 +793,10 @@ An implementation MUST return a sound set: no path in `L(P)` may lack a prefix i
 | `{src,src/a}/*.rs`  | `{ "src" }`                        |
 | `{src,lib}/main.rs` | `{ "lib/main.rs", "src/main.rs" }` |
 
-An expansion with no literal head gives the empty prefix, and so does a negated pattern or member, whose matches may lie anywhere. The prefixes are in the pattern's case (a case-insensitive match may differ in case, §13) and hold `/` only (a path may hold other separators, §14.4). An expansion that can match nothing contributes no prefix (on Windows, one through an escaped `\`, §4.2), so a pattern whose expansions are all dead has an empty set. A head MAY be cut back to an earlier segment boundary: a shorter prefix is still sound.
+- An expansion with no literal head gives the empty prefix `""`, which covers every other prefix. So does a negated pattern or member, whose matches may lie anywhere.
+- A prefix is spelled as the pattern is: in the pattern's case (a case-insensitive match may differ in case, §13) and with `/` for every separator (on Windows a matching path may hold `\`, §14.4).
+- An expansion that can match nothing gives no prefix (on Windows, one that holds an escaped `\`, §4.2). A pattern whose expansions all match nothing has an empty set.
+- Where the braces of a head are too many to follow within a fixed budget, the head ends at an earlier segment boundary. A shorter prefix is still sound.
 
 ---
 
