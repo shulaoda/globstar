@@ -1,8 +1,3 @@
-//! AST → the segment graph. One walk keeps a group per distinct
-//! (boundary, partial segment) reaching a point of the pattern, so a
-//! brace adds nodes per branch, never a product; past the copy room the
-//! segments a brace cuts become glued pieces (theory 03, §3).
-
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hash, Hasher};
 
@@ -12,64 +7,43 @@ use crate::parse::ast::Node;
 use super::Bytes;
 use super::wild::{Affix, GlueNfa, NEVER, Wild, WildKind, compile_wild, concat_lits};
 
-/// The entry of an `Elem::Piece` no segment starts in.
 pub(super) const INNER: u32 = u32::MAX;
-
-/// The successor that ends the pattern.
 pub(super) const ACCEPT: u32 = u32::MAX;
 
-/// The predecessor of the first nodes.
 const START: u32 = u32::MAX;
+const COPY_COST: usize = 4;
+const LINEAR_GROUPS: usize = 16;
 
 static STAR: Node = Node::Star;
 
-/// What one kind of expansion may take for a pattern: four units per unit
-/// of its weight, at least 64 KiB. Each kind draws from a room of its own,
-/// and past it keeps the pattern's form unexpanded.
 pub(super) fn room(weight: usize) -> usize {
     weight.saturating_mul(4).max(1 << 16)
 }
-
-/// A copied token is compiled again in every copy: a copy costs this many
-/// units of the room per unit of its weight.
-const COPY_COST: usize = 4;
-
-/// Groups past this many are found by hash.
-const LINEAR_GROUPS: usize = 16;
 
 #[derive(Debug, Clone)]
 pub(super) enum Elem {
     Lit(Bytes),
     Wild(Wild),
-    /// Zero or more segments, empty ones too.
     G0,
-    /// One or more segments: a trailing `/**`.
     G1,
-    /// Takes no segment; stands for its successors.
     Join,
-    /// Its entry state in the glue NFA, or `INNER` when no segment
-    /// starts in it.
     Piece(u32),
 }
 
 pub(super) struct Graph {
     pub(super) elems: Vec<Elem>,
-    /// `None` for a linear pattern, whose nodes follow one another.
     pub(super) edges: Option<Edges>,
     pub(super) weight: usize,
     pub(super) glue: Option<Box<GlueNfa>>,
 }
 
-/// CSR successor lists, the start's at position `n`.
 pub(super) struct Edges {
     offsets: Vec<u32>,
     targets: Vec<u32>,
 }
 
 pub(super) struct Survey {
-    /// Separators and globstars, inside braces too.
     boundaries: usize,
-    /// No brace holds a boundary or may leave a `**` beside one.
     linear: bool,
     pub(super) weight: usize,
 }
@@ -78,11 +52,9 @@ pub(super) struct Survey {
 enum Boundary {
     Start,
     Sep,
-    /// Inside a segment a brace cut: what follows glues to the tails.
     Glue,
 }
 
-/// Paths under construction that agree on everything still to come.
 #[derive(Clone)]
 struct Group<'a> {
     tails: Vec<u32>,
@@ -226,8 +198,6 @@ pub(super) fn survey(nodes: &[Node]) -> Survey {
     for (i, node) in nodes.iter().enumerate() {
         match node {
             Node::Brace(branches) => {
-                // A brace that may be empty beside a `**` makes it a
-                // globstar in some expansions and a star in others.
                 let next_to = |at: usize| matches!(nodes.get(at), Some(Node::Globstar));
                 if node.nullable() && (next_to(i + 1) || i.checked_sub(1).is_some_and(next_to)) {
                     linear = false;

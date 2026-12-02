@@ -65,14 +65,12 @@ impl SegmentMatcher {
             mut chains,
         } = paths.unwrap_or_default();
         let index = ChainIndex::new(literals.as_deref(), &chains, &graph, ci);
-        // Past `MAX_CHAINS` only the index keeps a call's walks few.
         if index.is_none() && chains.len() > MAX_CHAINS {
             literals = None;
             chains = Box::default();
         }
         let kind = match (literals, &chains[..]) {
             (None, [c]) if let Shape::Line(line) = c.shape => {
-                // The line's own elements, in its order.
                 if !c.nodes.is_empty() {
                     graph.elems = c
                         .nodes
@@ -149,14 +147,17 @@ impl SegmentMatcher {
         }
     }
 
-    /// `false`: the path cannot match.
     #[inline]
     fn prefilter(&self, path: &[u8]) -> bool {
-        let ends = |s: &Bytes| bytes::ends_with_pattern(path, s, self.case_insensitive);
         match &self.suffixes[..] {
             [] => true,
-            [one] => ends(one),
-            set => self.suffix_last.may_end(path) && set.iter().any(ends),
+            [one] => bytes::ends_with_pattern(path, one, self.case_insensitive),
+            set => {
+                self.suffix_last.may_end(path)
+                    && set
+                        .iter()
+                        .any(|s| bytes::ends_with_pattern(path, s, self.case_insensitive))
+            }
         }
     }
 
@@ -171,20 +172,9 @@ impl SegmentMatcher {
     }
 }
 
-// The literal ends every match shares, read off the AST as written: the
-// suffixes the prefilter checks and the static prefixes a walker seeds
-// from (theory 03, §13 and §14).
-
-/// A pattern that ends in a brace of more branches gets one suffix: the
-/// one they all share.
 const MAX_SUFFIX_SET: usize = 16;
-
-/// How deep braces may nest along one head.
 const MAX_HEAD_DEPTH: usize = 64;
 
-/// Literal suffixes one of which every match ends with: the trailing
-/// literal run, or one per branch of a trailing brace. Empty when nothing
-/// is guaranteed.
 fn suffixes(body: &Node) -> Box<[Bytes]> {
     let nodes = body.seq();
     let run = trailing(nodes, false);
@@ -196,9 +186,6 @@ fn suffixes(body: &Node) -> Box<[Bytes]> {
     Box::new([acc.into_boxed_slice()])
 }
 
-/// The literal/separator run that ends `nodes`. The `/` of a `**/` is
-/// not part of it, nor one a brace that may be empty parts from a `**`:
-/// `**/b` and `**{,a}/b` match `b` alone.
 fn trailing(nodes: &[Node], after_globstar: bool) -> &[Node] {
     let mut from = nodes.len();
     while from > 0 {
@@ -221,9 +208,6 @@ fn push_run(run: &[Node], acc: &mut Vec<u8>) {
     }
 }
 
-/// One suffix per branch of a trailing brace, or past `MAX_SUFFIX_SET`
-/// branches the suffix the branches' own tails share; none when a branch
-/// guarantees nothing.
 fn suffix_set(nodes: &[Node]) -> Box<[Bytes]> {
     let Some(Node::Brace(branches)) = nodes.last() else {
         return Box::default();
@@ -238,8 +222,6 @@ fn suffix_set(nodes: &[Node]) -> Box<[Bytes]> {
     let mut acc = Vec::new();
     for branch in branches {
         acc.clear();
-        // The common tail joins a branch only when the branch is all
-        // literal; otherwise it would claim more than the branch does.
         if !many
             && branch
                 .seq()
@@ -276,12 +258,6 @@ fn suffix_set(nodes: &[Node]) -> Box<[Bytes]> {
     }
 }
 
-/// The deepest segment-bounded literal head of each brace expansion,
-/// deduplicated. Every byte read and branch taken costs one unit of the
-/// room; past it, or past `MAX_HEAD_DEPTH`, a head ends at its last whole
-/// segment, a shorter prefix that still holds. Past a room of bytes
-/// copied into heads, the reading starts again at the depth limit, which
-/// gives the one head before the first brace.
 fn static_prefixes(body: &Node, weight: usize) -> Box<[Bytes]> {
     let read_at = |depth| {
         let mut heads = Heads {
@@ -305,7 +281,6 @@ fn static_prefixes(body: &Node, weight: usize) -> Box<[Bytes]> {
     out.into_boxed_slice()
 }
 
-/// What follows the nodes being read: the rest of an enclosing sequence.
 struct Then<'a> {
     nodes: &'a [Node],
     next: Option<&'a Then<'a>>,
@@ -327,13 +302,10 @@ impl Heads {
         true
     }
 
-    /// An empty head covers every other one.
     fn covered(&self) -> bool {
         self.out.last().is_some_and(|h| h.is_empty())
     }
 
-    /// Read `nodes`, then `then`, after `acc` (whose last whole segment
-    /// ends at `boundary`), and record the head each expansion reaches.
     fn read<'a>(
         &mut self,
         mut nodes: &'a [Node],
@@ -355,8 +327,6 @@ impl Heads {
                 }
             };
             match node {
-                // An expansion through an escaped `\` on Windows matches
-                // nothing (GLOB_SPEC §4.2): no head to seed.
                 Node::Literal(bytes) if has_escaped_sep(bytes) => {
                     acc.truncate(mark);
                     return;
@@ -380,8 +350,6 @@ impl Heads {
                     acc.truncate(mark);
                     return;
                 }
-                // Every branch opening a new segment leaves what came
-                // before whole; the look at the branches is paid too.
                 Node::Brace(bs)
                     if self.afford(bs.len())
                         && bs
@@ -408,11 +376,6 @@ impl Heads {
     }
 }
 
-/// Drops the prefixes a shorter one covers; an empty one covers all. In
-/// byte order a head's prefixes come before it: `top` walks down the kept
-/// ones that are prefixes of the current head (`up` links each to the one
-/// below), and the first alone may cover it, since one below would have
-/// covered that one.
 fn dedupe(mut prefixes: Vec<Bytes>) -> Vec<Bytes> {
     prefixes.sort_unstable();
     if prefixes[0].is_empty() {
@@ -432,14 +395,12 @@ fn dedupe(mut prefixes: Vec<Bytes>) -> Vec<Bytes> {
         top = kept.len();
         kept.push(p);
     }
-    // Stable: a length's heads stay in byte order.
     kept.sort_by_key(|p| p.len());
     kept
 }
 
 #[cfg(feature = "internals")]
 impl SegmentMatcher {
-    /// See `Glob::shape` (test hook).
     pub(crate) fn shape(&self) -> String {
         use wild::WildKind;
 
