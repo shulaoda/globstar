@@ -1,7 +1,3 @@
-//! The chains: the wildcard paths through the graph, each matched by
-//! anchored compares; the literal paths as one sorted set. Below them,
-//! the pickers: how a union's call finds the chains worth a walk.
-
 use std::cmp::Ordering;
 use std::ops::Range;
 
@@ -14,10 +10,8 @@ use super::graph::{ACCEPT, Elem, Graph, room};
 use super::graph_nfa::AnyNfa;
 use super::wild::{Pieces, Pos, Wild, WildKind};
 
-/// `chain_dir`'s budget of element compares on tail tokens.
 const MAX_TAIL_CHECKS: usize = 4096;
 
-/// The graph's paths: the literal ones as one set, the others as chains.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Paths {
     pub(super) literals: Option<Box<Literals>>,
@@ -26,8 +20,6 @@ pub(super) struct Paths {
 
 #[derive(Debug, Clone)]
 pub(super) struct Chain {
-    /// Its elements, in order. A linear pattern's line names none: it is
-    /// all of them.
     pub(super) nodes: Box<[u32]>,
     pub(super) shape: Shape,
 }
@@ -38,9 +30,8 @@ pub(super) enum Shape {
     Block { g1: u32, g2: u32 },
 }
 
-/// A globstar at `g` (past the end: none). From `open_from` every
-/// element takes some segment, from `any_from` any non-empty one; both
-/// 0 on a union member's chain, which `match_dir` never reads.
+/// `open_from` and `any_from` are 0 on a union member's chain, which
+/// `match_dir` never reads.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Line {
     g: u32,
@@ -48,7 +39,6 @@ pub(super) struct Line {
     any_from: u32,
 }
 
-/// Sorted paths laid end to end: path `k` is `bytes[bounds[k]..bounds[k + 1]]`.
 #[derive(Debug, Clone)]
 pub(super) struct Literals {
     bytes: Box<[u8]>,
@@ -56,7 +46,6 @@ pub(super) struct Literals {
 }
 
 impl Graph {
-    /// `None` past the caps or when a brace cut a segment into pieces.
     pub(super) fn paths(&self, ci: bool) -> Option<Paths> {
         if self.glue.is_some() {
             return None;
@@ -93,7 +82,6 @@ impl Graph {
                     self.literal_path(&nodes, &mut literal_bytes);
                     literal_bounds.push(literal_bytes.len() as u32);
                 } else {
-                    // A node shared by several paths weighs in each.
                     wild_weight += nodes
                         .iter()
                         .map(|&i| self.elems[i as usize].weight())
@@ -208,7 +196,6 @@ impl Literals {
         false
     }
 
-    /// Does a path of the set start with `dir/`?
     pub(super) fn any_below(&self, dir: &[u8], ci: bool) -> bool {
         let (mut lo, mut hi) = (0usize, self.len());
         while lo < hi {
@@ -222,7 +209,6 @@ impl Literals {
         lo < self.len() && self.cmp_below(lo, dir, ci) == Ordering::Equal
     }
 
-    /// Path `k` against `dir/`: `Equal` when it starts with it.
     fn cmp_below(&self, k: usize, dir: &[u8], ci: bool) -> Ordering {
         let lit = &self.bytes[self.bounds[k] as usize..self.bounds[k + 1] as usize];
         let n = lit.len().min(dir.len());
@@ -267,7 +253,6 @@ impl ChainElems for Indexed<'_> {
 }
 
 impl SegmentMatcher {
-    /// A lone line's `is_match`.
     pub(super) fn line_matches(&self, line: &Line, path: &[u8]) -> bool {
         let elems = &&self.elems[..];
         let g = line.g as usize;
@@ -278,7 +263,6 @@ impl SegmentMatcher {
             .is_some_and(|mid_start| self.tail_and_globstar(elems, g, path, mid_start))
     }
 
-    /// A union's chain.
     pub(super) fn chain_matches(&self, chain: &Chain, path: &[u8]) -> bool {
         let elems = &Indexed {
             nodes: &chain.nodes,
@@ -306,8 +290,6 @@ impl SegmentMatcher {
         }
     }
 
-    /// `Some(end)`: `elems[i]` takes the segment at `pos`, the path's
-    /// last one iff `last`, and `end` is the index just past it.
     #[inline(always)]
     fn consume_at<E: ChainElems>(
         &self,
@@ -346,8 +328,6 @@ impl SegmentMatcher {
         }
     }
 
-    /// Where the segment after `elems[range]` starts, each of them
-    /// followed by a separator.
     #[inline]
     fn run<E: ChainElems>(
         &self,
@@ -374,8 +354,6 @@ impl SegmentMatcher {
             .is_some_and(|pos| self.consume_at(elems, last, path, pos, true).is_some())
     }
 
-    /// Where the tail `elems[g + 1..]` starts on the last segments; past
-    /// the end when there is none.
     #[inline(always)]
     fn tail_split<E: ChainElems>(
         &self,
@@ -414,8 +392,6 @@ impl SegmentMatcher {
             .is_some_and(|split| self.absorbs(elems.at(g), path, mid_start, split, None))
     }
 
-    /// Under `dot=false` a globstar takes no dot segment, so the block
-    /// must start at or before the first one and none may follow it.
     fn block_between<E: ChainElems>(
         &self,
         elems: &E,
@@ -449,8 +425,6 @@ impl SegmentMatcher {
         }
     }
 
-    /// `elems[block]` on the segments from `seg`, the last ending at a
-    /// separator or at `mid_end`: the index just past it.
     #[inline(always)]
     fn block_from<E: ChainElems>(
         &self,
@@ -476,8 +450,6 @@ impl SegmentMatcher {
             .filter(|&end| end <= mid_end)
     }
 
-    /// Can the globstar take the segments between `from` and `split`?
-    /// `dot_at`, when given, is `first_dot(path, from, ..)`.
     #[inline(always)]
     fn absorbs(
         &self,
@@ -494,8 +466,6 @@ impl SegmentMatcher {
         self.dot || dot_at.unwrap_or_else(|| self.first_dot(path, from, to)) >= to
     }
 
-    /// Where the first dot-led segment of `path[from..to)` starts;
-    /// `usize::MAX` when none does, and under `dot`.
     fn first_dot(&self, path: &[u8], from: usize, to: usize) -> usize {
         if self.dot {
             return usize::MAX;
@@ -508,10 +478,6 @@ impl SegmentMatcher {
             .map_or(usize::MAX, |i| i + 1)
     }
 
-    /// A lone line's `match_dir`, from the tokens the NFA would hold
-    /// after `dir`: a head position when `dir` ends inside the head, the
-    /// globstar when it took everything after the head, a tail position
-    /// when the tail's first elements take the last segments.
     pub(super) fn chain_dir(&self, line: &Line, dir: &[u8]) -> DirMatch {
         let elems = &&self.elems[..];
         let n = elems.len();
@@ -551,8 +517,6 @@ impl SegmentMatcher {
         DirMatch::new(exact, prefix, all)
     }
 
-    /// `elems[g + 1..g + 1 + j]` on the last `j` segments, for each `j`,
-    /// within `MAX_TAIL_CHECKS`.
     #[inline(never)]
     fn tail_tokens(
         &self,
@@ -594,20 +558,12 @@ impl SegmentMatcher {
     }
 }
 
-// The pickers (theory 03, §5). A few chains are tried in turn, each after
-// its gate; more are picked by the chain index.
-
-/// Wildcard chains kept without an index.
 pub(super) const MAX_CHAINS: usize = 64;
 
-/// A union of at most this many chains tries them in turn after their
-/// gates, which costs less than the lookups.
 const LINEAR_CHAINS: usize = 10;
 
 const NO_HEAD: u8 = 0;
 
-/// The bytes a match may end with, and the folded first byte a literal
-/// head requires (`NO_HEAD`: none).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Gate {
     last: ByteSketch,
@@ -684,28 +640,14 @@ impl SegmentMatcher {
     }
 }
 
-// The chain index: which chains of a big union a path may match, by the
-// literal strings one of its anchored segments must have. A path looks
-// up its last, first and inner segments and walks only the chains they
-// pick.
-
-/// A product of alternatives (`[._]s[a-v][a-z]`) is cut to the nodes
-/// whose strings fit this many; a single list is kept up to the key room.
 const MAX_KEY_PRODUCT: usize = 64;
 
-/// A key compares this many outer bytes of a segment at most; the walk
-/// checks the rest. Past 64 chains an exact key compares the whole
-/// segment by its hash.
 const KEY_BYTES: usize = 4;
 
-/// The base of `Key::whole`.
 const BASE: u32 = 0x0100_0193;
 
-/// An infix is at most this many first bytes of a literal.
 const MAX_INFIX: usize = 16;
 
-/// The lookups of one role: an exact key (0), a suffix of each length up
-/// to `KEY_BYTES` (1 to 4), a prefix of each (5 to 8).
 const LOOKUPS: usize = 1 + 2 * KEY_BYTES;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -715,9 +657,6 @@ enum Kind {
     Prefix,
 }
 
-/// A string by its length and bytes, folded when case-insensitive: `back`
-/// holds its last `KEY_BYTES` (the last lowest), `front` its first (the
-/// first lowest), `whole` a hash of all, `pow` `BASE` to its length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Key {
     len: usize,
@@ -729,10 +668,8 @@ struct Key {
 
 #[derive(Debug)]
 enum SegKeys {
-    /// A literal segment's.
     Lit(Key),
     Strings(Vec<(Kind, Key)>),
-    /// Every match holds this literal (`*.so.*` holds `.so.`).
     Infix(Box<[u8]>),
 }
 
@@ -743,39 +680,25 @@ struct KeyScratch {
     exact: Vec<Key>,
 }
 
-/// Which segment of a path a chain's key is looked up in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Role {
-    /// The last: the chain's last element takes it.
     Last = 0,
-    /// The first: the chain's first element takes it.
     First = 1,
-    /// Any but the last: a block's first element takes one of them.
     Inner = 2,
 }
 
 #[derive(Debug, Clone)]
 pub(super) struct ChainIndex {
-    /// Open addressing by `hash`, at most one entry in two slots: a tag of
-    /// the key's hash above the chain id (`id_bits`), 0 where there is none.
     slots: Box<[u32]>,
     shift: u32,
-    /// 6 for a union of at most 64 chains, whose picks are bits of a word.
-    /// Past 64 the id of all ones is no chain's: it picks the NFA.
     id_bits: u32,
-    /// Per role, the lookups that find something, and per lookup a sketch
-    /// of the outer bytes filed.
     lookups: [u16; 3],
     sketch: [[u64; LOOKUPS]; 3],
-    /// The chains a literal anywhere in their last segment picks.
     infix: Box<[(u32, Box<[u8]>)]>,
-    /// The chains no key files: tried on every call, last.
     rest: Box<[u32]>,
 }
 
 impl Chain {
-    /// The nodes whose segment the shape pins, in the index's lookup
-    /// order: the last, the first, a block's first.
     fn anchors(&self) -> impl Iterator<Item = (Role, u32)> + '_ {
         let n = self.nodes.len();
         let (head, tail, block) = match self.shape {
@@ -790,8 +713,6 @@ impl Chain {
 }
 
 impl SegmentMatcher {
-    /// The index names the literal set id 0 and the chains the ids after
-    /// it, so a step's picks try the set first.
     #[inline(never)]
     pub(super) fn indexed_chain_matches(
         &self,
@@ -850,10 +771,6 @@ impl Key {
     }
 }
 
-/// The keys a wildcard segment's element gives: its strings when nothing
-/// varies; else those it must end with or start with, whichever bind more
-/// bytes; else the start of its longest literal. None for a brace around
-/// wildcards, or when a string may be empty.
 fn keys_of(w: &Wild, ci: bool, k: &mut KeyScratch) -> Option<SegKeys> {
     let KeyScratch {
         suffixes,
@@ -908,9 +825,6 @@ fn strings(kind: Kind, keys: &[Key]) -> SegKeys {
     SegKeys::Strings(keys.iter().map(|&k| (kind, k)).collect())
 }
 
-/// The strings the last piece ends with (`back`) or the first starts
-/// with, as many as fit `MAX_KEY_PRODUCT`, into `out`; whether the
-/// whole piece was taken.
 fn piece_keys(p: &Pieces, back: bool, ci: bool, out: &mut Vec<Key>) -> bool {
     let piece = p.piece(if back { p.count() - 1 } else { 0 });
     let join = |key: Key, next: Key| if back { next.then(key) } else { key.then(next) };
@@ -949,7 +863,6 @@ fn piece_keys(p: &Pieces, back: bool, ci: bool, out: &mut Vec<Key>) -> bool {
     true
 }
 
-/// The longest run of bytes within one piece, folded.
 fn longest_literal(p: &Pieces) -> Option<Vec<u8>> {
     let mut best: &[Pos] = &[];
     for k in 0..p.count() {
@@ -970,8 +883,6 @@ fn longest_literal(p: &Pieces) -> Option<Vec<u8>> {
 }
 
 impl ChainIndex {
-    /// `None` when the chains are few, their entries pass the key room, or
-    /// past 64 chains more than `MAX_CHAINS` of them file no key.
     pub(super) fn new(
         literals: Option<&Literals>,
         chains: &[Chain],
@@ -983,7 +894,6 @@ impl ChainIndex {
         if chains.len() <= LINEAR_CHAINS {
             return None;
         }
-        // The literal set is filed as id 0, chain `c` as `c + first_chain`.
         let first_chain = usize::from(literals.is_some());
         let ids = chains.len() + first_chain;
         let mut index = ChainIndex {
@@ -1019,8 +929,6 @@ impl ChainIndex {
             Elem::Wild(w) => keys_of(w, ci, &mut scratch),
             _ => None,
         };
-        // Chains that share a node read its keys once, into
-        // `keys[slot[node]]`.
         let mut slot = vec![u32::MAX; elems.len()];
         let mut keys: Vec<Option<SegKeys>> = Vec::with_capacity(chains.len());
         for (c, chain) in chains.iter().enumerate() {
@@ -1066,7 +974,6 @@ impl ChainIndex {
             if rest.len() + infix.len() > MAX_CHAINS {
                 return None;
             }
-            // A key of more than `MAX_CHAINS` chains picks the NFA instead.
             let nfa = (1 << index.id_bits) - 1;
             for group in entries.chunk_by_mut(|a, b| a.0 == b.0) {
                 if group.len() > MAX_CHAINS {
@@ -1113,8 +1020,6 @@ impl ChainIndex {
         entries.push((lookup_key(role, lookup, len, compared), c as u32));
     }
 
-    /// What an exact key compares: its outer bytes, or past 64 chains the
-    /// whole string, so that `n17.js` and `n27.js` file apart.
     #[inline]
     fn exact(&self, back: u32, len: usize, whole: impl FnOnce() -> u32) -> u32 {
         if self.id_bits > 6 {
@@ -1124,17 +1029,12 @@ impl ChainIndex {
         }
     }
 
-    /// A key's first slot, and its tag: the hash bits the slot does not
-    /// use, the top one set.
     fn hash(&self, key: u64) -> (usize, u32) {
         let h = key.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         let tag = ((h >> 8) as u32 | 1 << (31 - self.id_bits)) << self.id_bits;
         ((h >> self.shift) as usize, tag)
     }
 
-    /// Does a chain the path picks match it? The last segment's picks are
-    /// tried first, then the first's, the inner ones', then the chains
-    /// without a key; each chain once.
     fn any(
         &self,
         path: &[u8],
@@ -1187,9 +1087,6 @@ impl ChainIndex {
         self.rest.iter().any(|&c| matches(c as usize))
     }
 
-    /// `any` past 64 chains: each step's picks sorted and tried once, and
-    /// the NFA last when a step picked it. The inner segments pick as one
-    /// step, and drop their repeats whenever the picks pass twice the ids.
     fn any_of_many(
         &self,
         path: &[u8],
@@ -1248,7 +1145,6 @@ impl ChainIndex {
             .map(|&(c, _)| c)
     }
 
-    /// Hands `pick` the chains `seg` picks for keys of `role`.
     #[inline]
     fn probe(&self, role: Role, seg: &[u8], ci: bool, mut pick: impl FnMut(u32)) {
         let r = role as usize;
@@ -1295,27 +1191,22 @@ impl ChainIndex {
     }
 }
 
-/// Keeps the first of each id in `picked`.
 #[cold]
 fn drop_repeats(picked: &mut Vec<u32>, ids: usize) {
     let mut seen = vec![false; ids];
     picked.retain(|&c| !std::mem::replace(&mut seen[c as usize], true));
 }
 
-/// A role, a lookup, an exact key's length (past 255 as 255) and what it
-/// compares, in one word.
 fn lookup_key(role: Role, lookup: usize, len: usize, compared: u32) -> u64 {
     (role as u64) << 48 | (lookup as u64) << 40 | (len.min(255) as u64) << 32 | u64::from(compared)
 }
 
-/// The folded bytes as a polynomial in `BASE`, the last byte its constant term.
 fn whole_of(bytes: &[u8], ci: bool) -> u32 {
     bytes.iter().fold(0, |h: u32, &b| {
         h.wrapping_mul(BASE).wrapping_add(u32::from(fold(b, ci)))
     })
 }
 
-/// The first `KEY_BYTES` of `bytes`, folded, the first lowest.
 fn pack(bytes: impl Iterator<Item = u8>, ci: bool) -> u32 {
     let mut w = 0;
     for (i, b) in bytes.take(KEY_BYTES).enumerate() {

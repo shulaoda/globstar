@@ -1,8 +1,3 @@
-//! In-segment wildcard matchers: what a segment with a wildcard compiles
-//! to (`compile_wild`) and how it takes a path segment (`wild_consumes`).
-//! The kinds with a form of their own come first; the rest is an NFA,
-//! below them.
-
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -13,87 +8,55 @@ use super::bits::{Bits, ByteSet, ByteSketch, Wide};
 use super::graph::{ACCEPT, Edges, Elem, INNER};
 use super::{Bytes, SegmentMatcher};
 
-/// The `min_len` of a segment no path segment can fill.
 pub(super) const NEVER: u32 = u32::MAX;
 
-/// A suffix set up to this size is scanned in turn after its sketch; a
-/// larger one by the group of the segment's last byte, its low five bits,
-/// which keep ASCII letters apart.
 const LINEAR_SUFFIXES: usize = 4;
 const GROUPS: usize = 32;
 const GROUP_MASK: u8 = GROUPS as u8 - 1;
 
-/// A product of braces (`{a,b}{c,d}…`) past this many suffixes stays an
-/// NFA; a single list is enumerated whatever its length.
 const MAX_SUFFIX_PRODUCT: usize = 1024;
 
 #[derive(Debug, Clone)]
 pub(super) struct Wild {
     pub(super) kind: WildKind,
-    /// The literal bytes and `?`s a segment needs; for a suffix set
-    /// without the suffix; `NEVER` when nothing fits.
     pub(super) min_len: u32,
-    /// Without a `*` the length is exactly `min_len`.
     pub(super) variable: bool,
-    /// Rejects a dot-led segment: `dot = false` and nothing takes the `.`
-    /// by name.
     pub(super) dot_protect: bool,
-    /// Its wildcards alone take every non-empty segment.
     pub(super) any_seg: bool,
 }
 
 /// The rarer kinds are boxed, so an `Elem` stays 40 bytes.
 #[derive(Debug, Clone)]
 pub(super) enum WildKind {
-    /// `lit (*|?)+ lit`, any part empty: `*`, `*.ts`, `a?b`.
     Affix(Affix),
-    /// `lit (*|?)+ {lit,…}`: `*.{ts,tsx}`, a factored union of names.
     Suffixes(Box<SuffixSet>),
-    /// Literals, `?`s and classes between `*`s, no brace: `n*d[k-m]e?txt`.
     Pieces(Box<Pieces>),
-    /// Anything else: a brace around wildcards or classes, a product past
-    /// its cap.
     Generic(Box<SegNfa>),
 }
 
-/// A prefix and a suffix in one string, `split` bytes of prefix.
 #[derive(Debug, Clone)]
 pub(super) struct Affix {
     bytes: Bytes,
     split: u32,
 }
 
-/// A prefix and the suffixes, grouped by their last byte.
 #[derive(Debug, Clone)]
 pub(super) struct SuffixSet {
     prefix: Bytes,
     pub(super) last: ByteSketch,
-    /// The non-empty suffixes end to end, grouped by last byte, each
-    /// group in pattern order: suffix `k` is
-    /// `suffixes[bounds[k]..bounds[k + 1]]`.
     suffixes: Bytes,
     bounds: Box<[u32]>,
-    /// Past `LINEAR_SUFFIXES`: the group of last byte `b` is the suffixes
-    /// `groups[b & GROUP_MASK]..groups[(b & GROUP_MASK) + 1]`.
     groups: Box<[u32]>,
-    /// One suffix is empty: it ends anything.
     empty: bool,
 }
 
-/// A brace-free segment as the pieces its `*`s cut, each of a fixed
-/// length. The first is matched at the segment's start, the last at its
-/// end, and each between at its leftmost place after the one before,
-/// which leaves the most room to the rest.
 #[derive(Debug, Clone)]
 pub(super) struct Pieces {
     at: Box<[Pos]>,
-    /// Piece `k` is `at[ends[k - 1]..ends[k]]`, the first from 0.
     ends: Box<[u32]>,
     classes: Box<[ByteSet]>,
 }
 
-/// A byte (folded when case-insensitive), any byte, or a class of
-/// `Pieces::classes`.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Pos {
     Byte(u8),
@@ -159,16 +122,10 @@ pub(super) fn compile_wild(nodes: &[&Node], dot: bool, ci: bool, pool: &mut usiz
     }
 }
 
-/// The literal suffixes after the wildcards, enumerated; `None` when
-/// something else follows or the product passes its caps. What passes
-/// four times the nodes is drawn from `pool`.
 fn suffix_product(nodes: &[&Node], pool: &mut usize) -> Option<Vec<Vec<u8>>> {
     if let [Node::Literal(bytes)] = nodes {
         return Some(vec![bytes.clone()]);
     }
-    // The parts, their Σ (part + 1) bytes, and what the nodes themselves
-    // hold: counted first, so that a product is built only once it is
-    // known to stand.
     let (mut count, mut size, mut source) = (1usize, 1usize, 1usize);
     for node in nodes {
         match node {
@@ -231,7 +188,6 @@ fn suffix_product(nodes: &[&Node], pool: &mut usize) -> Option<Vec<Vec<u8>>> {
 }
 
 impl Wild {
-    /// A bound on testing one segment, per byte of it.
     pub(super) fn weight(&self) -> usize {
         match &self.kind {
             WildKind::Affix(_) => 1,
@@ -264,12 +220,10 @@ impl SuffixSet {
         &self.prefix
     }
 
-    /// One suffix is empty: it ends anything.
     pub(super) fn has_empty(&self) -> bool {
         self.empty
     }
 
-    /// The non-empty suffixes.
     pub(super) fn iter(&self) -> impl Iterator<Item = &[u8]> {
         self.bounds
             .windows(2)
@@ -281,7 +235,6 @@ impl SuffixSet {
         let empty = suffixes.iter().any(Vec::is_empty);
         let group = |s: &[u8]| (fold(s[s.len() - 1], ci) & GROUP_MASK) as usize;
         let nonempty = || suffixes.iter().filter(|s| !s.is_empty());
-        // A counting sort by group keeps the pattern's order within one.
         let mut groups = [0u32; GROUPS + 1];
         let mut at = [0u32; GROUPS + 1];
         for s in nonempty() {
@@ -319,9 +272,7 @@ impl SuffixSet {
         }
     }
 
-    /// Does a suffix of at most `room` bytes (`variable`), or of exactly
-    /// `room`, end `seg`? Out of line: inlined, it weighed on every other
-    /// wildcard kind.
+    /// Out of line: inlined, it weighed on every other wildcard kind.
     #[inline(never)]
     fn ends(&self, seg: &[u8], room: usize, variable: bool, ci: bool) -> bool {
         let Some(&last) = seg.last() else {
@@ -400,7 +351,6 @@ impl Pos {
 }
 
 impl Pieces {
-    /// How many pieces: one at least.
     pub(super) fn count(&self) -> usize {
         self.ends.len()
     }
@@ -409,8 +359,6 @@ impl Pieces {
         &self.classes[usize::from(k)]
     }
 
-    /// `None` when the segment holds a brace. What the graph reads off the
-    /// pieces is what it would read off the NFA.
     fn wild(nodes: &[&Node], dot: bool, ci: bool) -> Option<Wild> {
         if !nodes.iter().all(|n| {
             matches!(
@@ -442,7 +390,6 @@ impl Pieces {
                     };
                     at.push(Pos::Class(k));
                 }
-                // A run of `*`s is one: no empty piece between.
                 Node::Star if star => continue,
                 Node::Star => ends.push(at.len() as u32),
                 _ => unreachable!("not a piece's node"),
@@ -481,7 +428,6 @@ impl Pieces {
         &self.at[from..self.ends[k] as usize]
     }
 
-    /// The last piece first: where names differ most.
     #[inline(never)]
     fn matches(&self, seg: &[u8], ci: bool) -> bool {
         let last = self.ends.len() - 1;
@@ -513,7 +459,6 @@ impl Pieces {
             .all(|(&p, &b)| p.takes(b, &self.classes, ci))
     }
 
-    /// Where the leftmost place of `piece` within `seg[from..to]` ends.
     fn scan(&self, piece: &[Pos], seg: &[u8], from: usize, to: usize, ci: bool) -> Option<usize> {
         let m = piece.len();
         (from..(to + 1).checked_sub(m)?)
@@ -522,16 +467,8 @@ impl Pieces {
     }
 }
 
-// The in-segment NFA (`WildKind::Generic`): a Thompson NFA over the
-// segment's nodes, simulated with a bit set. Every ε-edge points to a
-// later state, so one ascending sweep closes a set. The glue NFA of the
-// pieces a brace cuts is built of the same states (theory 03, §7.3 to
-// §7.5).
-
 const UNSET: u32 = u32::MAX;
 
-/// The most the per-state closures may take (about 1,000 states); past
-/// it a step closes its set as it goes, which keeps memory linear.
 const MAX_CLOSURE_BYTES: usize = 128 * 1024;
 
 #[derive(Debug, Clone)]
@@ -544,10 +481,7 @@ pub(super) enum SegNfa {
 pub(super) struct SegNfaImpl<B: Bits> {
     states: Box<[SegState]>,
     init: B,
-    /// The entry closure of a protected leading `.`: `*`, `?` and negated
-    /// classes dropped, no `*` passed.
     init_dot_blocked: B,
-    /// Per-state ε-closures; empty past `MAX_CLOSURE_BYTES`.
     closures: Box<[B]>,
     accept: usize,
     words: usize,
@@ -567,26 +501,17 @@ enum SegState {
     Exit(u32),
 }
 
-/// The lengths of the segments the wildcards alone take to a state: one
-/// bit each below 64, and every length from `tail` on (`u32::MAX`: none).
-/// Lengths past 63 below the tail are left out, which keeps out lengths
-/// only.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Lengths {
     low: u64,
     tail: u32,
 }
 
-/// The pieces of the segments a brace cuts, as one NFA: a piece's states,
-/// then a fan of ε-edges to the pieces glued after it and an `Exit` where
-/// its segment may end. A piece is glued only to later ones, so every
-/// ε-edge still points to a later state.
 #[derive(Debug, Clone)]
 pub(super) struct GlueNfa {
     states: Box<[SegState]>,
     closures: Box<[Wide]>,
     words: usize,
-    /// Per graph node, the range of its states.
     spans: Box<[(u32, u32)]>,
 }
 
@@ -637,8 +562,6 @@ impl SegNfa {
         };
         let init = entry_set(false);
         let init_dot_blocked = if dot { init.clone() } else { entry_set(true) };
-        // The segment is dot-protected when nothing can take a protected
-        // leading `.` by name.
         let mut can_lit_dot = false;
         init_dot_blocked.for_each(|s| match &states[s] {
             SegState::Byte(x, _) => can_lit_dot |= *x == b'.',
@@ -691,7 +614,6 @@ impl<B: Bits> SegNfaImpl<B> {
         run(&self.states, &self.closures, active, seg, self.words).test(self.accept)
     }
 
-    /// Do the wildcards alone take every non-empty segment?
     fn any_seg(&self) -> bool {
         let mut any = false;
         self.init
@@ -711,7 +633,6 @@ impl Lengths {
         self.tail = self.tail.min(other.tail);
     }
 
-    /// One wildcard more.
     fn shift(self) -> Lengths {
         Lengths {
             low: self.low << 1,
@@ -719,7 +640,6 @@ impl Lengths {
         }
     }
 
-    /// Every length from the least on.
     fn star(self) -> Lengths {
         let least = if self.low == 0 {
             self.tail
@@ -742,8 +662,6 @@ impl Lengths {
     }
 }
 
-/// The lengths from the states in `entry` to each state, in one pass in
-/// state order: every edge but a star's loop points to a later state.
 fn wild_lengths<B: Bits>(states: &[SegState], entry: &B) -> Vec<Lengths> {
     let mut at = vec![Lengths::NONE; states.len()];
     entry.for_each(|s| at[s].low |= 1);
@@ -771,9 +689,6 @@ fn wild_lengths<B: Bits>(states: &[SegState], entry: &B) -> Vec<Lengths> {
     at
 }
 
-/// Adds to `good` the states of `span` from which some segment reaches
-/// a state of `good`, or an exit when `exit_on`: from the last state
-/// back, since every edge but a star's loop points to a later one.
 fn reach<B: Bits>(states: &[SegState], span: Range<usize>, exit_on: bool, good: &mut B) {
     for s in span.rev() {
         let to = |t: u32| t != UNSET && t as usize != s && good.test(t as usize);
@@ -789,9 +704,7 @@ fn reach<B: Bits>(states: &[SegState], span: Range<usize>, exit_on: bool, good: 
     }
 }
 
-/// Close `set` under ε-edges, keeping consumers and exits. The word
-/// being swept stays in a register, where most edges land. `block`: the
-/// entry set of a protected leading `.`.
+/// The word being swept stays in a register, where most edges land.
 fn close<B: Bits>(states: &[SegState], set: &mut B, block: bool) {
     let words = set.words_mut();
     for w in 0..words.len() {
@@ -833,9 +746,7 @@ fn close<B: Bits>(states: &[SegState], set: &mut B, block: bool) {
     }
 }
 
-/// `active` after every byte of `seg`: through the kept closures, or
-/// closing each step's set when there are none. Forced inline: it is the
-/// in-segment NFAs' whole inner loop.
+/// Forced inline: it is the in-segment NFAs' whole inner loop.
 #[inline(always)]
 fn run<B: Bits>(states: &[SegState], closures: &[B], mut active: B, seg: &[u8], words: usize) -> B {
     let mut next = B::zero(words);
@@ -872,7 +783,6 @@ fn run<B: Bits>(states: &[SegState], closures: &[B], mut active: B, seg: &[u8], 
     active
 }
 
-/// Each state's ε-closure, in one backward pass.
 fn closures<B: Bits>(states: &[SegState], words: usize) -> Box<[B]> {
     let n = states.len();
     // State `t` sits at `n - 1 - t` until the final reverse.
@@ -905,8 +815,6 @@ fn closures<B: Bits>(states: &[SegState], words: usize) -> Box<[B]> {
 }
 
 impl GlueNfa {
-    /// Of the nodes glued to their predecessors or with a successor glued
-    /// to them, each of which becomes an `Elem::Piece`.
     pub(super) fn new(
         elems: &mut [Elem],
         edges: &Edges,
@@ -922,7 +830,6 @@ impl GlueNfa {
             ci,
         };
         let mut spans = vec![(0, 0); n];
-        // The fan states that wait for a later piece's first state.
         let mut waiting: Vec<Vec<u32>> = vec![Vec::new(); n];
         for i in 0..n {
             let succ = edges.succ(i);
@@ -988,8 +895,6 @@ impl GlueNfa {
         Wide::zero(self.words)
     }
 
-    /// Calls `exit` with each node whose piece ends a match of `seg` from
-    /// the entry states in `active`.
     pub(super) fn exits(
         &self,
         mut active: Wide,
@@ -1009,8 +914,6 @@ impl GlueNfa {
         });
     }
 
-    /// Calls `exit` with each node at which the wildcards alone, from the
-    /// entry states in `entries`, end every non-empty segment.
     pub(super) fn any_exits(&self, entries: &Wide, mut exit: impl FnMut(usize)) {
         let at = wild_lengths(&self.states, entries);
         for (state, lengths) in self.states.iter().zip(at) {
@@ -1022,9 +925,6 @@ impl GlueNfa {
         }
     }
 
-    /// Adds to `good` the states of `node` from which some segment
-    /// reaches an exit in `good` (`node`'s own when `exit_on`); whether
-    /// its entry is one. Called from the last node back.
     pub(super) fn reach(&self, node: usize, exit_on: bool, good: &mut Wide) -> bool {
         let (lo, hi) = self.spans[node];
         reach(&self.states, lo as usize..hi as usize, exit_on, good);
@@ -1038,8 +938,6 @@ impl SegBuilder {
         (self.states.len() - 1) as u32
     }
 
-    /// Point the dangling edge of `state` at `target`: a `*`'s exit, or
-    /// the `next` of anything else.
     fn patch(&mut self, state: u32, target: u32) {
         match &mut self.states[state as usize] {
             SegState::Any(n, exit) if *n == state => *exit = target,
@@ -1051,8 +949,6 @@ impl SegBuilder {
         }
     }
 
-    /// The splits from `first` on fan out to `leaves`, split `k` to leaf
-    /// `k` or the rest. Returns the fan's entry.
     fn fan(&mut self, first: usize, leaves: &[u32]) -> u32 {
         let last = leaves.len() - 1;
         for k in 0..last {
@@ -1081,7 +977,6 @@ impl SegBuilder {
         }
         self.tails.append(&mut pending);
         entry.unwrap_or_else(|| {
-            // An empty branch: a jump that waits for what follows.
             let s = self.alloc(SegState::Split(UNSET, UNSET));
             self.tails.push(s);
             s
@@ -1116,8 +1011,6 @@ impl SegBuilder {
             }
             Node::Brace(branches) => {
                 debug_assert!(!branches.is_empty());
-                // The splits come before the branches, so every ε-edge
-                // points to a later state.
                 let first = self.states.len();
                 for _ in 1..branches.len() {
                     self.alloc(SegState::Split(UNSET, UNSET));
@@ -1160,7 +1053,6 @@ mod tests {
         }
     }
 
-    /// Every string of up to `most` units, the empty one first.
     fn strings(units: &[&str], most: usize) -> Vec<String> {
         let mut out = vec![String::new()];
         let mut from = 0;
@@ -1198,8 +1090,6 @@ mod tests {
             if matches!(nodes[..], [Node::Globstar]) {
                 continue;
             }
-            // Only `?`s and `*`s are an `Affix`, whose lengths the pieces
-            // do not tell.
             let bare = nodes
                 .iter()
                 .all(|n| matches!(n, Node::AnyChar | Node::Star));
@@ -1244,8 +1134,6 @@ mod tests {
         assert!(any_seg("{?,??*}"));
         assert!(!any_seg("{?,???*}"));
         assert!(!any_seg("{?,??*}a"));
-        // A run a star's lengths join below 64 goes on for good; one they
-        // join past 63 is not told.
         let joined = |stars: usize| format!("{{{},{}*}}", run("{?,}", 80), run("?", stars));
         assert!(any_seg(&joined(60)));
         assert!(!any_seg(&joined(70)));

@@ -1,6 +1,3 @@
-//! The NFA over the graph: one state per position, stepped once per path
-//! segment. Dense rows up to `MAX_ROW_BYTES`, a sparse step beyond.
-
 use crate::dir_match::DirMatch;
 use crate::engine::bytes::{cmp_folded, seg_end};
 
@@ -9,41 +6,24 @@ use super::bits::{Bits, Wide};
 use super::graph::{ACCEPT, Edges, Elem, INNER};
 use super::wild::GlueNfa;
 
-/// Wildcard-only segments `covers_below` feeds before it gives up.
 const MAX_COVER_SEGMENTS: usize = 64;
 
-/// Dense rows pay while few states are active together: within this
-/// many bytes of rows, and while no position leads to more than
-/// `MAX_DENSE_LITS` literals, which the sparse step finds by one search.
 const MAX_ROW_BYTES: usize = 4 * 1024;
 const MAX_DENSE_LITS: usize = 48;
 
 #[derive(Debug, Clone)]
 pub(super) struct Nfa<B: Bits> {
-    /// Per state, the closure entered after it takes a segment; a
-    /// globstar's holds itself. The accept slot holds the states that
-    /// take any segment.
     after: Box<[B]>,
     init: B,
-    /// States from which at least one more segment reaches accept.
     reach1: B,
 }
 
-/// Each position keeps its successors instead of a closure row, and the
-/// active set holds states and whole positions (`n + 1 + p`: every
-/// successor of `p` is entered).
 #[derive(Debug, Clone)]
 pub(super) struct SparseNfa {
-    /// States `0..n` are the positions; `n` is accept.
     n: u32,
-    /// Position `p`'s successors in three parts, part `k` being
-    /// `succ[at[3p + k]..at[3p + k + 1]]`: the literals sorted by
-    /// literal, the nullable ones, the rest. The start is position `n`.
     at: Box<[u32]>,
     succ: Box<[u32]>,
     ends: Wide,
-    /// States, and positions as `Active` indexes them, from which at
-    /// least one more segment reaches accept.
     reach1: Wide,
     glue: Option<Box<GlueNfa>>,
 }
@@ -56,8 +36,6 @@ pub(super) enum AnyNfa {
     Sparse(Box<SparseNfa>),
 }
 
-/// States (`0..=n`, accept `n`) and positions (`n + 1 + p`), in one list
-/// to walk and one bit set to dedupe.
 #[derive(Clone)]
 struct Active {
     items: Vec<u32>,
@@ -94,8 +72,6 @@ fn lit_fanout(elems: &[Elem], edges: &Edges) -> usize {
         .fold(0, usize::max)
 }
 
-/// The successors of position `p` (`n`: the start) that start a segment:
-/// the pieces glued to `p` are the glue NFA's.
 fn succ_of<'a>(
     elems: &'a [Elem],
     edges: Option<&'a Edges>,
@@ -119,8 +95,6 @@ fn dense_nfa<B: Bits>(elems: &[Elem], edges: Option<&Edges>) -> Nfa<B> {
     let mut after: Vec<B> = (0..=n).map(|_| B::zero(0)).collect();
     let mut reach1 = B::zero(words);
     let mut wild = B::zero(words);
-    // Successors lie ahead, so a pass from the last position back finds
-    // every closure complete; a join is only its successors.
     let closure_of = |targets: &mut dyn Iterator<Item = u32>, after: &[B]| {
         let mut c = B::zero(words);
         for t in targets {
@@ -168,9 +142,6 @@ fn sparse_nfa(
     glue: Option<Box<GlueNfa>>,
 ) -> SparseNfa {
     let n = elems.len();
-    // From the last position back: a position reaches accept through a
-    // segment when its element takes one and a successor reaches it; a
-    // piece when the glue NFA says so (`GlueNfa::reach`).
     let mut reach1 = Wide::zero(Wide::words(2 * n + 2));
     let mut glue_reach = None;
     for i in (0..n).rev() {
@@ -274,7 +245,6 @@ impl<B: Bits> Nfa<B> {
         DirMatch::new(exact, prefix, all)
     }
 
-    /// The set after every segment of `path`, and the scratch set.
     fn run(&self, m: &SegmentMatcher, path: &[u8]) -> (B, B) {
         let mut active = self.init.clone();
         let mut next = B::zero(B::words(self.after.len()));
@@ -310,10 +280,6 @@ impl<B: Bits> Nfa<B> {
         });
     }
 
-    /// Feeds wildcard-only segments (`dot=true` only) until the states
-    /// that take one repeat, requiring an accept after each: a real
-    /// segment fires at least what one does, so `true` holds for every
-    /// path below.
     fn covers_below(&self, active: &mut B, next: &mut B) -> bool {
         let wild = &self.after[self.accept()];
         active.and_with(wild);
@@ -378,8 +344,6 @@ impl SparseNfa {
             .expect("a piece comes with the glue NFA")
     }
 
-    /// Position `p`'s successor parts `from..to` (0 literals, 1
-    /// nullable, 2 the rest, 3 the end).
     fn succ(&self, p: usize, from: usize, to: usize) -> &[u32] {
         &self.succ[self.at[3 * p + from] as usize..self.at[3 * p + to] as usize]
     }
@@ -408,7 +372,6 @@ impl SparseNfa {
         active
     }
 
-    /// The set after every segment of `path`, and the scratch set.
     fn run(&self, m: &SegmentMatcher, path: &[u8]) -> (Active, Active) {
         let mut active = self.init();
         let mut next = Active::new(self);
@@ -428,7 +391,6 @@ impl SparseNfa {
     fn step(&self, m: &SegmentMatcher, active: &Active, seg: &[u8], next: &mut Active) {
         next.clear();
         let absorb_ok = m.dot || seg.first() != Some(&b'.');
-        // The pieces' entries are matched together, after the rest.
         let mut entries = None;
         let mut consumes = |s: u32| match &m.elems[s as usize] {
             Elem::Lit(lit) => m.lit_eq(lit, seg),
@@ -468,8 +430,6 @@ impl SparseNfa {
         }
     }
 
-    /// State `s` took a segment: a globstar stays, and its position's
-    /// successors are entered.
     fn fire(&self, m: &SegmentMatcher, s: u32, next: &mut Active) {
         if m.elems[s as usize].is_globstar() {
             next.add(s);
@@ -477,8 +437,6 @@ impl SparseNfa {
         self.enter(s as usize, next);
     }
 
-    /// Enter position `p`, and through its nullable successors theirs;
-    /// the positions added are the work list.
     fn enter(&self, p: usize, next: &mut Active) {
         let base = self.n + 1;
         let mut i = next.items.len();
@@ -500,9 +458,6 @@ impl SparseNfa {
         }
     }
 
-    /// As `Nfa::covers_below`, the set showing one step later that the
-    /// states repeat; a piece fires the exits the glue NFA reaches
-    /// through wildcards alone.
     fn covers_below(&self, m: &SegmentMatcher, active: &mut Active, next: &mut Active) -> bool {
         let accept = self.accept();
         let any_seg = |s: u32| m.elems[s as usize].any_seg();

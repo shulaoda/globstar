@@ -60,43 +60,26 @@ struct Group<'a> {
     tails: Vec<u32>,
     boundary: Boundary,
     segment: Vec<&'a Node>,
-    /// A `**/` read but not emitted: a bare `**` right after it absorbs
-    /// it (`x/**/**` ≡ `x/**`). While set, `segment` is empty.
     pending_globstar: bool,
-    /// A `**` read at a boundary: a globstar if a `/` or the end comes
-    /// next, a star otherwise.
     maybe_globstar: bool,
-    /// Stands for the empty expansions of the in-segment braces read
-    /// since the boundary, which leave a `**` beside it (`{a,}**`): lives
-    /// while the `**` may yet be a globstar, and goes on alone once it is.
     shadow: bool,
 }
 
-/// A pattern with a crossing brace records node `i`'s predecessors as
-/// `preds[pred_at[i]..pred_at[i + 1]]` and reuses a node by its
-/// (element, predecessors) hash; a linear pattern records its nodes only.
 struct Builder<'a> {
     elems: Vec<Elem>,
     linear: bool,
     preds: Vec<u32>,
     pred_at: Vec<u32>,
-    /// Per node, whether it goes on the segment of its predecessors;
-    /// kept up to the last glued node.
     glued: Vec<bool>,
-    /// Per node, a wildcard piece's nodes, for the glue NFA.
     pieces: Vec<Vec<&'a Node>>,
     ends: Vec<u32>,
     memo: HashMap<u32, u32, BuildHasherDefault<Fnv>>,
     room: usize,
-    /// What suffix sets may take past four times their nodes.
     suffix_pool: usize,
     dot: bool,
     ci: bool,
 }
 
-/// Groups that agree, merged. Past `LINEAR_GROUPS` they are found by a
-/// hash of their key, and by a hash of their whole nodes once more than
-/// `LINEAR_GROUPS` groups share one key.
 #[derive(Default)]
 struct Merged<'a> {
     groups: Vec<Group<'a>>,
@@ -104,7 +87,6 @@ struct Merged<'a> {
     whole: bool,
 }
 
-/// FNV-1a.
 #[derive(Default)]
 struct Fnv(u64);
 
@@ -122,7 +104,6 @@ impl Elem {
         }
     }
 
-    /// A bound on testing one segment, per byte of it.
     pub(super) fn weight(&self) -> usize {
         match self {
             Elem::Wild(w) => w.weight(),
@@ -144,7 +125,6 @@ impl Elem {
         }
     }
 
-    /// Can it take some segment? A piece's answer is the glue NFA's.
     #[inline]
     pub(super) fn satisfiable(&self) -> bool {
         match self {
@@ -162,16 +142,12 @@ impl Edges {
 }
 
 impl Graph {
-    /// Regroups `body` in place: read it as written first.
     pub(super) fn build(body: &mut Node, survey: Survey, dot: bool, ci: bool) -> Self {
         let Survey {
             boundaries,
             linear,
             weight,
         } = survey;
-        // A union's members are paths of their own, never one segment's
-        // choice: the names among them make the literal set, the rest
-        // their own chains.
         let linear = linear && !matches!(body, Node::Brace(_));
         if !linear {
             match &mut *body {
@@ -228,8 +204,6 @@ pub(super) fn survey(nodes: &[Node]) -> Survey {
     }
 }
 
-/// A literal weighs its length, a class one plus its ranges, a brace one
-/// plus its branches (an empty one too), anything else one.
 pub(super) fn node_weight(node: &Node) -> usize {
     match node {
         Node::Literal(bytes) => bytes.len(),
@@ -263,7 +237,6 @@ impl Group<'_> {
         self.pending_globstar = false;
     }
 
-    /// Inside a segment, where a `**` is a star.
     fn in_segment(&self) -> bool {
         self.boundary == Boundary::Cut || !self.segment.is_empty()
     }
@@ -281,7 +254,6 @@ impl Group<'_> {
                 .all(|(a, b)| std::ptr::eq(*a, *b) || a == b)
     }
 
-    /// Each node by kind, a literal by its bytes too.
     fn key(&self) -> u64 {
         let mut h = Fnv::default();
         h.write(&[
@@ -327,9 +299,6 @@ impl<'a> Builder<'a> {
 
     fn finish(mut self, weight: usize) -> Graph {
         let edges = (!self.linear).then(|| self.successors());
-        // A join nothing glues to holds no piece: it only stands for its
-        // successors. Successors come later, so one pass back sees each
-        // join after them.
         let glue = match &edges {
             Some(e) if !self.glued.is_empty() => {
                 let n = self.elems.len();
@@ -375,9 +344,6 @@ impl<'a> Builder<'a> {
         &self.preds[start..end]
     }
 
-    /// The predecessor lists inverted, the pattern's ends as edges to
-    /// `ACCEPT`. A node that reaches no end is left out: a join gathered
-    /// for a shadow group that then ended, and what only such nodes follow.
     fn successors(&mut self) -> Edges {
         let n = self.elems.len();
         let slot = |from: u32| if from == START { n } else { from as usize };
@@ -388,8 +354,6 @@ impl<'a> Builder<'a> {
         for &from in &self.preds {
             offsets[slot(from) + 1] += 1;
         }
-        // Successors come later, so one pass back sees each node after
-        // them: one left with none is taken from its predecessors.
         if offsets[1..=n].contains(&0) {
             for id in (0..n).rev() {
                 if offsets[id + 1] == 0 {
@@ -421,7 +385,6 @@ impl<'a> Builder<'a> {
         Edges { offsets, targets }
     }
 
-    /// A node for `elem` after `tails`, or the existing one.
     fn emit(&mut self, elem: Elem, tails: &[u32], glued: bool) -> u32 {
         if self.linear {
             self.elems.push(elem);
@@ -434,7 +397,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// A node for the literal segment `lit`, built only when it is new.
     fn emit_lit(&mut self, lit: &[u8], tails: &[u32], glued: bool) -> u32 {
         let key = Some(Self::key_of(0, Some(lit), tails, glued));
         match self.reuse(key, tails, glued) {
@@ -445,7 +407,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The memo's node for `key`, when `tails` are its predecessors.
     fn reuse(&self, key: Option<u32>, tails: &[u32], glued: bool) -> Option<u32> {
         let found = *self.memo.get(&key?)?;
         let i = found as usize;
@@ -467,8 +428,6 @@ impl<'a> Builder<'a> {
         id
     }
 
-    /// The reuse key of a literal, globstar or join; a wildcard is never
-    /// shared.
     fn key(elem: &Elem, tails: &[u32], glued: bool) -> Option<u32> {
         let (kind, lit): (u32, Option<&[u8]>) = match elem {
             Elem::Lit(lit) => (0, Some(lit)),
@@ -513,8 +472,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Several tails pass through one join, before a node follows them or
-    /// a brace copies them: every other node has one predecessor.
     fn join_tails(&mut self, g: &mut Group) {
         if g.tails.len() < 2 {
             return;
@@ -529,8 +486,6 @@ impl<'a> Builder<'a> {
         g.tails.push(id);
     }
 
-    /// Every branch goes on from the groups: the open segments go on
-    /// into each, or are cut, and the branches glue to the pieces.
     fn walk_branches(
         &mut self,
         branches: &'a [Node],
@@ -574,9 +529,6 @@ impl<'a> Builder<'a> {
                     }
                 }
                 node => {
-                    // A brace that may be empty leaves a `**` beside what
-                    // follows (`{a,}**`): a shadow goes on as if it were
-                    // empty, and other text ends it.
                     let empty = node.nullable();
                     let copies = groups.iter().filter(|g| !g.shadow).count();
                     if copies < groups.len() && !empty {
@@ -612,7 +564,6 @@ impl<'a> Builder<'a> {
         g.segment.push(token);
     }
 
-    /// Emit a pending `**/`, always a `G0`.
     fn emit_pending_globstar(&mut self, g: &mut Group<'_>) {
         if !g.pending_globstar {
             return;
@@ -622,7 +573,6 @@ impl<'a> Builder<'a> {
         g.continue_from(id, Boundary::Sep);
     }
 
-    /// End the partial segment in a piece that what follows glues to.
     fn cut(&mut self, g: &mut Group<'a>) {
         if g.segment.is_empty() {
             return;
@@ -650,12 +600,7 @@ impl<'a> Builder<'a> {
         fits
     }
 
-    /// Close every group's segment; they all continue as one group after
-    /// the separator, and a `**` group takes the `/` as its `**/` and
-    /// goes on apart, one group per boundary before it.
     fn close_segments(&mut self, groups: &mut Vec<Group<'a>>) {
-        // The first group closed is the one the others hand their tails
-        // to; so is the first `**` group after each boundary.
         let mut joined: Option<usize> = None;
         let mut starred = [None; 3];
         for i in 0..groups.len() {
@@ -693,8 +638,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// A bare `**` at the end owns the rest of the path: `G0` only from
-    /// the pattern start, since `x/**` needs a segment after the `/`.
     fn end_pattern(&mut self, mut g: Group<'a>) {
         if g.shadow && !g.maybe_globstar {
             return;
@@ -719,8 +662,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// The node of the group's segment, or of the piece read since the
-    /// last cut; a wildcard piece keeps its nodes.
     fn emit_segment(&mut self, g: &mut Group<'a>, cut: bool) -> u32 {
         self.join_tails(g);
         let glued = g.boundary == Boundary::Cut;
@@ -812,8 +753,6 @@ impl<'a> Merged<'a> {
     }
 }
 
-/// Each crossing brace's in-segment branches as one choice, in place:
-/// `{a,b,/}` walks as `{{a,b},/}`.
 fn regroup(node: &mut Node) {
     match node {
         Node::Concat(children) => children.iter_mut().for_each(regroup),

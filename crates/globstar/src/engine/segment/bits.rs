@@ -1,9 +1,5 @@
-//! Bit sets: the NFAs' state sets, a class as the bytes it takes, and a
-//! 64-slot sketch of a set of bytes.
-
 use crate::parse::ast::CharClass;
 
-/// A state set: one `u64` up to 64 states, a boxed word slice beyond.
 pub(super) trait Bits: Clone + PartialEq + std::fmt::Debug {
     fn zero(words: usize) -> Self;
     fn words(n_bits: usize) -> usize;
@@ -128,7 +124,6 @@ impl Bits for Wide {
     }
 }
 
-/// A set of bytes by `b % 64`: a byte outside the sketch is outside the set.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ByteSketch(u64);
 
@@ -139,7 +134,6 @@ impl ByteSketch {
         let mut bits = 0u64;
         for s in strings {
             match s.last() {
-                // The empty string ends with anything.
                 None => return ByteSketch::ALL,
                 Some(&b) => {
                     bits |= 1 << (b & 63);
@@ -166,9 +160,6 @@ impl ByteSketch {
     }
 }
 
-/// A class as the bytes it takes, negation applied and separators left
-/// out. `negated` stays for dot protection, where a negated class is a
-/// wildcard.
 #[derive(Debug, Clone)]
 pub(super) struct ByteSet {
     pub(super) bits: [u64; 4],
@@ -176,8 +167,6 @@ pub(super) struct ByteSet {
 }
 
 impl ByteSet {
-    /// Case-insensitively a listed ASCII letter lists its other case too,
-    /// before the negation (GLOB_SPEC §13).
     pub(super) fn of(cls: &CharClass, ci: bool) -> Self {
         let mut set = ByteSet {
             bits: [0; 4],
@@ -222,7 +211,6 @@ impl ByteSet {
         self.bits == [0; 4]
     }
 
-    /// The bytes in the set, ascending.
     pub(super) fn iter(&self) -> impl Iterator<Item = u8> + '_ {
         self.bits.iter().enumerate().flat_map(|(w, &word)| {
             std::iter::successors((word != 0).then_some(word), |&left| {
@@ -240,7 +228,6 @@ mod tests {
     use crate::engine::bytes::is_sep;
     use crate::parse::ast::{CharClass, Node};
 
-    /// What the class takes, read off its ranges: never a separator.
     fn class_takes(cls: &CharClass, b: u8) -> bool {
         !is_sep(b) && (cls.ranges.iter().any(|&(lo, hi)| lo <= b && b <= hi) ^ cls.negated)
     }
