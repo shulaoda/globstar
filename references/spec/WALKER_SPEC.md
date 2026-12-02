@@ -1,10 +1,10 @@
 # WALKER_SPEC: The Filesystem Walker
 
-**Status.** This document is the normative definition of the filesystem walker built on the glob matcher of [GLOB_SPEC.md](./GLOB_SPEC.md). The pattern language, matching and directory matching are defined there; this document defines only what the walker adds: its inputs, the preprocessing of patterns, the traversal, the output and the errors.
+**Status.** This document defines the filesystem walker of globstar, built on the matcher of [GLOB_SPEC.md](./GLOB_SPEC.md). It is normative. The pattern language, matching and directory matching are defined there; this document defines what the walker adds: its inputs, the preprocessing of patterns, the traversal, the output and the errors.
 
-**Reference implementation.** The JS package `@globstar/walk`. The Rust crate `globstar-walk` shares the preprocessing (§4), the base directory (§5), the per-entry rule (§6.1) and seeding (§7) behind an interface of its own: an iterator that yields the directories that match as well as the files, and that yields an I/O error in place and walks on.
+**Packages.** The walker is the JS package `@globstar/walk`. The Rust crate `globstar-walk` follows the same rules for the preprocessing (§4), the base directory (§5), the per-entry rule (§6.1) and seeding (§7), behind an interface of its own: an iterator that yields the directories that match as well as the files, and that yields an I/O error in place and walks on.
 
-**Conventions.** The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119. Paragraphs headed *Remark* are informative.
+**Conventions.** Every sentence states what the walker does. Paragraphs headed *Remark* are informative.
 
 ## Contents
 
@@ -69,7 +69,7 @@ A call runs in four steps:
 | `followSymlinks`  | boolean                       | `true`  | §10                                                  |
 | `ignore`          | string or array of strings    | `[]`    | §3.2; a bare string is a one-element array           |
 
-An option present with the value `undefined` means its default, and so does an options value of `null` or `undefined`. Only the object's own keys are read. The walker MUST reject with a `TypeError`:
+An option present with the value `undefined` means its default, and so does an options value of `null` or `undefined`. Only the object's own keys are read. The walker rejects with a `TypeError`:
 
 - an options value that is an array or not an object;
 - a key outside the five above;
@@ -122,12 +122,12 @@ The patterns are a string or an iterable of strings (an array, a set), read once
 
 ### 4.2 The `!` split
 
-Each pattern of the input, after the normalization of §4.3 (so that a leading `/` does not shield a `!`: `/!x` ≡ `!x`), is routed by the parity of its leading run of `!`, the rule of GLOB_SPEC §11.1:
+Each pattern of the input is routed by its leading run of `!`:
 
-- an odd count: every `!` is removed and the body joins the ignore set;
-- an even count: every `!` is removed and the body joins the positive set.
-
-The body is normalized again after the removal (`!/x` exposes a new leading `/`), and a `!` run that this exposes is counted as well, so the count covers every `!` that leading `/`s, `.` segments and `!`s hide: `!/!x` ≡ `!!x` is the positive pattern `x`.
+1. The pattern is normalized (§4.3), so that a leading `/` does not hide a `!`: `/!x` ≡ `!x`.
+2. The leading `!`s are counted and removed.
+3. When that leaves an empty or `.` first segment (`!/x`, `!./x`), the segment is removed, and step 2 repeats on what follows: `!/!x` counts two. A pattern with nothing left after that (`!/`, `!.`) is dropped, as §4.3 drops `/` and `.`.
+4. An odd count sends the body to the ignore set, an even count to the positive set. This is the parity rule of GLOB_SPEC §11.1.
 
 | Input           | `!` count | Body           | Set      |
 | --------------- | --------- | -------------- | -------- |
@@ -159,17 +159,17 @@ After preprocessing the walker compiles two matchers:
 - `positive`: the union of the positive set, without the patterns that end in `/`. Such a pattern matches directories only (§3.2), so no file, and is compiled for its errors alone;
 - `ignore`: the union of the `ignore` option and the `!`-routed set, or none when both are empty.
 
-When the positive set is empty after preprocessing (an empty list, or one whose entries all route to the ignore set, reduce to nothing or end in `/`), the walker MUST return an empty result without reading a directory. `cwd` is still validated and the `ignore` set still compiled, so their errors are reported (§9).
+When the positive set is empty after preprocessing (an empty list, or one whose entries all route to the ignore set, reduce to nothing or end in `/`), the walker returns an empty result without reading a directory. `cwd` is still validated and the `ignore` set still compiled, so their errors are reported (§9).
 
-When a matcher does not compile, the walker MUST raise `InvalidPattern` (§9.2) naming the member as the caller wrote it (`!src/[z-a]`, not the body `src/[z-a]`) and the reason. When preprocessing changed the member, the reason names the text its byte offsets refer to.
+When a matcher does not compile, the walker raises `InvalidPattern` (§9.2), naming the member as the caller wrote it (`!src/[z-a]`, not the body `src/[z-a]`) and the reason. When preprocessing changed the member, the reason names the text its byte offsets refer to.
 
 ---
 
 ## 5. The Base Directory
 
-The walker MUST resolve `cwd` to an absolute path when the operation starts, by text alone: the empty string is the process's working directory, `.` and `..` segments are removed without consulting the filesystem (`jump/..` is the directory that holds `jump`, even when `jump` is a link), and no link is resolved.
+The walker resolves `cwd` to an absolute path when the operation starts, by text alone: the empty string is the process's working directory, `.` and `..` segments are removed without consulting the filesystem (`jump/..` is the directory that holds `jump`, even when `jump` is a link), and no link is resolved.
 
-The resolved `cwd` MUST be validated: it MUST exist and MUST be a directory. Otherwise the walker raises `Io` with `cwd` as the path (§9.3). A mistyped `cwd` therefore fails at the start rather than producing an empty result.
+The resolved `cwd` is then validated: it has to exist and to be a directory. Otherwise the walker raises `Io` with `cwd` as the path (§9.3). A mistyped `cwd` therefore fails at the start rather than producing an empty result.
 
 ---
 
@@ -179,10 +179,14 @@ The traversal reads directories and judges each of their entries. It starts from
 
 ### 6.1 The per-entry rule
 
-A frame is a directory to read: its absolute path, its path relative to `cwd`, and the list `links` of the symbolic links entered to reach it, each with the identity of its target (§10). The frame for `cwd` carries none; a seed frame carries the links met on its prefix. A child's relative path is the frame's relative path, a `/` when that path is not empty, and the child's name; its absolute path is formed as §6.4 says. For each entry of the directory, with its name and its type as the listing reports it:
+A frame is a directory to read: its absolute path, its path relative to `cwd`, and the list `links` of the symbolic links entered to reach it, each with the identity of its target (§10). The frame for `cwd` carries none; a seed frame carries the links met on its prefix.
+
+A child's relative path is the frame's relative path, a `/` when that path is not empty, and the child's name; its absolute path is formed as §6.4 says.
+
+Each entry of the directory is judged by the steps below, in order. The listing gives the entry's name and type.
 
 1. **Link drop.** If the entry is a symbolic link and `followSymlinks` is `false`, the entry is skipped: not returned, not entered. This is decided before any other work.
-2. **Unnameable entries.** An entry whose name is not valid UTF-8 is skipped: no string names it, and no directory can be read through it. The test is made on the name's bytes. A listing decoded to strings puts U+FFFD where the bytes do not decode, and the string it gives may be the name of another entry of the directory, a link or a device beside a directory or a file: an entry MUST NOT be judged under the name of another.
+2. **Unnameable entries.** An entry whose name is not valid UTF-8 is skipped: no string names it, and no directory can be read through it. The test is made on the name's bytes. A listing decoded to strings puts U+FFFD where the bytes do not decode, and the string it gives may be the name of another entry of the directory, a link or a device beside a directory or a file: an entry is never judged under the name of another.
 3. **Ignore.** If there is an `ignore` matcher and it matches the child's relative path, the entry is skipped. This precedes any `stat`, so an ignored link is never resolved.
 4. **Type.** A regular entry has its own type. A symbolic link (which by step 1 is followed) takes its target's type, found by `stat`; when `stat` fails (a dangling or looping link) the entry remains a link, a non-directory (§10).
 5. **Special files.** A FIFO, a socket or a device, which is neither a directory, a file nor a link, is skipped (§8.1).
@@ -196,7 +200,7 @@ The synchronous operation reads one directory at a time, depth first: the seed f
 
 ### 6.3 The asynchronous operation
 
-The asynchronous operation may read several directories at once; every seed frame and every child frame may be read as soon as it is known. The operation resolves with the result when every read has completed. The first failure that §9.3 raises rejects the promise with that error; a read that completes after the rejection MUST NOT reject again, MUST NOT start further reads and MUST NOT change the result.
+The asynchronous operation may read several directories at once; every seed frame and every child frame may be read as soon as it is known. The operation resolves with the result when every read has completed. The first failure that §9.3 raises rejects the promise with that error; a read that completes after the rejection does not reject again, starts no further read and does not change the result.
 
 ### 6.4 Path joining
 
@@ -208,19 +212,21 @@ A child's absolute path is its directory's absolute path, one separator (§8.2; 
 
 The matcher's static prefixes (GLOB_SPEC §17) are the literal heads every match starts with, one per brace expansion, at a segment boundary. The walker begins its traversal at them instead of at `cwd`, so that directories no expansion can match are never read. The empty prefix, produced by a pattern that begins with `**/` or has no literal head, seeds one frame at `cwd` itself.
 
-Seeding MUST be observationally equivalent to a walk from `cwd`: it may skip work and never change the result. A prefix is therefore reached the way a walk from `cwd` reaches it, segment by segment, and each segment is judged by the per-entry rule of §6.1 as if it were the only entry of its directory, with the result of `lstat` standing in for the directory entry. Every rule of the walk then holds for seeds by construction: ignore entries and directory-only entries, the pruning of covered directories, special files, `followSymlinks`, the cycle rule and broken links. For each prefix:
+Seeding gives the result of a walk from `cwd`: it skips work and never changes what is returned. A prefix is therefore reached the way a walk from `cwd` reaches it, segment by segment, and each segment is judged by the per-entry rule of §6.1 as if it were the only entry of its directory, with the result of `lstat` standing in for the directory entry. Every rule of the walk then holds for seeds by construction: ignore entries and directory-only entries, the pruning of covered directories, special files, `followSymlinks`, the cycle rule and broken links. For each prefix:
 
 1. The prefix is dropped when any of its segments is `..`, `.` or empty, split at every separator of the platform (on Windows a `\` as well). A listing yields none of these, so no walk from `cwd` reaches such a path, and `..` would leave `cwd`. A brace branch that starts with `/` gives such a prefix: `{a,/b}/*` has the prefixes `a` and `/b`, and `/b` is dropped.
 2. Each segment, from `cwd` down:
-   - A segment whose spelling could open another entry MUST appear in its directory's listing as written, or the prefix is dropped: a walk from `cwd` compares names as listed and never matches such a spelling. These are a non-ASCII name on a filesystem that ignores Unicode normalization (an NFC spelling opens a name stored as NFD), and on Windows a name Win32 rewrites: one that ends in `.` or a space, a device name (`NUL`, `com1`, `con.txt`), or one that holds a `:`.
+   - A segment whose spelling could open another entry has to appear in its directory's listing as written; otherwise the prefix is dropped: a walk from `cwd` compares names as listed and never matches such a spelling. These are a non-ASCII name on a filesystem that ignores Unicode normalization (an NFC spelling opens a name stored as NFD), and on Windows a name Win32 rewrites: one that ends in `.` or a space, a device name (`NUL`, `com1`, `con.txt`), or one that holds a `:`.
    - The segment is `lstat`ed. If nothing can be there (§9.4), the prefix is dropped silently: `{a,b}/foo` returns the results of the branch `a` when only `a/` exists. Any other failure is raised, as the walk would raise it (§9.3).
    - The entry is judged by §6.1. A segment before the last must yield a directory frame, from which the next segment continues; otherwise the prefix is dropped, as a walk from `cwd` would not enter there. The last segment's result is the seed's: a matching file goes to the output, a directory worth walking becomes a seed frame.
 
 Seed frames, and the files seeds emit, keep the order of the prefixes: shorter first, and those of one length in byte order (GLOB_SPEC §17). Seed files are emitted before any directory is read (§8.4).
 
-**Case.** A static prefix is reached by its spelling in the pattern, under `caseInsensitive: true` as well. On a case-sensitive filesystem, a prefix spelled in a case other than the directory's does not resolve and its subtree is not walked: `src/*.rs` with `caseInsensitive: true` returns nothing when the directory is `SRC`, although the matcher accepts `SRC/a.rs`. On a case-insensitive filesystem the prefix resolves through the filesystem's own folding, and the returned paths carry the pattern's spelling. A caller who needs the matcher's behavior on a case-sensitive filesystem writes the prefix in the directory's case, or begins it with a class (`[Ss]rc/*`), which leaves no literal prefix and walks from `cwd`.
+**Case.** A static prefix is reached by its spelling in the pattern, whatever `caseInsensitive` is: the option reaches the matcher, and what a spelling opens is the filesystem's decision.
 
-The same folding acts the other way under `caseInsensitive: false` on a case-insensitive filesystem: a prefix spelled `src` resolves to a directory `SRC`, so a literal-prefixed pattern returns paths, in the pattern's spelling, that the matcher would reject against the directory's spelling, and prefixes that differ only in case (`{src,SRC,Src}/*`) each return the same file once. A caller who needs exact-case walking on such a filesystem begins the pattern with a class. On such a filesystem an `ignore` entry does not hold against a pattern that spells its literal head in another case (`.GIT/config` reaches `.git/config` past `**/.git/**`); a caller whose ignore list must hold against patterns from others walks with `caseInsensitive: true`, which folds the ignore set as the filesystem folds names.
+- On a case-sensitive filesystem, a prefix spelled in another case than the directory does not resolve, and its subtree is not walked: `src/*.rs` with `caseInsensitive: true` returns nothing when the directory is `SRC`, although the matcher accepts `SRC/a.rs`. A caller who needs the matcher's answer writes the prefix in the directory's case, or begins it with a class (`[Ss]rc/*`), which leaves no literal prefix and walks from `cwd`.
+- On a case-insensitive filesystem, the prefix resolves through the filesystem's own folding, under `caseInsensitive: false` as well: a prefix spelled `src` reaches a directory `SRC`. The returned paths carry the pattern's spelling. So a pattern with a literal head returns paths that the matcher would reject against the directory's spelling, and prefixes that differ only in case (`{src,SRC,Src}/*`) each return the same file once. A caller who needs exact-case walking begins the pattern with a class.
+- On a case-insensitive filesystem, an `ignore` entry does not hold against a pattern that spells its literal head in another case: `.GIT/config` reaches `.git/config` past `**/.git/**`. A caller whose ignore list must hold against patterns from others walks with `caseInsensitive: true`, which folds the ignore set as the filesystem folds names.
 
 ---
 
@@ -274,7 +280,7 @@ Raised when `cwd` does not exist or is not a directory (§5), and when a directo
 
 An entry that cannot be typed for another reason is the directory's failure, and the error names the directory being read.
 
-The walker MUST NOT silence an I/O error: there is no error callback and no log-and-continue. A caller who accepts unreadable subtrees catches the error and decides at its own level.
+The walker never silences an I/O error: there is no error callback and no log-and-continue. A caller who accepts unreadable subtrees catches the error and decides at its own level.
 
 ### 9.4 `stat` failures during seeding
 
@@ -296,7 +302,7 @@ A listing reports a symbolic link as a link, without resolving its target.
 - `followSymlinks: false`: a link is skipped entirely, neither returned nor entered. Each entry is judged when its parent is read, and a directory replaced by a link after that is read through the link, so this option is no protection against a tree that changes during the walk.
 - `followSymlinks: true` (the default): the link is `stat`ed, which follows it. A link to a directory is treated as a directory and its target's entries are read; a link whose `stat` fails (dangling, looping, inaccessible) remains a link, a non-directory, and the walk continues. These failures do not raise `Io`.
 
-**Cycles.** With `followSymlinks: true` the walker MUST break cycles: a frame carries the links entered to reach it (§6.1), each with its target's identity, and a link to a directory already among them is not entered. Only that descent is suppressed; the link names a directory and is not returned (§8.1), and the walk continues.
+**Cycles.** With `followSymlinks: true` the walker breaks cycles: a frame carries the links entered to reach it (§6.1), each with its target's identity, and a link to a directory already among them is not entered. Only that descent is suppressed; the link names a directory and is not returned (§8.1), and the walk continues.
 
 A directory's identity is its device and inode numbers, as the `stat` of §6.1 step 4 reports them; a hit is confirmed by comparing the two links' real paths, since some filesystems report inode numbers that are not unique, and a link whose real path cannot be found is not entered. A walk without a cycle resolves no real path. On Windows a `stat` carries no such identity, and the walker compares real paths alone, in the on-disk spelling (so that `../A` and `../a` on a case-insensitive disk are one directory); a link whose real path cannot be found is not entered.
 
