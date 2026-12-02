@@ -63,7 +63,7 @@ A name reaches an entry its directory lists under another spelling on a filesyst
 
 ## 4. The per-entry rule
 
-`Rules::judge` (Rust) and `processDirents` (JS) apply WALKER_SPEC §7.1 to one entry of a frame. The order is the one that costs least: tests that need no system call come first.
+`Rules::judge` (Rust) and `processDirents` (JS) apply WALKER_SPEC §6.1 to one entry of a frame. The order is the one that costs least: tests that need no system call come first.
 
 ```
 if the entry is a link and not follow_links:           skip

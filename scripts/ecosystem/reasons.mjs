@@ -227,7 +227,7 @@ const DISAGREE = [
     title: "A leading `/`",
     when: (p, path) => p.startsWith("/") || path.startsWith("/"),
     text:
-      `A leading \`/\` is a literal root boundary (${SPEC} §12.1); \`**/x\` also matches \`/x\`. ` +
+      `A leading \`/\` is a literal root boundary (${SPEC} §9.4); \`**/x\` also matches \`/x\`. ` +
       "The library treats a rooted pattern or path differently.",
   },
   {

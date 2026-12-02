@@ -165,7 +165,7 @@ You can put a class inside a brace branch, and both work as usual.
 
 Inside a class, `{`, `}`, and `,` are plain characters, so `[{]}` matches the path `{}`. Whichever bracket opens first owns the text until its own closer. In `{[}]`, the class swallows the `}`, the brace is never closed, and the pattern fails with `UnterminatedBrace`. See [Compile-time errors](./errors.md).
 
-Spec: [GLOB_SPEC §10.7, §4.4](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+Spec: [GLOB_SPEC §10.5, §4.4](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
 
 ## Classes match one byte
 

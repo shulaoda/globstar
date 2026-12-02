@@ -16,7 +16,7 @@ Each expansion is a complete pattern, and every rule on these pages applies to i
 
 globstar does not build the list of expansions in memory. A brace with thousands of branches, or many braces in a row, still compiles fast and small, and so do braces whose branches cross a `/`, like `{a,/}` written many times in a row, though the segments they split multiply: past a point globstar stops copying those segments into each branch and matches their pieces together instead. Compile time and memory grow with the pattern's length, whatever its braces.
 
-Spec: [GLOB_SPEC §10.1, §10.5](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+Spec: [GLOB_SPEC §10.1, §10.6](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
 
 ## Basic forms
 
@@ -115,13 +115,13 @@ A branch may contain its own `**`. Each branch is separate, so the `**` in one b
 
 A `**` right next to a brace, or at the edge of a branch, is judged on each expansion: `{**,dist}/*.js` expands to `**/*.js`, where `**` owns a segment, while `src{**,x}.ts` expands to `src**.ts`, where it acts as `*`. See [`**` next to a brace](./globstar.md#next-to-a-brace).
 
-Spec: [GLOB_SPEC §10.7, §9.6](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+Spec: [GLOB_SPEC §10.5, §9.6](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
 
 ## Braces and character classes
 
 A branch may hold a class, as in `{[0-9],x}.log`. Inside a class, `{`, `}`, and `,` are plain characters. See [Classes and braces](./character-classes.md#classes-and-braces) for examples.
 
-Spec: [GLOB_SPEC §10.7](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+Spec: [GLOB_SPEC §10.5](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
 
 ## Limits
 

@@ -419,7 +419,7 @@ fn walker_is_dir_follows_the_link() {
     assert_eq!(files, set(&["link/a.txt", "real/a.txt"]));
 }
 
-// WALKER_SPEC §7.1.
+// WALKER_SPEC §6.1.
 #[cfg(target_os = "linux")]
 #[test]
 fn walker_skips_a_name_that_is_not_utf8() {
@@ -438,7 +438,7 @@ fn walker_skips_a_name_that_is_not_utf8() {
     }
 }
 
-// WALKER_SPEC §7.1: `x\xff` is not read as the link `x\u{FFFD}`, the
+// WALKER_SPEC §6.1: `x\xff` is not read as the link `x\u{FFFD}`, the
 // name a lossy decoding gives it.
 #[cfg(target_os = "linux")]
 #[test]
@@ -671,7 +671,7 @@ fn walker_normalizes_dot_and_doubleslash_patterns() {
     assert!(got.is_empty(), "`.` must not emit the base itself: {got:?}");
 }
 
-// WALKER_SPEC §7.2.
+// WALKER_SPEC §6.2.
 #[test]
 fn walker_seed_order_is_forward() {
     let t = TmpTree::new("seed_order", &["sa/1.txt", "sb/2.txt", "sc/3.txt"]);
@@ -1016,7 +1016,7 @@ fn walker_slash_only_pattern_is_dropped() {
     assert_eq!(t.walk(&["*.txt", "//"]), set(&["a.txt"]));
 }
 
-// WALKER_SPEC §6: a seed reaches only what a root walk lists, under the
+// WALKER_SPEC §7: a seed reaches only what a root walk lists, under the
 // spelling it lists it.
 #[cfg(windows)]
 #[test]

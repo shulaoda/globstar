@@ -250,7 +250,7 @@ The following spellings denote the constructs on the right. They change nothing 
 | `[a-]`, `[-a]`                                              | `a` or `-`                  | §8.3: a `-` at the edge of a class is a member                                          |
 | `a//b`                                                      | as written                  | each `/` is a strict separator (§7.4); only a globstar takes a run of them (§9.5)       |
 
-Beside a brace, whether a `**` owns a segment is judged on each expansion (§10.1).
+Beside a brace, whether a `**` owns a segment is judged on each expansion (§10.5).
 
 ---
 
@@ -408,17 +408,7 @@ Like every construct (§14.3), a class matches one byte. A non-ASCII character i
 | `a/**b`       | no       | `a/*b`   |
 | `a**/b`       | no       | `a*/b`   |
 
-Beside a brace the test is made on each expansion (§10.1). The neighbor of a `**` beside a brace is the first or last token of each branch, or what lies beyond the brace when the branch is empty; the neighbor of a `**` at the edge of a branch is what surrounds the brace. The same `**` can be a globstar in one expansion and a star in another.
-
-| Pattern      | Expansions       | Remark                                                            |
-| ------------ | ---------------- | ----------------------------------------------------------------- |
-| `a{**,x}b`   | `a*b` ∪ `axb`    | a star                                                            |
-| `{**,x}/b`   | `**/b` ∪ `x/b`   | matches `b`                                                       |
-| `{a/**,x}c`  | `a/*c` ∪ `xc`    | a star                                                            |
-| `a/{**/x,y}` | `a/**/x` ∪ `a/y` | a globstar; matches `a//x` (§9.5)                                 |
-| `**{/a,b}`   | `**/a` ∪ `*b`    |                                                                   |
-| `{a/,b}**`   | `a/**` ∪ `b*`    |                                                                   |
-| `{a,}**`     | `a*` ∪ `**`      | the empty branch leaves the `**` alone                            |
+A `**` in or beside a brace is judged the same way on each expansion of the pattern (§10.5).
 
 ### 9.2 Language
 
@@ -463,13 +453,11 @@ A pattern that begins with `**/X` means "`X` at any depth". By §9.2 the `**/` t
 
 `**/*.rs` therefore means every `.rs` file, relative or absolute; `/**/*.rs` restricts the match to absolute paths.
 
-With braces the rule follows from §10.1. In `{**/a,README}` only the expansion `**/a` begins with `**/`, so the pattern matches `/a` and not `/README`.
-
 ### 9.5 Lenient separators at a globstar
 
 A pattern `/` consumes exactly one separator byte (§7.4), so outside a globstar the path needs as many separators as the pattern writes. A globstar takes any byte string (§9.2), a run of separators included. A run is therefore accepted wherever a globstar can take it, and nowhere else:
 
-- inside a pattern: `a/**/b` matches `a//b`, as in picomatch and globset, and `a/x//y/b`. This holds across braces: `{a,/**}/{**/x,b}` matches `a//x`;
+- inside a pattern: `a/**/b` matches `a//b`, as in picomatch and globset, and `a/x//y/b`;
 - at its start: a leading `**/` takes the separators of a root (§9.4), so `**/foo` matches `/foo` and `//server/share/foo`.
 
 No other construct is lenient: `a/b` does not match `a//b`, and neither does `**/a/b`, whose globstar ends before the `a`.
@@ -482,6 +470,8 @@ No other construct is lenient: `a/b` does not match `a//b`, and neither does `**
 
 ## 10. Braces
 
+A brace `{A,B,…}` lists alternatives: the pattern matches a path when it matches with one of the branches in the brace's place.
+
 ### 10.1 The expansion equation
 
 A brace denotes a union. For any fragments `pre` and `post` and branches `A`, `B`, …:
@@ -490,7 +480,7 @@ A brace denotes a union. For any fragments `pre` and `post` and branches `A`, `B
 L( pre{A,B,…}post ) = L( pre A post ) ∪ L( pre B post ) ∪ …
 ```
 
-Each expansion is read as a pattern of its own under every rule of this document. In particular, whether a `**` owns a segment (§9.1) is judged on the expansion. A brace neither gives a `**` a power it lacks outside (`a{**,x}b` ≡ `a*b` ∪ `axb`, since the expanded neighbors are `a` and `b`) nor takes away a power it has (`{**,x}/b` ≡ `**/b` ∪ `x/b`, which matches `b`). The same holds for the separators a globstar takes (§9.5), the leading `**/` (§9.4) and dot protection (§12): `x{/,y}{**,a}/z` contains the expansion `x/**/z` and matches `x//z`.
+Each expansion is read as a pattern of its own under every rule of this document. A construct in or beside a brace is therefore judged on each expansion, with the neighbors it has there (§10.5).
 
 Two rules bound the equation:
 
@@ -522,19 +512,35 @@ A separator stays structural and never becomes literal content: `x{a/b}y` is the
 
 *Remark.* Brace expansion requires alternatives: in bash, `echo {a}` prints `{a}` and `echo {a,b}` prints `a b`. A file name with braces is matched by writing them bare (no comma) or escaped (`\{a\}`). Classes differ: `[a]` is a class, since bracket expressions never had a minimum number of members.
 
-### 10.5 Cost
+### 10.5 Braces with other constructs
 
-The cost of compiling and matching a pattern is bounded by the pattern's length (§6.2), not by the number of its expansions. A product `{a,b}{c,d}{e,f}…`, or braces whose branches cross a `/`, does not multiply the work of an implementation.
+Each rule here is the equation of §10.1 at work: a construct is judged on the expansion it stands in.
 
-### 10.6 Bounds
+**The globstar.** Whether a `**` owns a segment (§9.1) is judged on each expansion. The neighbor of a `**` beside a brace is the first or last token of each branch, or what lies beyond the brace when the branch is empty; the neighbor of a `**` at the edge of a branch is what surrounds the brace. A brace therefore neither gives a `**` a power it lacks outside nor takes away a power it has, and the same `**` can be a globstar in one expansion and a star in another.
 
-An unclosed brace (`{a,b`) is `UnterminatedBrace`. Nesting is bounded at 32 levels (§6.2). Nothing else about braces is bounded.
+| Pattern      | Expansions       | Remark                                           |
+| ------------ | ---------------- | ------------------------------------------------ |
+| `a{**,x}b`   | `a*b` ∪ `axb`    | a star: its neighbors are `a` and `b`            |
+| `{**,x}/b`   | `**/b` ∪ `x/b`   | a globstar: matches `b`                          |
+| `{a/**,x}c`  | `a/*c` ∪ `xc`    | a star                                           |
+| `a/{**/x,y}` | `a/**/x` ∪ `a/y` | a globstar: matches `a//x` (§9.5)                |
+| `**{/a,b}`   | `**/a` ∪ `*b`    | a globstar in one expansion, a star in the other |
+| `{a/,b}**`   | `a/**` ∪ `b*`    | the same                                         |
+| `{a,}**`     | `a*` ∪ `**`      | the empty branch leaves the `**` alone           |
 
-### 10.7 Braces with other constructs
+A globstar has all of its properties in its expansion:
 
-- A branch may hold a `**`: `{src/**/*.ts,lib/**/*.js}`. The two globstars are independent (§9.6), and each is judged on its expansion (§9.1).
-- `{[ab],c}` is legal. Brace and class scopes are independent (§4.4).
-- Dot protection is judged per expansion (§12).
+- it takes a run of separators (§9.5): `x{/,y}{**,a}/z` contains the expansion `x/**/z` and matches `x//z`, and `{a,/**}/{**/x,b}` matches `a//x`;
+- a leading `**/` accepts every root (§9.4): in `{**/a,README}` only the expansion `**/a` begins with `**/`, so the pattern matches `/a` and not `/README`;
+- globstars in different branches are independent (§9.6): `{src/**/*.ts,lib/**/*.js}`.
+
+**Classes.** A branch may hold a class: `{[ab],c}`. Brace and class scopes are independent (§4.4).
+
+**Dot protection.** A segment start is judged on the expansion it stands in (§12).
+
+### 10.6 Limits and cost
+
+An unclosed brace (`{a,b`) is `UnterminatedBrace` (§4.1), and nesting is bounded at 32 levels (§6.2). Nothing else about braces is bounded. The cost of compiling and matching a pattern is bounded by the pattern's length, not by the number of its expansions (§6.2): a product `{a,b}{c,d}{e,f}…`, or braces whose branches cross a `/`, does not multiply the work of an implementation.
 
 ---
 
@@ -636,6 +642,8 @@ The third implies the second.
 | `DescendAndMatch`    | true      | true              | false               |
 | `DescendAll`         | false     | true              | true                |
 | `DescendAllAndMatch` | true      | true              | true                |
+
+`DescendAll` and `DescendAllAndMatch` are the *covering results*: they state that every path below `d` matches.
 
 The names read from the pattern's side. A consumer that selects files descends into `d` while `may_match_below` holds. A consumer that excludes files skips `d` whole once `matches_all_below` holds, and needs no test below `d` once `may_match_below` is false.
 
@@ -774,7 +782,7 @@ A union MUST NOT report `Pruned` unless every member does. A negated member, whe
 
 ## 17. Static Prefixes
 
-`static_prefixes(P)` is a finite set of byte strings such that every path in `L(P)` starts with one of them, where "starts with" means byte for byte, with `/` as the separator, and either the whole path or a prefix followed by a separator. A walker seeds its traversal from them (WALKER_SPEC.md §6).
+`static_prefixes(P)` is a finite set of byte strings such that every path in `L(P)` starts with one of them, where "starts with" means byte for byte, with `/` as the separator, and either the whole path or a prefix followed by a separator. A walker seeds its traversal from them (WALKER_SPEC.md §7).
 
 An implementation MUST return a sound set: no path in `L(P)` may lack a prefix in it. The empty string is always sound and covers every other prefix. The reference implementations return, for each brace expansion of `P` (§10.1), its literal head up to its last whole segment, without a trailing `/`; a head that a shorter one covers is removed. The set is listed shorter prefixes first, and prefixes of one length in byte order.
 
@@ -801,7 +809,7 @@ An expansion with no literal head gives the empty prefix, and so does a negated 
 | Case-insensitive                              | ASCII only, default `false`         | `shopt nocaseglob` | `nocase` option                 | `case_insensitive` builder   | `caseSensitiveMatch: false`   | ❌                              | `WithCaseInsensitive()` (`Glob` only), Unicode |
 | `**` must own a segment                       | enforced                            | ✅                  | ✅                               | ✅ (with `literal_separator`) | ✅                             | ✅                              | ✅                                              |
 | `a/**` matches `a`                            | ❌                                   | ⚠️ (lists `a/`)    | ✅ (❌ with `strictSlashes`)      | ❌                            | ⚠️ (walker: no; matcher: yes) | ❌                              | ✅                                              |
-| `**` in braces judged per expansion (§10.1)   | ✅                                   | ✅ (expands first)  | ❌ (branch-local `.*`)           | ❌                            | ✅ (expands first)             | ❌                              | ⚠️ (not `**{/a,b}`)                            |
+| `**` in braces judged per expansion (§10.5)   | ✅                                   | ✅ (expands first)  | ❌ (branch-local `.*`)           | ❌                            | ✅ (expands first)             | ❌                              | ⚠️ (not `**{/a,b}`)                            |
 | `**` in a single-branch brace `{**}` (§10.4)  | a star                              | a star             | keeps globstar                  | a group; `**` acts as `*`    | keeps globstar                | a group (= `**`)               | a group (= `**`)                               |
 | `**/X` matches the absolute `/a/X` (§9.4)     | ✅                                   | n/a                | ✅                               | ✅                            | n/a (walker)                  | ✅                              | ✅                                              |
 | Extglobs                                      | ❌ (literal)                         | ✅ (`shopt`)        | ✅                               | ❌                            | ✅                             | ❌                              | ❌                                              |
@@ -841,6 +849,6 @@ Every cell was measured on 2026-10-16, the globset ones again on 2026-12-01: Bas
 | Dot-protected position | A `.` at a segment start, under `dot = false` (§12). No wildcard consumes it.                                    |
 | Wildcard               | `*`, `?`, `**` and a negated class: the constructs dot protection restricts (§12).                               |
 | `match_dir` results    | `Match`, `Pruned`, `Descend`, `DescendAndMatch`, `DescendAll`, `DescendAllAndMatch` (§15).                       |
-| All-below              | Every path below a directory matches (§15.5). The two `DescendAll…` results carry it.                            |
+| All-below              | Every path below a directory matches (§15.5). The two covering results, `DescendAll…`, carry it (§15.1).         |
 | Union                  | The disjunction of several patterns, compiled into one matcher (§16).                                            |
 | Static prefixes        | Literal heads every match starts with, at a segment boundary (§17). Walkers seed from them.                      |

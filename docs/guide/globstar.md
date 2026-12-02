@@ -174,7 +174,7 @@ A brace means "any one of these branches" (see [Brace expansion](./braces.md)). 
 | `{a/,b}**`       | `b/x`       | no     |
 | `{a/**,x}c`      | `a/z/c`     | no     |
 
-Spec: [GLOB_SPEC §10.1, §9.1](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+Spec: [GLOB_SPEC §10.5, §9.1](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
 
 ### `**` inside a brace with no comma
 

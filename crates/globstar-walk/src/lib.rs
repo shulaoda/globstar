@@ -44,7 +44,7 @@
 //! every platform and `\` on Windows too; yielded paths join `base` and
 //! the names `read_dir` gives with the platform's separator. A name that
 //! is not valid UTF-8 is skipped, neither yielded nor read as a folder
-//! (WALKER_SPEC §7.1).
+//! (WALKER_SPEC §6.1).
 //!
 //! # Order
 //!
@@ -382,7 +382,7 @@ impl Walk {
                 }
             }
         }
-        // Popped: the first seed walks first (WALKER_SPEC §7.2).
+        // Popped: the first seed walks first (WALKER_SPEC §6.2).
         self.ready.reverse();
         self.stack.reverse();
     }
@@ -454,7 +454,7 @@ impl Rules {
         if file_type.is_symlink() && !self.follow_links {
             return None;
         }
-        // A name that is not UTF-8 is skipped (WALKER_SPEC §7.1).
+        // A name that is not UTF-8 is skipped (WALKER_SPEC §6.1).
         let text = name.to_str()?;
         rel.clear();
         rel.extend_from_slice(&frame.relative);
