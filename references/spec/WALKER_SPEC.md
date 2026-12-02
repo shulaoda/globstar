@@ -87,7 +87,7 @@ The synchronous operation throws the error; the asynchronous one rejects its pro
 
 **`caseInsensitive`.** Forwarded to the matcher (ASCII only, GLOB_SPEC §13). §7 states how seeding behaves under it.
 
-**`followSymlinks`.** Whether a symbolic link is read through to its target (§10). With `false`, a link is neither returned nor entered.
+**`followSymlinks`.** Whether a symbolic link is read through to its target (§10).
 
 **`ignore`.** A second set of patterns. A path is selected if and only if
 
@@ -102,7 +102,7 @@ where `positive` and `ignore` are the matchers of §4.4. An ignored directory hi
 The `ignore` entries are compiled with the same `dot` and `caseInsensitive` as the positive set and, like every pattern, are anchored at `cwd`. A directory is asked about with a trailing `/` as well as without one (§6.1), which gives two endings a meaning of their own:
 
 - An entry that ends in `/` (also after the normalization of §4.3, since `d/.` ≡ `d/`) matches directories only: `node_modules/` prunes the directory `node_modules` with everything below it, and never a file of that name. `**/node_modules/` prunes at any depth.
-- An entry that ends in `/**` prunes the directory as well as what lies below it, since `node_modules/**` matches `node_modules/`. A dot-led name below that directory is then not found under `dot: false` either, although the entry does not match it; fast-glob and tinyglobby answer the same.
+- An entry that ends in `/**` prunes the directory as well as what lies below it, since `node_modules/**` matches `node_modules/`. A dot-led name below that directory is then not found under `dot: false` either, although the entry does not match it.
 
 A positive pattern that ends in `/` matches directories only and therefore selects no file (§8.1).
 
@@ -220,7 +220,7 @@ Seed frames, and the files seeds emit, keep the order of the prefixes: shorter f
 
 **Case.** A static prefix is reached by its spelling in the pattern, under `caseInsensitive: true` as well. On a case-sensitive filesystem, a prefix spelled in a case other than the directory's does not resolve and its subtree is not walked: `src/*.rs` with `caseInsensitive: true` returns nothing when the directory is `SRC`, although the matcher accepts `SRC/a.rs`. On a case-insensitive filesystem the prefix resolves through the filesystem's own folding, and the returned paths carry the pattern's spelling. A caller who needs the matcher's behavior on a case-sensitive filesystem writes the prefix in the directory's case, or begins it with a class (`[Ss]rc/*`), which leaves no literal prefix and walks from `cwd`.
 
-The same folding acts the other way under `caseInsensitive: false` on a case-insensitive filesystem: a prefix spelled `src` resolves to a directory `SRC`, so a literal-prefixed pattern returns paths, in the pattern's spelling, that the matcher would reject against the directory's spelling, and prefixes that differ only in case (`{src,SRC,Src}/*`) each return the same file once. This follows from seeding by spelling on a folding filesystem (fast-glob behaves the same), and deduplication by inode would not correct it, since different spellings legitimately select different branches of a pattern. A caller who needs exact-case walking on such a filesystem begins the pattern with a class. On such a filesystem an `ignore` entry does not hold against a pattern that spells its literal head in another case (`.GIT/config` reaches `.git/config` past `**/.git/**`); a caller whose ignore list must hold against patterns from others walks with `caseInsensitive: true`, which folds the ignore set as the filesystem folds names.
+The same folding acts the other way under `caseInsensitive: false` on a case-insensitive filesystem: a prefix spelled `src` resolves to a directory `SRC`, so a literal-prefixed pattern returns paths, in the pattern's spelling, that the matcher would reject against the directory's spelling, and prefixes that differ only in case (`{src,SRC,Src}/*`) each return the same file once. A caller who needs exact-case walking on such a filesystem begins the pattern with a class. On such a filesystem an `ignore` entry does not hold against a pattern that spells its literal head in another case (`.GIT/config` reaches `.git/config` past `**/.git/**`); a caller whose ignore list must hold against patterns from others walks with `caseInsensitive: true`, which folds the ignore set as the filesystem folds names.
 
 ---
 
@@ -228,7 +228,7 @@ The same folding acts the other way under `caseInsensitive: false` on a case-ins
 
 ### 8.1 Files only
 
-The result holds file paths only. A directory is never returned, even when a pattern matches it in the matcher's sense; this is not configurable. A FIFO, a socket or a device is never returned. A symbolic link takes its target's type, and a link that resolves to nothing (dangling or looping) is returned like a file when it matches.
+The result holds file paths only. A directory is never returned, even when a pattern matches it in the matcher's sense. A FIFO, a socket or a device is never returned. A symbolic link takes its target's type, and a link that resolves to nothing (dangling or looping) is returned like a file when it matches.
 
 ### 8.2 Path form
 
@@ -269,14 +269,12 @@ A pattern or `ignore` entry longer than 65,536 bytes of UTF-8 as written is refu
 
 Raised when `cwd` does not exist or is not a directory (§5), and when a directory read fails, with two exceptions that are not the directory's failure:
 
-- a directory its parent listed may be gone when it is read (removed, or replaced by a file): it is left out, as if it had gone before its parent was read, as tinyglobby and node-glob leave it out;
+- a directory its parent listed may be gone when it is read (removed, or replaced by a file): it is left out, as if it had gone before its parent was read;
 - on a filesystem that keeps no entry types, a listing types each entry by `lstat` and fails when one vanishes in between: the walker then reads the names alone, types each by `lstat`, and leaves out the ones that are gone.
 
 An entry that cannot be typed for another reason is the directory's failure, and the error names the directory being read.
 
 The walker MUST NOT silence an I/O error: there is no error callback and no log-and-continue. A caller who accepts unreadable subtrees catches the error and decides at its own level.
-
-*Remark.* A silenced error would turn the most common mistake, a mistyped `cwd`, into an empty result.
 
 ### 9.4 `stat` failures during seeding
 
@@ -304,7 +302,7 @@ A directory's identity is its device and inode numbers, as the `stat` of §6.1 s
 
 Returned paths keep the link's path as listed; a real path is never substituted into the output.
 
-*Remark.* The cycle rule bounds each route down, not the walk. A directory that links reach by several routes is read once per route, and each route yields paths of its own, so links that lead the same way more than once multiply the work: fifteen directories, each but the last holding two links to the next, give `**/f` 32,767 paths. Every walker that follows links and reports link paths behaves the same (fast-glob, tinyglobby, node-glob with `follow`, walkdir, `find -L`). A tree that others control is walked with `followSymlinks: false`.
+*Remark.* The cycle rule bounds each route down, not the walk. A directory that links reach by several routes is read once per route, and each route yields paths of its own, so links that lead the same way more than once multiply the work: fifteen directories, each but the last holding two links to the next, give `**/f` 32,767 paths. A tree that others control is walked with `followSymlinks: false`.
 
 ---
 
@@ -327,7 +325,7 @@ Returned paths keep the link's path as listed; a real path is never substituted 
 
 ¹ A link that the pattern names in its literal head is still read through: `link/*` returns the files of the target.
 
-The JS columns were measured on 2026-12-02 with their default options: fast-glob 3.3.3, tinyglobby 0.2.17 and globby 16.2.4. The doublestar column was not measured again. Tools change between versions.
+Versions compared, with their default options: fast-glob 3.3.3, tinyglobby 0.2.17 and globby 16.2.4. The doublestar version was not recorded.
 
 ---
 
