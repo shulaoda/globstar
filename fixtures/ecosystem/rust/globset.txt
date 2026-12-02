@@ -2,7 +2,7 @@
 # Source: https://github.com/BurntSushi/ripgrep/blob/master/crates/globset/src/glob.rs
 #   globset 0.4.22
 # Answers: globset 0.4.22 and globstar 0.0.7, run on every case.
-# globset runs with `literal_separator(true)`: `*` stops at `/` (GLOB_SPEC §9.1); `backslash_escape(true)`: `\` escapes (§4); `empty_alternates(true)`: an empty branch is a branch (§6.1).
+# globset runs with `literal_separator(true)`: `*` stops at `/` (GLOB_SPEC §7.3); `backslash_escape(true)`: `\` escapes (§4.2); `empty_alternates(true)`: an empty branch is a branch (§10.3).
 # Rows where globstar and globset agree (both answers, or both refusing the pattern).
 # Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS]; see fixtures/corpus/README.md.
 # 141 rows: 135 agree (8 as a refusal), 2 disagree, 2 globstar refuses, 2 globset refuses.

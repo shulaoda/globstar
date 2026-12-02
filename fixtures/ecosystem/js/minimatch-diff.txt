@@ -10,7 +10,7 @@
 
 ## minimatch.diff.we-reject-InvalidRange
 # A reversed class range (103 rows)
-# `[z-a]` is refused (GLOB_SPEC §8.4); the library accepts the class as empty
+# `[z-a]` is refused (GLOB_SPEC §8.1); the library accepts the class as empty
 # or as literal text.
 # minimatch: no-match  [test/patterns.js#130]  (and 12 more paths)
 [z-a]	a/b/.x/c	err:InvalidRange	dot=false
@@ -101,7 +101,7 @@ a/.*/b	a/../b	match	dot=false
 ## minimatch.diff.trailing-slash
 # A trailing `/` (4 rows)
 # A trailing `/` ends in an empty name: `a/*` matches `a/`, `a` does not match
-# `a/` (GLOB_SPEC §9.5, §14.2). The library ignores a trailing `/`, or needs
+# `a/` (GLOB_SPEC §2.3, §14.2). The library ignores a trailing `/`, or needs
 # one on both sides.
 # minimatch: no-match  [test/patterns.js#118]
 .x/**/*	.x/	match	dot=false
@@ -114,7 +114,7 @@ a/.*/b	a/../b	match	dot=false
 
 ## minimatch.diff.backslash
 # A backslash in the pattern (2 rows)
-# `\X` is the literal `X` for every `X` (GLOB_SPEC §4.1), inside classes too,
+# `\X` is the literal `X` for every `X` (GLOB_SPEC §4.2), inside classes too,
 # and a path is never unescaped. The library gives some escapes another
 # meaning (`\b`, `\w`), keeps the backslash, or unescapes the path.
 # minimatch: no-match  [test/patterns.js#27]
@@ -140,14 +140,14 @@ a\*?/*	a*b/	match	dot=false
 
 ## minimatch.diff.we-reject-Empty
 # The empty pattern (1 row)
-# The empty pattern is refused (GLOB_SPEC §3); the library compiles it and
+# The empty pattern is refused (GLOB_SPEC §6.1); the library compiles it and
 # matches the empty path.
 # minimatch: match  [test/patterns.js#36]
 		err:Empty	dot=false
 
 ## minimatch.diff.we-reject-TrailingBackslash
 # A pattern ending in `\` (1 row)
-# A `\` at the end escapes nothing and is refused (GLOB_SPEC §4.1); the
+# A `\` at the end escapes nothing and is refused (GLOB_SPEC §4.2); the
 # library drops it or keeps it as a literal backslash.
 # minimatch: match  [test/patterns.js#59]
 \	\	err:TrailingBackslash	dot=false

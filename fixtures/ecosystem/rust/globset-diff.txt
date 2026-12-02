@@ -2,7 +2,7 @@
 # Source: https://github.com/BurntSushi/ripgrep/blob/master/crates/globset/src/glob.rs
 #   globset 0.4.22
 # Answers: globset 0.4.22 and globstar 0.0.7, run on every case.
-# globset runs with `literal_separator(true)`: `*` stops at `/` (GLOB_SPEC §9.1); `backslash_escape(true)`: `\` escapes (§4); `empty_alternates(true)`: an empty branch is a branch (§6.1).
+# globset runs with `literal_separator(true)`: `*` stops at `/` (GLOB_SPEC §7.3); `backslash_escape(true)`: `\` escapes (§4.2); `empty_alternates(true)`: an empty branch is a branch (§10.3).
 # Rows where globstar and globset differ, by reason; each row asserts globstar's answer and
 # the comment above it gives globset's. Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS].
 # 141 rows: 135 agree (8 as a refusal), 2 disagree, 2 globstar refuses, 2 globset refuses.
@@ -31,7 +31,7 @@ abc[/]def	abc/def	err:UnterminatedClass
 
 ## globset.diff.brace-degenerate
 # A brace with one branch (2 rows)
-# A brace needs two branches to be a brace (GLOB_SPEC §6.1): `{a}` and `{}`
+# A brace needs two branches to be a brace (GLOB_SPEC §10.4): `{a}` and `{}`
 # are literal text here, and the library expands them.
 # globset: match  [src/glob.rs:1648]
 {foo}	foo	no-match

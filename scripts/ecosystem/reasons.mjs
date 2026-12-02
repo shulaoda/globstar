@@ -24,13 +24,13 @@ const REJECTS = {
   InvalidRange: {
     title: "A reversed class range",
     text:
-      `\`[z-a]\` is refused (${SPEC} §8.4); the library accepts the class as empty or as ` +
+      `\`[z-a]\` is refused (${SPEC} §8.1); the library accepts the class as empty or as ` +
       "literal text.",
   },
   TrailingBackslash: {
     title: "A pattern ending in `\\`",
     text:
-      `A \`\\\` at the end escapes nothing and is refused (${SPEC} §4.1); the library drops it ` +
+      `A \`\\\` at the end escapes nothing and is refused (${SPEC} §4.2); the library drops it ` +
       "or keeps it as a literal backslash.",
   },
   EscapedSeparator: {
@@ -41,7 +41,7 @@ const REJECTS = {
   },
   Empty: {
     title: "The empty pattern",
-    text: `The empty pattern is refused (${SPEC} §3); the library compiles it and matches the empty path.`,
+    text: `The empty pattern is refused (${SPEC} §6.1); the library compiles it and matches the empty path.`,
   },
   TooLong: {
     title: "A pattern over the length limit",
@@ -68,7 +68,7 @@ const DISAGREE = [
     when: (p) => /["']/.test(p),
     text:
       "picomatch and micromatch read text in quotes as literal and drop the quotes, as a " +
-      `shell would. globstar has no quoting: a quote is a plain character (${SPEC} §2).`,
+      `shell would. globstar has no quoting: a quote is a plain character (${SPEC} §4.1).`,
   },
   {
     id: "class-or-literal",
@@ -84,7 +84,7 @@ const DISAGREE = [
     when: (p) => /[\])}]\+/.test(p),
     text:
       "picomatch and micromatch read `[a]+`, `{a,b}+` and `(a)+` as regex repetition. `+` is a " +
-      `literal character here (${SPEC} §2).`,
+      `literal character here (${SPEC} §4.1).`,
   },
   {
     id: "regex-syntax",
@@ -92,7 +92,7 @@ const DISAGREE = [
     when: (p) => /[()|]/.test(p),
     text:
       "picomatch and micromatch read `(…)` as a group and `|` as alternation, as a regex " +
-      `would. globstar has no such syntax: the characters are literal (${SPEC} §2).`,
+      `would. globstar has no such syntax: the characters are literal (${SPEC} §4.1).`,
   },
   {
     id: "wax-syntax",
@@ -101,7 +101,7 @@ const DISAGREE = [
     text:
       "wax has repetitions (`<a:1,>`), flags (`(?i)`) and a lazy `*` spelled `$`; globstar has " +
       "none of them, so " +
-      `the characters are literal (${SPEC} §2).`,
+      `the characters are literal (${SPEC} §4.1).`,
   },
   {
     id: "brace-range",
@@ -109,14 +109,14 @@ const DISAGREE = [
     when: (p) => /\{[^{}]*\.\.[^{}]*\}/.test(p),
     text:
       "A `{1..3}` or `{a..c}` brace is a range to expand for the library. globstar has no " +
-      `ranges: the brace holds one literal branch, so it is literal text (${SPEC} §6.1).`,
+      `ranges: the brace holds one literal branch, so it is literal text (${SPEC} §10.4).`,
   },
   {
     id: "brace-empty-branch",
     title: "An empty brace branch",
     when: (p) => /\{,|,\}|,,/.test(p),
     text:
-      `An empty branch is a branch (${SPEC} §6.1): \`foo{,.txt}\` matches \`foo\` and \`foo.txt\`. ` +
+      `An empty branch is a branch (${SPEC} §10.3): \`foo{,.txt}\` matches \`foo\` and \`foo.txt\`. ` +
       "The library drops the empty branch, or reads the brace as literal text.",
   },
   {
@@ -124,7 +124,7 @@ const DISAGREE = [
     title: "A brace with one branch",
     when: (p) => /\{[^{},]*\}/.test(p),
     text:
-      `A brace needs two branches to be a brace (${SPEC} §6.1): \`{a}\` and \`{}\` are literal text ` +
+      `A brace needs two branches to be a brace (${SPEC} §10.4): \`{a}\` and \`{}\` are literal text ` +
       "here, and the library expands them.",
   },
   {
@@ -132,7 +132,7 @@ const DISAGREE = [
     title: "A non-ASCII character in a class",
     when: (p) => /\[[^\]]*[\u0080-\uffff][^\]]*\]/.test(p),
     text:
-      `A class is a set of bytes (${SPEC} §8.1, §14): \`[金銀]\` lists the bytes of the two ` +
+      `A class is a set of bytes (${SPEC} §8.6, §14.3): \`[金銀]\` lists the bytes of the two ` +
       "characters and matches one byte, never a whole character. The library matches a character.",
   },
   {
@@ -155,14 +155,14 @@ const DISAGREE = [
     when: (p) => /\/\*\*\/?$/.test(p) || /\/\*\*\/?[},]/.test(p),
     text:
       `\`a/**\` needs the \`a/\` prefix: it matches \`a/\` and everything below, not \`a\` itself ` +
-      `(${SPEC} §9.5). The library matches \`a\` too.`,
+      `(${SPEC} §9.3). The library matches \`a\` too.`,
   },
   {
     id: "globstar-in-brace",
     title: "A `**` inside braces",
     when: (p) => /\{[^{}]*\*\*[^{}]*\}/.test(p),
     text:
-      `globstar decides whether a \`**\` in a brace is a globstar on the expansion (${SPEC} §10.1), ` +
+      `globstar decides whether a \`**\` in a brace is a globstar on the expansion (${SPEC} §10.5), ` +
       "as Bash would after expanding; the library decides on the branch alone.",
   },
   {
@@ -186,7 +186,7 @@ const DISAGREE = [
     title: "A backslash in the pattern",
     when: (p) => p.includes("\\"),
     text:
-      `\`\\X\` is the literal \`X\` for every \`X\` (${SPEC} §4.1), inside classes too, and a path is ` +
+      `\`\\X\` is the literal \`X\` for every \`X\` (${SPEC} §4.2), inside classes too, and a path is ` +
       "never unescaped. The library gives some escapes another meaning (`\\b`, `\\w`), keeps the " +
       "backslash, or unescapes the path.",
   },
@@ -204,7 +204,7 @@ const DISAGREE = [
     when: (p, path) => path.endsWith("/") || p.endsWith("/"),
     text:
       `A trailing \`/\` ends in an empty name: \`a/*\` matches \`a/\`, \`a\` does not match \`a/\` ` +
-      `(${SPEC} §9.5, §14.2). The library ignores a trailing \`/\`, or needs one on both sides.`,
+      `(${SPEC} §2.3, §14.2). The library ignores a trailing \`/\`, or needs one on both sides.`,
   },
   {
     id: "dotfile",
@@ -234,7 +234,7 @@ const DISAGREE = [
     id: "empty",
     title: "An empty pattern or path",
     when: (p, path) => p === "" || path === "",
-    text: `The empty path is a path with no segment (${SPEC} §3); it matches only a pattern that accepts nothing.`,
+    text: `The empty path is a path (${SPEC} §2.1); it matches only a pattern that accepts the empty string.`,
   },
   {
     id: "other",

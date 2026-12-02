@@ -47,11 +47,11 @@ const PROBE_ORDER = ["globstar", "globset", "fast-glob", "wax"];
 const CONFIG = {
   picomatch: {
     options: { strictSlashes: true },
-    text: "`strictSlashes: true`: a trailing `/` is a boundary and `a/**` does not match `a` (GLOB_SPEC §9.5, §14.2)",
+    text: "`strictSlashes: true`: a trailing `/` is a boundary and `a/**` does not match `a` (GLOB_SPEC §9.3, §14.2)",
   },
   micromatch: {
     options: { strictSlashes: true },
-    text: "`strictSlashes: true`: a trailing `/` is a boundary and `a/**` does not match `a` (GLOB_SPEC §9.5, §14.2)",
+    text: "`strictSlashes: true`: a trailing `/` is a boundary and `a/**` does not match `a` (GLOB_SPEC §9.3, §14.2)",
   },
   minimatch: {
     options: { preserveMultipleSlashes: true, optimizationLevel: 0 },
@@ -59,7 +59,7 @@ const CONFIG = {
   },
   globset: {
     options: {},
-    text: "`literal_separator(true)`: `*` stops at `/` (GLOB_SPEC §9.1); `backslash_escape(true)`: `\\` escapes (§4); `empty_alternates(true)`: an empty branch is a branch (§6.1)",
+    text: "`literal_separator(true)`: `*` stops at `/` (GLOB_SPEC §7.3); `backslash_escape(true)`: `\\` escapes (§4.2); `empty_alternates(true)`: an empty branch is a branch (§10.3)",
   },
   "fast-glob": { options: {}, text: "no options" },
   wax: { options: {}, text: "no options" },
@@ -531,7 +531,7 @@ fetches the suites and needs the network and a Rust toolchain.
 ## picomatch.diff.trailing-globstar
 # A trailing \`/**\` and the directory itself (10 rows)
 # \`a/**\` needs the \`a/\` prefix: it matches \`a/\` and everything below, not
-# \`a\` itself (GLOB_SPEC §9.5). picomatch and micromatch match \`a\` too …
+# \`a\` itself (GLOB_SPEC §9.3). picomatch and micromatch match \`a\` too …
 # picomatch: match  [test/globstars.js:39]
 a/**<TAB>a<TAB>no-match<TAB>dot=false
 \`\`\`

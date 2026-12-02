@@ -41,7 +41,7 @@ src/[abpp.js	src/app.js	err:UnterminatedClass
 
 ## fast-glob.diff.brace-degenerate
 # A brace with one branch (3 rows)
-# A brace needs two branches to be a brace (GLOB_SPEC §6.1): `{a}` and `{}`
+# A brace needs two branches to be a brace (GLOB_SPEC §10.4): `{a}` and `{}`
 # are literal text here, and the library expands them.
 # fast-glob: match  [tests/test.rs:1718]
 {}{},	,	no-match
@@ -52,7 +52,7 @@ src/[abpp.js	src/app.js	err:UnterminatedClass
 
 ## fast-glob.diff.we-reject-TrailingBackslash
 # A pattern ending in `\` (3 rows)
-# A `\` at the end escapes nothing and is refused (GLOB_SPEC §4.1); the
+# A `\` at the end escapes nothing and is refused (GLOB_SPEC §4.2); the
 # library drops it or keeps it as a literal backslash.
 # fast-glob: no-match  [tests/test.rs:1827]
 src/app.js\	src/app.js	err:TrailingBackslash
@@ -63,7 +63,7 @@ src/app.js\	src/app.js	err:TrailingBackslash
 
 ## fast-glob.diff.backslash
 # A backslash in the pattern (1 row)
-# `\X` is the literal `X` for every `X` (GLOB_SPEC §4.1), inside classes too,
+# `\X` is the literal `X` for every `X` (GLOB_SPEC §4.2), inside classes too,
 # and a path is never unescaped. The library gives some escapes another
 # meaning (`\b`, `\w`), keeps the backslash, or unescapes the path.
 # fast-glob: no-match  [tests/test.rs:597]

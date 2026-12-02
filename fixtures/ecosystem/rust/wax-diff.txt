@@ -175,7 +175,7 @@ a<long:16500>b	-	no-match
 ## wax.diff.wax-syntax
 # wax's own syntax (14 rows)
 # wax has repetitions (`<a:1,>`), flags (`(?i)`) and a lazy `*` spelled `$`;
-# globstar has none of them, so the characters are literal (GLOB_SPEC §2).
+# globstar has none of them, so the characters are literal (GLOB_SPEC §4.1).
 # wax: match  [src/lib.rs:1679]
 $-*.*	prefix-file.ext	no-match
 # wax: match  [src/lib.rs:1679]
@@ -217,14 +217,14 @@ a[/]b		err:UnterminatedClass
 
 ## wax.diff.we-reject-Empty
 # The empty pattern (2 rows)
-# The empty pattern is refused (GLOB_SPEC §3); the library compiles it and
+# The empty pattern is refused (GLOB_SPEC §6.1); the library compiles it and
 # matches the empty path.
 # wax: match  [src/lib.rs:1627]  (and 1 more path)
 		err:Empty
 
 ## wax.diff.class-non-ascii
 # A non-ASCII character in a class (2 rows)
-# A class is a set of bytes (GLOB_SPEC §8.1, §14): `[金銀]` lists the bytes of
+# A class is a set of bytes (GLOB_SPEC §8.6, §14.3): `[金銀]` lists the bytes of
 # the two characters and matches one byte, never a whole character. The
 # library matches a character.
 # wax: match  [src/lib.rs:1718]
@@ -236,7 +236,7 @@ a/[金銀]/**	a/銀/file.ext	no-match
 # Regex syntax in the pattern (2 rows)
 # picomatch and micromatch read `(…)` as a group and `|` as alternation, as a
 # regex would. globstar has no such syntax: the characters are literal
-# (GLOB_SPEC §2).
+# (GLOB_SPEC §4.1).
 # wax: match  [src/lib.rs:1985]
 (?-i)photos/**/*.(?i){jpg,jpeg}	photos/flower.jpg	no-match
 # wax: match  [src/lib.rs:1985]

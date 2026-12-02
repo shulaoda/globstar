@@ -3,7 +3,7 @@
 #   picomatch 4.0.7 (what tinyglobby matches with)
 # Answers: picomatch 4.0.7 and globstar 0.0.7, run on every case.
 # Rows without a flag run with dot=false, the library's default.
-# picomatch runs with `strictSlashes: true`: a trailing `/` is a boundary and `a/**` does not match `a` (GLOB_SPEC §9.5, §14.2).
+# picomatch runs with `strictSlashes: true`: a trailing `/` is a boundary and `a/**` does not match `a` (GLOB_SPEC §9.3, §14.2).
 # Rows where globstar and picomatch differ, by reason; each row asserts globstar's answer and
 # the comment above it gives picomatch's. Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS].
 # 4216 rows: 3891 agree (1 as a refusal), 318 disagree, 7 globstar refuses, 0 picomatch refuses.
@@ -473,7 +473,7 @@ abc/*/**/*	abc/abc/..	match
 ## picomatch.diff.regex-quantifier
 # A `+` after a class, brace or group (33 rows)
 # picomatch and micromatch read `[a]+`, `{a,b}+` and `(a)+` as regex
-# repetition. `+` is a literal character here (GLOB_SPEC §2).
+# repetition. `+` is a literal character here (GLOB_SPEC §4.1).
 # picomatch: match  [test/bash.js:663]
 [A-Z]+/\\	XXX/\	no-match	dot=false
 # picomatch: match  [test/extglobs.js:765]
@@ -545,7 +545,7 @@ foo[bar()]+baz	foo(bar)baz	no-match	dot=false
 # Regex syntax in the pattern (32 rows)
 # picomatch and micromatch read `(…)` as a group and `|` as alternation, as a
 # regex would. globstar has no such syntax: the characters are literal
-# (GLOB_SPEC §2).
+# (GLOB_SPEC §4.1).
 # picomatch: match  [test/extglobs.js:461]
 (b|a).(a)	a.a	no-match	dot=false
 # picomatch: match  [test/extglobs.js:464]
@@ -614,7 +614,7 @@ a/?/c/?/(?:e|f).md	a/b/c/d/f.md	no-match	dot=false
 ## picomatch.diff.trailing-slash
 # A trailing `/` (10 rows)
 # A trailing `/` ends in an empty name: `a/*` matches `a/`, `a` does not match
-# `a/` (GLOB_SPEC §9.5, §14.2). The library ignores a trailing `/`, or needs
+# `a/` (GLOB_SPEC §2.3, §14.2). The library ignores a trailing `/`, or needs
 # one on both sides.
 # picomatch: no-match  [test/globstars.js:388]
 a/**/*	a/	match	dot=false
@@ -641,7 +641,7 @@ a/*	a/	match	dot=false
 # Quotes in the pattern (9 rows)
 # picomatch and micromatch read text in quotes as literal and drop the quotes,
 # as a shell would. globstar has no quoting: a quote is a plain character
-# (GLOB_SPEC §2).
+# (GLOB_SPEC §4.1).
 # picomatch: match  [test/bash.js:190]
 "***"	***	no-match	dot=false
 # picomatch: match  [test/bash.js:233]
@@ -685,7 +685,7 @@ a[	a[	err:UnterminatedClass	dot=false
 
 ## picomatch.diff.backslash
 # A backslash in the pattern (3 rows)
-# `\X` is the literal `X` for every `X` (GLOB_SPEC §4.1), inside classes too,
+# `\X` is the literal `X` for every `X` (GLOB_SPEC §4.2), inside classes too,
 # and a path is never unescaped. The library gives some escapes another
 # meaning (`\b`, `\w`), keeps the backslash, or unescapes the path.
 # picomatch: match  [test/bash.js:88]
