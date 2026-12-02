@@ -52,20 +52,20 @@ pub(super) struct Survey {
 enum Boundary {
     Start,
     Sep,
-    Glue,
+    Cut,
 }
 
 #[derive(Clone)]
 struct Group<'a> {
     tails: Vec<u32>,
-    state: Boundary,
-    buf: Vec<&'a Node>,
+    boundary: Boundary,
+    segment: Vec<&'a Node>,
     /// A `**/` read but not emitted: a bare `**` right after it absorbs
-    /// it (`x/**/**` ≡ `x/**`). While set, `buf` is empty.
+    /// it (`x/**/**` ≡ `x/**`). While set, `segment` is empty.
     pending_globstar: bool,
     /// A `**` read at a boundary: a globstar if a `/` or the end comes
     /// next, a star otherwise.
-    double_star: bool,
+    maybe_globstar: bool,
     /// Stands for the empty expansions of the in-segment braces read
     /// since the boundary, which leave a `**` beside it (`{a,}**`): lives
     /// while the `**` may yet be a globstar, and goes on alone once it is.
@@ -181,11 +181,11 @@ impl Graph {
         }
         let mut builder = Builder::new(boundaries, linear, weight, dot, ci);
         let groups = match &*body {
-            Node::Brace(members) => builder.choice(members, vec![Group::first()]),
-            body => builder.walk(body.seq(), vec![Group::first()]),
+            Node::Brace(members) => builder.walk_branches(members, vec![Group::at_start()]),
+            body => builder.walk(body.seq(), vec![Group::at_start()]),
         };
         for g in groups {
-            builder.end(g);
+            builder.end_pattern(g);
         }
         builder.finish(weight)
     }
@@ -245,39 +245,39 @@ pub(super) fn node_weight(node: &Node) -> usize {
 }
 
 impl Group<'_> {
-    fn first() -> Self {
+    fn at_start() -> Self {
         Self {
             tails: vec![START],
-            state: Boundary::Start,
-            buf: Vec::new(),
+            boundary: Boundary::Start,
+            segment: Vec::new(),
             pending_globstar: false,
-            double_star: false,
+            maybe_globstar: false,
             shadow: false,
         }
     }
 
-    fn rebase(&mut self, id: u32, state: Boundary) {
+    fn continue_from(&mut self, id: u32, boundary: Boundary) {
         self.tails.clear();
         self.tails.push(id);
-        self.state = state;
+        self.boundary = boundary;
         self.pending_globstar = false;
     }
 
     /// Inside a segment, where a `**` is a star.
-    fn within(&self) -> bool {
-        self.state == Boundary::Glue || !self.buf.is_empty()
+    fn in_segment(&self) -> bool {
+        self.boundary == Boundary::Cut || !self.segment.is_empty()
     }
 
     fn agrees(&self, other: &Self) -> bool {
-        self.state == other.state
+        self.boundary == other.boundary
             && self.pending_globstar == other.pending_globstar
-            && self.double_star == other.double_star
+            && self.maybe_globstar == other.maybe_globstar
             && self.shadow == other.shadow
-            && self.buf.len() == other.buf.len()
+            && self.segment.len() == other.segment.len()
             && self
-                .buf
+                .segment
                 .iter()
-                .zip(&other.buf)
+                .zip(&other.segment)
                 .all(|(a, b)| std::ptr::eq(*a, *b) || a == b)
     }
 
@@ -285,12 +285,12 @@ impl Group<'_> {
     fn key(&self) -> u64 {
         let mut h = Fnv::default();
         h.write(&[
-            self.state as u8,
+            self.boundary as u8,
             self.pending_globstar as u8,
-            self.double_star as u8,
+            self.maybe_globstar as u8,
             self.shadow as u8,
         ]);
-        for node in &self.buf {
+        for node in &self.segment {
             std::mem::discriminant(*node).hash(&mut h);
             if let Node::Literal(bytes) = node {
                 h.write(bytes);
@@ -301,7 +301,7 @@ impl Group<'_> {
 
     fn whole_key(&self) -> u64 {
         let mut h = Fnv(self.key());
-        self.buf.hash(&mut h);
+        self.segment.hash(&mut h);
         h.finish()
     }
 }
@@ -515,7 +515,7 @@ impl<'a> Builder<'a> {
 
     /// Several tails pass through one join, before a node follows them or
     /// a brace copies them: every other node has one predecessor.
-    fn gather(&mut self, g: &mut Group) {
+    fn join_tails(&mut self, g: &mut Group) {
         if g.tails.len() < 2 {
             return;
         }
@@ -524,24 +524,28 @@ impl<'a> Builder<'a> {
         if g.tails.len() < 2 {
             return;
         }
-        let id = self.emit(Elem::Join, &g.tails, g.state == Boundary::Glue);
+        let id = self.emit(Elem::Join, &g.tails, g.boundary == Boundary::Cut);
         g.tails.clear();
         g.tails.push(id);
     }
 
     /// Every branch goes on from the groups: the open segments go on
     /// into each, or are cut, and the branches glue to the pieces.
-    fn choice(&mut self, branches: &'a [Node], mut groups: Vec<Group<'a>>) -> Vec<Group<'a>> {
+    fn walk_branches(
+        &mut self,
+        branches: &'a [Node],
+        mut groups: Vec<Group<'a>>,
+    ) -> Vec<Group<'a>> {
         let held: usize = groups
             .iter()
-            .flat_map(|g| g.buf.iter().copied())
+            .flat_map(|g| g.segment.iter().copied())
             .map(node_weight)
             .sum();
         if !self.afford((branches.len() - 1).saturating_mul(held)) {
             groups = self.cut_all(groups);
         }
         for g in groups.iter_mut() {
-            self.gather(g);
+            self.join_tails(g);
         }
         let mut merged = Merged::default();
         for branch in branches {
@@ -555,16 +559,17 @@ impl<'a> Builder<'a> {
     fn walk(&mut self, nodes: &'a [Node], mut groups: Vec<Group<'a>>) -> Vec<Group<'a>> {
         for node in nodes {
             match node {
-                Node::Brace(branches) if crosses(node) => groups = self.choice(branches, groups),
-                Node::Separator => self.close_all(&mut groups),
+                Node::Brace(branches) if crosses(node) => {
+                    groups = self.walk_branches(branches, groups)
+                }
+                Node::Separator => self.close_segments(&mut groups),
                 Node::Globstar => {
-                    groups.retain(|g| !(g.shadow && g.double_star));
+                    groups.retain(|g| !(g.shadow && g.maybe_globstar));
                     for g in groups.iter_mut() {
-                        if g.double_star || g.within() {
-                            self.text(g);
-                            g.buf.push(&STAR);
+                        if g.maybe_globstar || g.in_segment() {
+                            self.append(g, &STAR);
                         } else {
-                            g.double_star = true;
+                            g.maybe_globstar = true;
                         }
                     }
                 }
@@ -582,15 +587,14 @@ impl<'a> Builder<'a> {
                     }
                     let mut shadows = Vec::new();
                     for g in groups.iter_mut().filter(|g| !g.shadow) {
-                        if empty && !g.within() {
-                            self.gather(g);
+                        if empty && !g.in_segment() {
+                            self.join_tails(g);
                             shadows.push(Group {
                                 shadow: true,
                                 ..g.clone()
                             });
                         }
-                        self.text(g);
-                        g.buf.push(node);
+                        self.append(g, node);
                     }
                     groups.append(&mut shadows);
                 }
@@ -599,34 +603,33 @@ impl<'a> Builder<'a> {
         groups
     }
 
-    /// Before in-segment text: a `**` before it is a star, and a pending
-    /// `**/` is emitted.
-    fn text(&mut self, g: &mut Group<'a>) {
-        self.settle(g);
-        if g.double_star {
-            g.double_star = false;
-            g.buf.push(&STAR);
+    fn append(&mut self, g: &mut Group<'a>, token: &'a Node) {
+        self.emit_pending_globstar(g);
+        if g.maybe_globstar {
+            g.maybe_globstar = false;
+            g.segment.push(&STAR);
         }
+        g.segment.push(token);
     }
 
     /// Emit a pending `**/`, always a `G0`.
-    fn settle(&mut self, g: &mut Group<'_>) {
+    fn emit_pending_globstar(&mut self, g: &mut Group<'_>) {
         if !g.pending_globstar {
             return;
         }
-        self.gather(g);
+        self.join_tails(g);
         let id = self.emit(Elem::G0, &g.tails, false);
-        g.rebase(id, Boundary::Sep);
+        g.continue_from(id, Boundary::Sep);
     }
 
     /// End the partial segment in a piece that what follows glues to.
     fn cut(&mut self, g: &mut Group<'a>) {
-        if g.buf.is_empty() {
+        if g.segment.is_empty() {
             return;
         }
-        let id = self.segment(g, true);
-        g.rebase(id, Boundary::Glue);
-        g.buf.clear();
+        let id = self.emit_segment(g, true);
+        g.continue_from(id, Boundary::Cut);
+        g.segment.clear();
     }
 
     fn cut_all(&mut self, groups: Vec<Group<'a>>) -> Vec<Group<'a>> {
@@ -650,30 +653,30 @@ impl<'a> Builder<'a> {
     /// Close every group's segment; they all continue as one group after
     /// the separator, and a `**` group takes the `/` as its `**/` and
     /// goes on apart, one group per boundary before it.
-    fn close_all(&mut self, groups: &mut Vec<Group<'a>>) {
+    fn close_segments(&mut self, groups: &mut Vec<Group<'a>>) {
         // The first group closed is the one the others hand their tails
         // to; so is the first `**` group after each boundary.
         let mut joined: Option<usize> = None;
         let mut starred = [None; 3];
         for i in 0..groups.len() {
             let g = &mut groups[i];
-            if g.shadow && !g.double_star {
+            if g.shadow && !g.maybe_globstar {
                 g.tails.clear();
                 continue;
             }
-            let into = if g.double_star {
-                g.double_star = false;
+            let into = if g.maybe_globstar {
+                g.maybe_globstar = false;
                 g.shadow = false;
                 g.pending_globstar = true;
-                &mut starred[g.state as usize]
+                &mut starred[g.boundary as usize]
             } else {
-                if g.state != Boundary::Glue || !g.buf.is_empty() {
-                    self.settle(g);
-                    let id = self.segment(g, false);
-                    g.rebase(id, Boundary::Sep);
+                if g.boundary != Boundary::Cut || !g.segment.is_empty() {
+                    self.emit_pending_globstar(g);
+                    let id = self.emit_segment(g, false);
+                    g.continue_from(id, Boundary::Sep);
                 }
-                g.buf.clear();
-                g.state = Boundary::Sep;
+                g.segment.clear();
+                g.boundary = Boundary::Sep;
                 &mut joined
             };
             match *into {
@@ -692,57 +695,57 @@ impl<'a> Builder<'a> {
 
     /// A bare `**` at the end owns the rest of the path: `G0` only from
     /// the pattern start, since `x/**` needs a segment after the `/`.
-    fn end(&mut self, mut g: Group<'a>) {
-        if g.shadow && !g.double_star {
+    fn end_pattern(&mut self, mut g: Group<'a>) {
+        if g.shadow && !g.maybe_globstar {
             return;
         }
-        if g.double_star {
-            let elem = if g.state == Boundary::Start {
+        if g.maybe_globstar {
+            let elem = if g.boundary == Boundary::Start {
                 Elem::G0
             } else {
                 Elem::G1
             };
-            self.gather(&mut g);
+            self.join_tails(&mut g);
             let id = self.emit(elem, &g.tails, false);
             self.end_after(id);
-        } else if g.state == Boundary::Glue && g.buf.is_empty() {
+        } else if g.boundary == Boundary::Cut && g.segment.is_empty() {
             for &t in &g.tails {
                 self.end_after(t);
             }
         } else {
-            self.settle(&mut g);
-            let id = self.segment(&mut g, false);
+            self.emit_pending_globstar(&mut g);
+            let id = self.emit_segment(&mut g, false);
             self.end_after(id);
         }
     }
 
     /// The node of the group's segment, or of the piece read since the
     /// last cut; a wildcard piece keeps its nodes.
-    fn segment(&mut self, g: &mut Group<'a>, cut: bool) -> u32 {
-        self.gather(g);
-        let glued = g.state == Boundary::Glue;
+    fn emit_segment(&mut self, g: &mut Group<'a>, cut: bool) -> u32 {
+        self.join_tails(g);
+        let glued = g.boundary == Boundary::Cut;
         if !self.linear
-            && let [node] = g.buf[..]
+            && let [node] = g.segment[..]
             && let Node::Literal(lit) = node
             && !has_escaped_sep(lit)
         {
             return self.emit_lit(lit, &g.tails, glued);
         }
-        let elem = self.close(&g.buf);
+        let elem = self.compile_segment(&g.segment);
         let wild = matches!(elem, Elem::Wild(_));
         let id = self.emit(elem, &g.tails, glued);
         if wild && (glued || cut) {
             self.pieces.resize(id as usize + 1, Vec::new());
-            self.pieces[id as usize] = g.buf.clone();
+            self.pieces[id as usize] = g.segment.clone();
         }
         id
     }
 
-    fn close(&mut self, buf: &[&Node]) -> Elem {
+    fn compile_segment(&mut self, tokens: &[&Node]) -> Elem {
         // An escaped `\` on Windows is a separator no segment holds
         // (GLOB_SPEC §4.2): a wildcard that wants more bytes than any
         // segment has.
-        if buf
+        if tokens
             .iter()
             .any(|node| matches!(node, Node::Literal(lit) if has_escaped_sep(lit)))
         {
@@ -754,10 +757,11 @@ impl<'a> Builder<'a> {
                 any_seg: false,
             });
         }
-        if !buf.iter().all(|node| matches!(node, Node::Literal(_))) {
-            return Elem::Wild(compile_wild(buf, self.dot, self.ci, &mut self.suffix_pool));
+        if !tokens.iter().all(|node| matches!(node, Node::Literal(_))) {
+            let wild = compile_wild(tokens, self.dot, self.ci, &mut self.suffix_pool);
+            return Elem::Wild(wild);
         }
-        Elem::Lit(concat_lits(buf))
+        Elem::Lit(concat_lits(tokens))
     }
 }
 

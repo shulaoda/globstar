@@ -27,7 +27,7 @@ const START = -2;
 
 const B_START = 0;
 const B_SEP = 1;
-const B_GLUE = 2;
+const B_CUT = 2;
 
 export const room = (weight) => Math.max(4 * weight, 1 << 16);
 
@@ -63,9 +63,9 @@ export function buildGraph(body, { linear: plain, weight }, dot, ci) {
   }
   const builder = new Builder(dot, ci, linear, weight);
   const groups = union
-    ? builder.choice(body.branches, [firstGroup()])
-    : builder.walk(seq(body), [firstGroup()]);
-  for (const g of groups) builder.end(g);
+    ? builder.walkBranches(body.branches, [groupAtStart()])
+    : builder.walk(seq(body), [groupAtStart()]);
+  for (const g of groups) builder.endPattern(g);
   return builder.finish(weight);
 }
 
@@ -109,19 +109,26 @@ function nodeWeight(node) {
   return w;
 }
 
-function makeGroup(tails, state, buf, pendingGlobstar, doubleStar, shadow) {
-  return { tails, state, buf, pendingGlobstar, doubleStar, shadow };
+function makeGroup(tails, boundary, segment, pendingGlobstar, maybeGlobstar, shadow) {
+  return { tails, boundary, segment, pendingGlobstar, maybeGlobstar, shadow };
 }
-const firstGroup = () => makeGroup([START], B_START, [], false, false, false);
+const groupAtStart = () => makeGroup([START], B_START, [], false, false, false);
 const forkGroup = (g) =>
-  makeGroup(g.tails.slice(), g.state, g.buf.slice(), g.pendingGlobstar, g.doubleStar, g.shadow);
+  makeGroup(
+    g.tails.slice(),
+    g.boundary,
+    g.segment.slice(),
+    g.pendingGlobstar,
+    g.maybeGlobstar,
+    g.shadow,
+  );
 
-const within = (g) => g.state === B_GLUE || g.buf.length > 0;
+const inSegment = (g) => g.boundary === B_CUT || g.segment.length > 0;
 
-function rebase(g, id, state) {
+function continueFrom(g, id, boundary) {
   g.tails.length = 0;
   g.tails.push(id);
-  g.state = state;
+  g.boundary = boundary;
   g.pendingGlobstar = false;
 }
 
@@ -150,24 +157,24 @@ function classEqual(a, b) {
 }
 
 const agrees = (o, g) =>
-  o.state === g.state &&
+  o.boundary === g.boundary &&
   o.pendingGlobstar === g.pendingGlobstar &&
-  o.doubleStar === g.doubleStar &&
+  o.maybeGlobstar === g.maybeGlobstar &&
   o.shadow === g.shadow &&
-  nodesEqual(o.buf, g.buf);
+  nodesEqual(o.segment, g.segment);
 
 const flagsKey = (g) =>
-  `${g.state},${g.pendingGlobstar ? 1 : 0}${g.doubleStar ? 1 : 0}${g.shadow ? 1 : 0}`;
+  `${g.boundary},${g.pendingGlobstar ? 1 : 0}${g.maybeGlobstar ? 1 : 0}${g.shadow ? 1 : 0}`;
 
 function groupKey(g) {
   let key = flagsKey(g);
-  for (const n of g.buf) key += n.tag === N_LITERAL ? `|${n.str}` : `|#${n.tag}`;
+  for (const n of g.segment) key += n.tag === N_LITERAL ? `|${n.str}` : `|#${n.tag}`;
   return key;
 }
 
 function wholeKey(g) {
   let key = flagsKey(g);
-  for (const n of g.buf) key += nodeKey(n);
+  for (const n of g.segment) key += nodeKey(n);
   return key;
 }
 
@@ -332,7 +339,7 @@ class Builder {
     if (!this.linear) this.ends.push(from);
   }
 
-  gather(g) {
+  joinTails(g) {
     const tails = g.tails;
     if (tails.length < 2) return;
     tails.sort((a, b) => a - b);
@@ -340,16 +347,16 @@ class Builder {
     for (let i = 1; i < tails.length; i++) if (tails[i] !== tails[n - 1]) tails[n++] = tails[i];
     tails.length = n;
     if (n < 2) return;
-    const id = this.emit(JOIN_ELEM, tails, g.state === B_GLUE);
+    const id = this.emit(JOIN_ELEM, tails, g.boundary === B_CUT);
     tails.length = 0;
     tails.push(id);
   }
 
-  choice(branches, groups) {
+  walkBranches(branches, groups) {
     let held = 0;
-    for (const g of groups) for (const n of g.buf) held += nodeWeight(n);
+    for (const g of groups) for (const n of g.segment) held += nodeWeight(n);
     if (!this.afford((branches.length - 1) * held)) groups = this.cutAll(groups);
-    for (const g of groups) this.gather(g);
+    for (const g of groups) this.joinTails(g);
     const merged = mergedGroups();
     for (const branch of branches) {
       for (const g of this.walk(seq(branch), groups.map(forkGroup))) mergeGroup(merged, g);
@@ -361,21 +368,22 @@ class Builder {
     for (const node of nodes) {
       switch (node.tag) {
         case N_BRACE:
-          groups = crosses(node) ? this.choice(node.branches, groups) : this.push(groups, node);
+          groups = crosses(node)
+            ? this.walkBranches(node.branches, groups)
+            : this.push(groups, node);
           break;
         case N_SEPARATOR:
-          groups = this.closeAll(groups);
+          groups = this.closeSegments(groups);
           break;
         case N_GLOBSTAR:
-          if (groups.some((g) => g.shadow && g.doubleStar)) {
-            groups = groups.filter((g) => !(g.shadow && g.doubleStar));
+          if (groups.some((g) => g.shadow && g.maybeGlobstar)) {
+            groups = groups.filter((g) => !(g.shadow && g.maybeGlobstar));
           }
           for (const g of groups) {
-            if (g.doubleStar || within(g)) {
-              this.text(g);
-              g.buf.push(STAR_NODE);
+            if (g.maybeGlobstar || inSegment(g)) {
+              this.append(g, STAR_NODE);
             } else {
-              g.doubleStar = true;
+              g.maybeGlobstar = true;
             }
           }
           break;
@@ -397,38 +405,38 @@ class Builder {
     let shadows = null;
     for (const g of groups) {
       if (g.shadow) continue;
-      if (empty && !within(g)) (shadows ??= []).push(this.shadow(g));
-      this.text(g);
-      g.buf.push(node);
+      if (empty && !inSegment(g)) (shadows ??= []).push(this.shadow(g));
+      this.append(g, node);
     }
     return shadows === null ? groups : groups.concat(shadows);
   }
 
   shadow(g) {
-    this.gather(g);
+    this.joinTails(g);
     const s = forkGroup(g);
     s.shadow = true;
     return s;
   }
 
-  text(g) {
-    this.settle(g);
-    if (g.doubleStar) {
-      g.doubleStar = false;
-      g.buf.push(STAR_NODE);
+  append(g, node) {
+    this.emitPendingGlobstar(g);
+    if (g.maybeGlobstar) {
+      g.maybeGlobstar = false;
+      g.segment.push(STAR_NODE);
     }
+    g.segment.push(node);
   }
 
-  settle(g) {
+  emitPendingGlobstar(g) {
     if (!g.pendingGlobstar) return;
-    this.gather(g);
-    rebase(g, this.emit(G0_ELEM, g.tails, false), B_SEP);
+    this.joinTails(g);
+    continueFrom(g, this.emit(G0_ELEM, g.tails, false), B_SEP);
   }
 
   cut(g) {
-    if (g.buf.length === 0) return;
-    rebase(g, this.segment(g, true), B_GLUE);
-    g.buf = [];
+    if (g.segment.length === 0) return;
+    continueFrom(g, this.emitSegment(g, true), B_CUT);
+    g.segment = [];
   }
 
   cutAll(groups) {
@@ -447,28 +455,28 @@ class Builder {
     return true;
   }
 
-  closeAll(groups) {
+  closeSegments(groups) {
     let joined = null;
     const starred = [null, null, null];
     for (const g of groups) {
-      if (g.shadow && !g.doubleStar) {
+      if (g.shadow && !g.maybeGlobstar) {
         g.tails.length = 0;
         continue;
       }
       let into;
-      if (g.doubleStar) {
-        g.doubleStar = false;
+      if (g.maybeGlobstar) {
+        g.maybeGlobstar = false;
         g.shadow = false;
         g.pendingGlobstar = true;
-        into = starred[g.state];
-        if (into === null) starred[g.state] = g;
+        into = starred[g.boundary];
+        if (into === null) starred[g.boundary] = g;
       } else {
-        if (g.state !== B_GLUE || g.buf.length > 0) {
-          this.settle(g);
-          rebase(g, this.segment(g, false), B_SEP);
+        if (g.boundary !== B_CUT || g.segment.length > 0) {
+          this.emitPendingGlobstar(g);
+          continueFrom(g, this.emitSegment(g, false), B_SEP);
         }
-        g.buf = [];
-        g.state = B_SEP;
+        g.segment = [];
+        g.boundary = B_SEP;
         into = joined;
         if (into === null) joined = g;
       }
@@ -482,39 +490,39 @@ class Builder {
     return out;
   }
 
-  end(g) {
-    if (g.shadow && !g.doubleStar) return;
-    if (g.doubleStar) {
-      const elem = g.state === B_START ? G0_ELEM : G1_ELEM;
-      this.gather(g);
+  endPattern(g) {
+    if (g.shadow && !g.maybeGlobstar) return;
+    if (g.maybeGlobstar) {
+      const elem = g.boundary === B_START ? G0_ELEM : G1_ELEM;
+      this.joinTails(g);
       this.endAfter(this.emit(elem, g.tails, false));
-    } else if (g.state === B_GLUE && g.buf.length === 0) {
+    } else if (g.boundary === B_CUT && g.segment.length === 0) {
       for (const t of g.tails) this.endAfter(t);
     } else {
-      this.settle(g);
-      this.endAfter(this.segment(g, false));
+      this.emitPendingGlobstar(g);
+      this.endAfter(this.emitSegment(g, false));
     }
   }
 
-  segment(g, cut) {
-    this.gather(g);
-    const elem = this.close(g.buf);
+  emitSegment(g, cut) {
+    this.joinTails(g);
+    const elem = this.compileSegment(g.segment);
     const wild = elem.kind === EL_WILD;
-    const glued = g.state === B_GLUE;
+    const glued = g.boundary === B_CUT;
     const id = this.emit(elem, g.tails, glued);
-    if (wild && (glued || cut)) this.pieces[id] = g.buf.slice();
+    if (wild && (glued || cut)) this.pieces[id] = g.segment.slice();
     return id;
   }
 
-  close(buf) {
-    if (buf.some((n) => n.tag === N_LITERAL && hasEscapedSep(n.str))) {
+  compileSegment(tokens) {
+    if (tokens.some((n) => n.tag === N_LITERAL && hasEscapedSep(n.str))) {
       return makeElem(EL_WILD, null, makeWild(WK_AFFIX, { minLen: NEVER_LEN, variable: false }));
     }
-    for (const n of buf) {
+    for (const n of tokens) {
       if (n.tag !== N_LITERAL)
-        return makeElem(EL_WILD, null, compileWild(buf, this.dot, this.ci, this));
+        return makeElem(EL_WILD, null, compileWild(tokens, this.dot, this.ci, this));
     }
-    return makeElem(EL_LIT, concatLits(buf, buf.length), null);
+    return makeElem(EL_LIT, concatLits(tokens, tokens.length), null);
   }
 }
 
