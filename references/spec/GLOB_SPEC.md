@@ -59,7 +59,7 @@ The following constructs are not part of the language. Where their syntax can oc
 
 ### 1.3 Compatibility
 
-The closest existing dialect is picomatch's. Every deliberate difference from it and from other tools is listed in Appendix A.
+The dialect is that of no existing tool. Appendix A compares it with six tools on the behaviors where glob dialects most often differ; the table is not a complete list. The measured differences are in `fixtures/ecosystem/`: the cases of six libraries' own test suites, each answered by the library and by this dialect, with the reason for every difference.
 
 ---
 
