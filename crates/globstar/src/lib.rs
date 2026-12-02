@@ -62,6 +62,7 @@ use union::factor_branches;
 pub struct CompileOptions {
     pub dot: bool,
     pub case_insensitive: bool,
+    #[cfg(feature = "internals")]
     force_nfa: bool,
 }
 
@@ -70,6 +71,7 @@ impl Default for CompileOptions {
         Self {
             dot: true,
             case_insensitive: false,
+            #[cfg(feature = "internals")]
             force_nfa: false,
         }
     }
@@ -83,12 +85,6 @@ impl CompileOptions {
 
     pub fn case_insensitive(mut self, v: bool) -> Self {
         self.case_insensitive = v;
-        self
-    }
-
-    #[doc(hidden)]
-    pub fn force_nfa(mut self, v: bool) -> Self {
-        self.force_nfa = v;
         self
     }
 }
@@ -194,14 +190,6 @@ impl Glob {
         raw ^ self.negated
     }
 
-    #[doc(hidden)]
-    pub fn shape(&self) -> String {
-        match &self.engine {
-            Engine::Literal(_) => "literal".into(),
-            Engine::Segment(m) => m.shape(),
-        }
-    }
-
     pub fn static_prefixes(&self) -> Vec<Vec<u8>> {
         if self.negated {
             return vec![Vec::new()];
@@ -234,5 +222,28 @@ impl Matcher for Glob {
 
     fn static_prefixes(&self) -> Vec<Vec<u8>> {
         Glob::static_prefixes(self)
+    }
+}
+
+// The `internals` feature: what the test suites and the tools force and
+// read. Not part of the supported API.
+
+#[cfg(feature = "internals")]
+#[doc(hidden)]
+impl CompileOptions {
+    pub fn force_nfa(mut self, v: bool) -> Self {
+        self.force_nfa = v;
+        self
+    }
+}
+
+#[cfg(feature = "internals")]
+#[doc(hidden)]
+impl Glob {
+    pub fn shape(&self) -> String {
+        match &self.engine {
+            Engine::Literal(_) => "literal".into(),
+            Engine::Segment(m) => m.shape(),
+        }
     }
 }

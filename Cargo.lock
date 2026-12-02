@@ -277,6 +277,7 @@ dependencies = [
  "criterion",
  "fast-glob",
  "globset",
+ "globstar",
  "wax",
 ]
 

@@ -35,6 +35,7 @@ lint:
     pnpm check
     cargo fmt --all -- --check
     cargo clippy --workspace --all-targets -- -D warnings
+    cargo clippy -p globstar -- -D warnings
 
 # Auto-fix everything fixable: JS format/lint + Rust fmt.
 fix:

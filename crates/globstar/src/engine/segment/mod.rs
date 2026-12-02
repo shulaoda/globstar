@@ -13,7 +13,6 @@ use bits::ByteSketch;
 use chain::{ChainIndex, Gate, Line, Literals, MAX_CHAINS, Paths, Shape};
 use graph::{Elem, Graph, node_weight, room};
 use graph_nfa::{AnyNfa, any_nfa};
-use wild::WildKind;
 
 type Bytes = Box<[u8]>;
 
@@ -38,16 +37,14 @@ enum Kind {
 enum Union {
     Set(Box<Literals>),
     Graph {
-        paths: Paths,
         nfa: AnyNfa,
+        paths: Paths,
         route: Route,
     },
 }
 
-/// How a union's call finds its chain.
 #[derive(Debug, Clone)]
 enum Route {
-    /// No chains and no literals: the NFA alone.
     Nfa,
     Gates(Box<[Gate]>),
     Index(Box<ChainIndex>),
@@ -56,17 +53,13 @@ enum Route {
 impl SegmentMatcher {
     pub(crate) fn build(mut body: Node, opts: CompileOptions) -> Box<Self> {
         let (dot, ci) = (opts.dot, opts.case_insensitive);
-        // The survey, the suffixes and the prefixes read the pattern as
-        // written; the graph walk regroups it.
         let survey = graph::survey(body.seq());
         let suffixes = suffixes(&body);
         let prefixes = static_prefixes(&body, survey.weight);
         let mut graph = Graph::build(&mut body, survey, dot, ci);
-        let paths = if opts.force_nfa {
-            None
-        } else {
-            graph.paths(ci)
-        };
+        let paths = graph.paths(ci);
+        #[cfg(feature = "internals")]
+        let paths = if opts.force_nfa { None } else { paths };
         let Paths {
             mut literals,
             mut chains,
@@ -154,63 +147,6 @@ impl SegmentMatcher {
                 Union::Graph { nfa, .. } => nfa.match_dir(self, dir_path),
             },
         }
-    }
-
-    /// See `Glob::shape` (test hook).
-    pub(crate) fn shape(&self) -> String {
-        let elems: Vec<&str> = self
-            .elems
-            .iter()
-            .map(|e| match e {
-                Elem::Lit(_) => "L",
-                Elem::Wild(w) => match w.kind {
-                    WildKind::Affix(_) => "W:affix",
-                    WildKind::Suffixes(_) => "W:set",
-                    WildKind::Pieces(_) => "W:pieces",
-                    WildKind::Generic(_) => "W:nfa",
-                },
-                Elem::G0 => "G0",
-                Elem::G1 => "G1",
-                Elem::Join => "J",
-                Elem::Piece(_) => "P",
-            })
-            .collect();
-        let mut runs: Vec<String> = Vec::new();
-        let mut i = 0;
-        while i < elems.len() {
-            let n = elems[i..].iter().take_while(|&&e| e == elems[i]).count();
-            runs.push(if n > 1 {
-                format!("{}({n})", elems[i])
-            } else {
-                elems[i].into()
-            });
-            i += n;
-        }
-        let (chains, literals, nfa) = match &self.kind {
-            Kind::Line(_) => (1, None, "none"),
-            Kind::Union(union) => match union.as_ref() {
-                Union::Set(set) => (0, Some(set.len()), "none"),
-                Union::Graph { paths, nfa, .. } => (
-                    paths.chains.len(),
-                    paths.literals.as_ref().map(|set| set.len()),
-                    match nfa {
-                        AnyNfa::Small(_) => "small",
-                        AnyNfa::Wide(_) => "wide",
-                        AnyNfa::Sparse(_) => "sparse",
-                    },
-                ),
-            },
-        };
-        let mut parts = Vec::new();
-        if !runs.is_empty() {
-            parts.push(runs.join(" "));
-        }
-        parts.push(format!("chains {chains}"));
-        if let Some(n) = literals {
-            parts.push(format!("literals {n}"));
-        }
-        parts.push(format!("nfa {nfa}"));
-        parts.join(" | ")
     }
 
     /// `false`: the path cannot match.
@@ -499,4 +435,66 @@ fn dedupe(mut prefixes: Vec<Bytes>) -> Vec<Bytes> {
     // Stable: a length's heads stay in byte order.
     kept.sort_by_key(|p| p.len());
     kept
+}
+
+#[cfg(feature = "internals")]
+impl SegmentMatcher {
+    /// See `Glob::shape` (test hook).
+    pub(crate) fn shape(&self) -> String {
+        use wild::WildKind;
+
+        let elems: Vec<&str> = self
+            .elems
+            .iter()
+            .map(|e| match e {
+                Elem::Lit(_) => "L",
+                Elem::Wild(w) => match w.kind {
+                    WildKind::Affix(_) => "W:affix",
+                    WildKind::Suffixes(_) => "W:set",
+                    WildKind::Pieces(_) => "W:pieces",
+                    WildKind::Generic(_) => "W:nfa",
+                },
+                Elem::G0 => "G0",
+                Elem::G1 => "G1",
+                Elem::Join => "J",
+                Elem::Piece(_) => "P",
+            })
+            .collect();
+        let mut runs: Vec<String> = Vec::new();
+        let mut i = 0;
+        while i < elems.len() {
+            let n = elems[i..].iter().take_while(|&&e| e == elems[i]).count();
+            runs.push(if n > 1 {
+                format!("{}({n})", elems[i])
+            } else {
+                elems[i].into()
+            });
+            i += n;
+        }
+        let (chains, literals, nfa) = match &self.kind {
+            Kind::Line(_) => (1, None, "none"),
+            Kind::Union(union) => match union.as_ref() {
+                Union::Set(set) => (0, Some(set.len()), "none"),
+                Union::Graph { paths, nfa, .. } => (
+                    paths.chains.len(),
+                    paths.literals.as_ref().map(|set| set.len()),
+                    match nfa {
+                        AnyNfa::Small(_) => "small",
+                        AnyNfa::Wide(_) => "wide",
+                        AnyNfa::Sparse(_) => "sparse",
+                    },
+                ),
+            },
+        };
+        let mut parts = Vec::new();
+        if !runs.is_empty() {
+            parts.push(runs.join(" "));
+        }
+        parts.push(format!("chains {chains}"));
+        if let Some(n) = literals {
+            parts.push(format!("literals {n}"));
+        }
+        parts.push(format!("nfa {nfa}"));
+        parts.join(" | ")
+    }
 }

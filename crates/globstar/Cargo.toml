@@ -8,7 +8,13 @@ readme = "README.md"
 exclude = ["tests/"]
 description = "Cross-platform, high-performance glob matching library."
 
+[features]
+# `Glob::shape` and `CompileOptions::force_nfa`, which the test suites and
+# the tools call: not part of the supported API.
+internals = []
+
 [dev-dependencies]
+globstar = { path = ".", features = ["internals"] }
 criterion = { version = "0.8", default-features = false }
 globset = "0.4"
 fast-glob = "1.1"
