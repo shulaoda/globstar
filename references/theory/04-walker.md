@@ -55,7 +55,7 @@ The Rust walker seeds on the first `next()`, so the seeds see the tree the walk 
 
 ### 3.1 Names that open another entry
 
-A name reaches an entry its directory lists under another spelling on a filesystem that ignores Unicode normalization (APFS opens an NFC spelling of a name stored NFD) and under Win32 for a name it rewrites: one that ends in `.` or a space, a device name (`CON`, `PRN`, `AUX`, `NUL`, `COMn`, `LPTn`, with any extension), or one that holds a `:`. Such a segment is accepted only when the directory lists it as written (`opens_as_another`, `listed`, `win32_rewrites`); a directory that cannot be read leaves the decision to the `lstat`.
+A name reaches an entry its directory lists under another spelling on a filesystem that ignores Unicode normalization (APFS opens an NFC spelling of a name stored NFD) and under Win32 for a name it rewrites: one that ends in `.` or a space, a device name (`CON`, `PRN`, `AUX`, `NUL`, `COMn`, `LPTn`, with any extension), one that holds a `:`, or one that holds a `~` (NTFS opens a long name by its 8.3 short name, `NODE_M~1`). Such a segment is accepted only when the directory lists it as written (`opens_as_another`, `listed`, `win32_rewrites`); a directory that cannot be read leaves the decision to the `lstat`.
 
 **Proposition 1 (seeding is invisible).** The files a seeded walk returns are the files a walk from the base returns, unless the filesystem opens a prefix's spelling as an entry of another case (WALKER_SPEC §7, Case) or permissions and path length differ (WALKER_SPEC §9.4).
 

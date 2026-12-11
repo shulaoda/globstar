@@ -367,7 +367,7 @@ function listed(seen, dir, name) {
 }
 
 function win32Rewrites(name) {
-  if (name.endsWith(".") || name.endsWith(" ") || name.includes(":")) return true;
+  if (name.endsWith(".") || name.endsWith(" ") || /[:~]/.test(name)) return true;
   return /^(?:CON|PRN|AUX|NUL|COM\d|LPT\d)[ \t\n\f\r]*$/i.test(name.split(".", 1)[0]);
 }
 

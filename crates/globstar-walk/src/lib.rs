@@ -72,8 +72,10 @@
 //! another entry must be in its folder's listing as written: a non-ASCII
 //! name (APFS opens an NFC spelling of a name stored NFD), and on
 //! Windows a name Win32 rewrites (one ending in `.` or a space, a device
-//! name such as `NUL` or `con.txt`, one with a `:`). Otherwise the seed
-//! is dropped, as a root walk never lists such a spelling.
+//! name such as `NUL` or `con.txt`, one with a `:`) or that holds a `~`,
+//! which NTFS may open as the 8.3 short name of a long one (`NODE_M~1`).
+//! Otherwise the seed is dropped, as a root walk never lists such a
+//! spelling.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -759,7 +761,7 @@ fn is_special(t: fs::FileType) -> bool {
 /// Can opening `name` reach an entry its folder lists under another
 /// name? APFS opens an NFC spelling of a name stored NFD; Win32 drops a
 /// trailing `.` or space, opens the device names as devices, and reads
-/// `C:` as a drive.
+/// `C:` as a drive; NTFS opens a long name by its 8.3 short name.
 fn opens_as_another(name: &str) -> bool {
     !name.is_ascii() || (cfg!(windows) && win32_rewrites(name.as_bytes()))
 }
@@ -780,10 +782,10 @@ fn listed(seen: &mut Listings, dir: &Path, name: &str) -> bool {
     names.is_none_or(|names| names.contains(OsStr::new(name)))
 }
 
-/// A trailing `.` or space, a device name (`NUL`, `com1`, `con.txt`), or
-/// a `:` (a drive, a stream).
+/// A trailing `.` or space, a device name (`NUL`, `com1`, `con.txt`), a
+/// `:` (a drive, a stream), or a `~` (a short name, `PROGRA~1`).
 fn win32_rewrites(seg: &[u8]) -> bool {
-    if matches!(seg.last(), Some(b'.' | b' ')) || seg.contains(&b':') {
+    if matches!(seg.last(), Some(b'.' | b' ')) || seg.contains(&b':') || seg.contains(&b'~') {
         return true;
     }
     let stem = seg.split(|&b| b == b'.').next().unwrap_or(seg);
@@ -819,7 +821,7 @@ mod tests {
     fn win32_rewritten_names() {
         for name in [
             "src.", "src ", "a.ts.", ".. ", "NUL", "nul", "con.txt", "Com1", "LPT9.log", "aux ",
-            "C:", "a:b",
+            "C:", "a:b", "PROGRA~1", "git~1",
         ] {
             assert!(win32_rewrites(name.as_bytes()), "{name}");
         }

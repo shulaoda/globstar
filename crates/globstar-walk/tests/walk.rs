@@ -1021,7 +1021,10 @@ fn walker_slash_only_pattern_is_dropped() {
 #[cfg(windows)]
 #[test]
 fn windows_seeds_reach_what_a_root_walk_lists() {
-    let t = TmpTree::new("win-seeds", &["src/a.ts", "src/sub/b.ts", "secret/key.pem"]);
+    let t = TmpTree::new(
+        "win-seeds",
+        &["src/a.ts", "src/sub/b.ts", "secret-keys/key.pem"],
+    );
     let base = t.root();
     let walk = |patterns: &[&str], ignore: &[&str]| -> Vec<String> {
         let mut opts = WalkOptions::new(base);
@@ -1057,8 +1060,8 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
             "{patterns:?}"
         );
     }
-    // A drive is never below base; a name Win32 rewrites reaches no folder
-    // a root walk lists.
+    // A drive is never below base; a name Win32 rewrites or an 8.3 short
+    // name reaches no folder a root walk lists.
     let drive = format!("{}/src/*.ts", base.display().to_string().replace('\\', "/"));
     for patterns in [
         &[drive.as_str()][..],
@@ -1067,9 +1070,10 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
         &["src/a.ts."],
         &["nul"],
         &["con.txt"],
-        &["secret./*.pem"],
+        &["secret-keys./*.pem"],
+        &["SECRET~1/*.pem"],
     ] {
-        assert!(walk(patterns, &["secret"]).is_empty(), "{patterns:?}");
+        assert!(walk(patterns, &["secret-keys"]).is_empty(), "{patterns:?}");
     }
 }
 

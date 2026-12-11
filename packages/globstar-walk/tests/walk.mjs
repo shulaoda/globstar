@@ -732,7 +732,7 @@ if (process.platform === "win32") {
   });
 
   await check("seeds reach what a root walk lists", async () => {
-    const root = tmpTree("win-seeds", ["src/a.ts", "src/sub/b.ts", "secret/key.pem"]);
+    const root = tmpTree("win-seeds", ["src/a.ts", "src/sub/b.ts", "secret-keys/key.pem"]);
     for (const patterns of [
       ["**/b.ts"],
       ["src/sub/*.ts"],
@@ -750,9 +750,10 @@ if (process.platform === "win32") {
       ["src/a.ts."],
       ["nul"],
       ["con.txt"],
-      ["secret./*.pem"],
+      ["secret-keys./*.pem"],
+      ["SECRET~1/*.pem"],
     ]) {
-      await expectBoth(root, patterns, { ignore: ["secret"] }, [], String(patterns));
+      await expectBoth(root, patterns, { ignore: ["secret-keys"] }, [], String(patterns));
     }
   });
 }
