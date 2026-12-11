@@ -46,7 +46,7 @@ A call runs in four steps:
 
 1. The options are validated (§3), and the patterns are preprocessed and compiled into two matchers, `positive` and `ignore` (§4).
 2. `cwd` is resolved and validated (§5).
-3. The tree is traversed. Every entry of every directory read is judged by one rule (§6). The traversal starts at the directories the patterns name literally instead of at `cwd` (§7), which saves reads and never changes the result.
+3. The tree is traversed. Every entry of every directory read is judged by one rule (§6). The traversal starts at the directories the patterns name literally instead of at `cwd` (§7). This saves reads and gives the result of a walk from `cwd`, except in the cases §7 and §9.4 name.
 4. The files selected are returned as absolute paths (§8).
 
 §9 defines the errors a step can raise, and §10 the treatment of symbolic links.
@@ -199,7 +199,7 @@ A child's absolute path is its directory's absolute path, one separator (§8.2) 
 
 The matcher's static prefixes (GLOB_SPEC §17) are the literal heads every match starts with, one per brace expansion, at a segment boundary. The walker begins its traversal at them instead of at `cwd`, so that directories no expansion can match are never read. The empty prefix, produced by a pattern that begins with `**/` or has no literal head, seeds one frame at `cwd` itself.
 
-Seeding gives the result of a walk from `cwd`. It skips work and never changes what is returned. A prefix is therefore reached the way a walk from `cwd` reaches it, segment by segment. Each segment is judged by the per-entry rule of §6.1 as if it were the only entry of its directory, with the result of `lstat` standing in for the directory entry. Every rule of the walk then holds for seeds as well: ignore entries and directory-only entries, the pruning of covered directories, special files, `followSymlinks`, the cycle rule and broken links. For each prefix:
+Seeding gives the result of a walk from `cwd`. It skips work and does not change what is returned, except where the filesystem resolves a spelling by its own case rules (**Case**, below) and where permissions or path length make a seed and a walk see different things (§9.4). A prefix is therefore reached the way a walk from `cwd` reaches it, segment by segment. Each segment is judged by the per-entry rule of §6.1 as if it were the only entry of its directory, with the result of `lstat` standing in for the directory entry. Every rule of the walk then holds for seeds as well: ignore entries and directory-only entries, the pruning of covered directories, special files, `followSymlinks`, the cycle rule and broken links. For each prefix:
 
 1. The prefix is dropped when any of its segments is `..`, `.` or empty, split at every separator of the platform (on Windows a `\` as well). A listing yields none of these, so no walk from `cwd` reaches such a path, and `..` would leave `cwd`. A brace branch that starts with `/` gives such a prefix. `{a,/b}/*` has the prefixes `a` and `/b`, and `/b` is dropped.
 2. Each segment, from `cwd` down:
@@ -274,7 +274,7 @@ A prefix's segments are `lstat`ed one by one (§7), and a failure is classified 
 
 A segment that `lstat` finds is judged by §6.1 like any entry, so a broken or looping link is a non-directory, returned when it matches (§10).
 
-Permissions and path length are the two cases where a seed and a walk from `cwd` see different things, because a seed `lstat`s its segments while a walk lists every directory on the way:
+Besides case (§7), permissions and path length are where a seed and a walk from `cwd` see different things, because a seed `lstat`s its segments while a walk lists every directory on the way:
 
 - Under a directory that can be entered but not listed, a seed finds its file where the walk fails.
 - Under a directory that can be listed but not entered, a seed fails where the walk lists the names.

@@ -34,9 +34,9 @@
 //! Patterns are `&str` (their UTF-8 bytes are what match); paths are
 //! arbitrary `&[u8]`, so non-UTF-8 file names compare byte for byte.
 //!
-//! Only the items re-exported at the crate root are supported API; the
-//! `#[doc(hidden)]` modules are internal and may change shape in any
-//! release.
+//! The supported API is the items at the crate root and the `error`
+//! module; the `#[doc(hidden)]` modules are internal and may change
+//! shape in any release.
 
 #![forbid(unsafe_code)]
 

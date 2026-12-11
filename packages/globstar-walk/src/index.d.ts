@@ -52,9 +52,10 @@ export interface GlobOptions {
 /**
  * Concurrent async glob. Each discovered directory schedules its own
  * `fs.readdir` at once, so the reads overlap on libuv's threadpool and
- * the event loop is never blocked. It gains most when reads are slow (a
- * cold cache, macOS); with a warm cache on Linux {@link globSync} can be
- * faster. Measure where it matters.
+ * do not block the event loop; seeding and following links still make
+ * synchronous `lstat`, `stat` and `realpath` calls. It gains most when
+ * reads are slow (a cold cache, macOS); with a warm cache on Linux
+ * {@link globSync} can be faster. Measure where it matters.
  *
  * Multi-pattern combines via OR. `!`-prefixed patterns auto-split into
  * the ignore set by the parity of their leading `!`s (`!x` is ignored,

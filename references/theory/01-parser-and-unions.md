@@ -10,7 +10,7 @@ Node ::= Concat(Node*) | Literal(bytes) | Separator | AnyChar | Star | Globstar
 Ast  ::= (body: Node, negated: bool)
 ```
 
-A `Concat` holds two or more nodes; a sequence of one node is that node. A `Literal` holds the bytes of a run of literal characters, escapes resolved. A `Class` holds its byte ranges, a single byte as a range of one. A `Brace` holds one node per branch, an empty branch being an empty `Concat`. `Globstar` is a `**` that owns a segment (GLOB_SPEC §9.1); a `**` beside text is a `Star`.
+A `Concat` holds two or more nodes, or none for an empty brace branch; a sequence of one node is that node. A `Literal` holds the bytes of a run of literal characters, escapes resolved. A `Class` holds its byte ranges, a single byte as a range of one. A `Brace` holds one node per branch. `Globstar` is a `**` that owns a segment (GLOB_SPEC §9.1); a `**` beside text is a `Star`.
 
 ## 2. Parsing
 
@@ -41,7 +41,7 @@ The leading `!` is read at the level of the predicate: `match(!P, w) = ¬match(P
 
 - **The empty pattern.** The string of length zero, or one that is all `!`, is `Empty`.
 - **The empty string ε.** A member of `L(*)`, `L(**)` and `L({a,})`.
-- **The empty language ∅.** No pattern denotes it, except on Windows, where `\ ∈ Seps` and a literal or class `\` matches no separator: `\\` and `[\\]` match nothing (GLOB_SPEC §4.2, §8.2). The segment engine keeps such a segment as an element that takes no segment (note 03, §7), and the static prefixes of a dead expansion are none.
+- **The empty language ∅.** No pattern denotes it, except on Windows, where `\ ∈ Seps` and a literal or class `\` matches no separator: `\\` and `[\\]` match nothing (GLOB_SPEC §4.2, §8.2). The segment engine keeps such a segment as an element that takes no segment (note 03, §7). An expansion with an escaped `\` among the literal bytes it begins with has no static prefix; one with it after a wildcard or a class keeps the prefix of its head, which is still sound (GLOB_SPEC §17).
 
 ## 4. Engine selection
 

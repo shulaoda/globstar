@@ -146,7 +146,7 @@ For the all-below bit of `match_dir`, each element knows whether its wildcards a
 
 ### 7.5 Glued pieces
 
-One more NFA of the same states holds every glued piece of the graph (`GlueNfa`): a piece's states, then a fan of ε-edges to the pieces glued after it, and an `Exit` where its segment may end. Nodes are laid out in graph order and a piece is glued only to later ones, so every ε-edge still points to a later state. The sparse graph NFA notes the entry state of each piece a step holds, matches the segment from all of them at once, and continues from the nodes whose exits it reaches. For `match_dir`, the same pass over its states tells each exit whether the wildcards alone take every segment from the entries to it, so a cut pattern proves all-below as the copied segments would.
+One more NFA of the same states holds every glued piece of the graph (`GlueNfa`): a piece's states, then a fan of ε-edges to the pieces glued after it, and an `Exit` where its segment may end. Nodes are laid out in graph order and a piece is glued only to later ones, so every ε-edge still points to a later state. The sparse graph NFA notes the entry state of each piece a step holds, matches the segment from all of them at once, and continues from the nodes whose exits it reaches. For `match_dir`, the same pass over its states tells each exit whether the wildcards alone take every segment from the entries to it, so a cut pattern proves all-below wherever the copied segments would. It may prove more: the pieces a step holds are read in one pass, so two of them can cover a segment together by length, where each copied segment is judged by itself (GLOB_SPEC §15.5).
 
 ## 8. Unions
 
@@ -255,7 +255,7 @@ The bounds count each hash-table operation as `O(1)`. Three kinds of table hash 
 
 The JS implementation runs the same algorithm on JS strings (`charCodeAt`, `startsWith`, `endsWith`, `indexOf`). A call allocates nothing but what follows: the sets of an in-segment NFA past 32 states and of the glue NFA, and the bytes of a non-ASCII path or segment where a byte count is read. Byte exactness holds by construction: literal comparisons and the absorption of `*` and `**` do not depend on the count of UTF-16 units, and the only counting constructs, `?` (one byte) and negated classes (one byte), read a non-ASCII segment's UTF-8 length or run on that segment's bytes, so nothing is matched twice. A pattern with a non-ASCII byte compiles to byte mode outright. The equivalence of the string and byte modes is fuzzed by `packages/globstar/tests/string-mode.mjs`.
 
-Where the twins differ, they differ in representation only: JS bit sets are int32 words, so its small graph NFA and small in-segment NFA hold 32 states; it has no `Wide` graph NFA (a graph past 32 states is sparse); it finds a suffix group, however few the suffixes, by a binary search of their keys, since a typed table costs V8 more to allocate (about 200 ns) than the search saves; and a chain's gate (§5) is the path's first character, then `endsWith` or `startsWith` on the last segment for a literal or an affix and the sketch of last bytes for a suffix set alone, and is kept for case-sensitive matchers only.
+Where the twins differ, they differ in representation only: JS bit sets are int32 words, so its small graph NFA and small in-segment NFA hold 32 states; it has no `Wide` graph NFA (a graph past 32 states is sparse); it finds a suffix group, however few the suffixes, by a binary search of their keys, since a typed table costs V8 more to allocate (about 200 ns) than the search saves; a chain's gate (§5) is `endsWith` on the path for a last literal or an affix's suffix, or the sketch of last bytes for a suffix set, then the path's first character, then `startsWith` on the last segment for an affix with a prefix alone, and is kept for case-sensitive matchers only; and its suffix prefilter compares a set's suffixes one by one, without the sketch of their last bytes (§13.2).
 
 ## 13. The suffix prefilter
 
@@ -270,6 +270,8 @@ When the suffix is ε and the pattern ends with a brace of at most 16 branches (
 ### 13.2 Comparison
 
 `bytes::ends_with_pattern` compares the suffix with the end of the path, last byte first, under the byte rule of the literal engine (note 02, §2): a suffix `/` matches any byte of `Seps`, a separator byte in the suffix matches nothing, and letters fold under `case_insensitive`. Without the first rule, `*/main.ts` would reject `src\main.ts` on Windows.
+
+A set of more than one suffix is first tested against a sketch of their last bytes (`suffix_last`, the low six bits of each, widened by the byte rule above), so a path whose last byte ends none of them is rejected without a comparison.
 
 ### 13.3 Soundness
 
@@ -291,7 +293,7 @@ For a pattern `P` with brace expansions `E(P)` (GLOB_SPEC §10.1), let `head(e)`
 
 ### 14.2 Extraction
 
-`segment/mod.rs::static_prefixes` reads the AST left to right, collecting bytes from literals and `/` from separators. A brace in the head is read branch by branch, each followed by what follows the brace, as a continuation rather than a copy. At the first other node (a wildcard, a `**`) the bytes are cut back to the last separator before it; a brace that the room or the depth limit stops, and whose branches all start with a separator, ends a whole segment instead. Trailing separators are dropped. Each path through the braces of the head records one head.
+`segment/mod.rs::static_prefixes` reads the AST left to right, collecting bytes from literals and `/` from separators. A brace in the head is read branch by branch, each followed by what follows the brace, as a continuation rather than a copy. At the first other node (a wildcard, a `**`, a brace the room stops) the bytes are cut back to the last separator before it; a brace that the depth limit stops, and whose branches all start with a separator, ends a whole segment instead. Trailing separators are dropped. Each path through the braces of the head records one head.
 
 Re-reading the continuation once per branch is the only part that can cost more than the pattern: `{a,b}{c,d}…` doubles per brace, and a brace before a long literal re-reads it once per branch. Each byte read, each branch taken and each branch looked at for its first node therefore costs one unit of the room (§9), and braces nest at most 64 deep along one head; past either, the head ends at its last whole segment, a shorter prefix that is still sound. Recording a head costs every byte read to reach it, and these could still sum to the square of the room; past a room of such bytes the reading starts again as if at the depth limit, and the result is the one head before the first brace, which every expansion shares.
 
@@ -362,7 +364,7 @@ repeat
     if the states of S that take such a segment did not change:  return true
 ```
 
-Tokens move right along a sequence or stay on a globstar, so the loop ends within the number of states; it is capped at 65 steps, past which the answer is `false` (GLOB_SPEC §15.5). The states that take a wildcard-only segment decide every later step, so the test is the same in every form of the NFA; a sparse set holds the positions those states left, shows the repeat one step later, and so takes one step more. The bit per `Wild` is the `any_seg` of §7.4. A segment that a brace cut into glued pieces (§3.4) is no element of its own: the pieces a set holds enter the glue NFA at once, and the pass of §7.5 tells each exit whether the wildcards alone accept every name there; the loop fires those nodes, and the answer is the one the copied segments would give. On a lone chain the simulation has a closed form (§4.4): the globstar is alive after `d`, every tail element has the bit, and every shorter tail token is alive as well, within the budget of 4,096 element comparisons.
+Tokens move right along a sequence or stay on a globstar, so the loop ends within the number of states; it is capped at 65 steps, past which the answer is `false` (GLOB_SPEC §15.5). The states that take a wildcard-only segment decide every later step, so the test is the same in every form of the NFA; a sparse set holds the positions those states left, shows the repeat one step later, and so takes one step more. The bit per `Wild` is the `any_seg` of §7.4. A segment that a brace cut into glued pieces (§3.4) is no element of its own: the pieces a set holds enter the glue NFA at once, and the pass of §7.5 tells each exit whether the wildcards alone accept every name there; the loop fires those nodes, and the answer is at least the one the copied segments would give. On a lone chain the simulation has a closed form (§4.4): the globstar is alive after `d`, every tail element has the bit, and every shorter tail token is alive as well, within the budget of 4,096 element comparisons.
 
 Under `dot = false` the answer is `false` without simulation: `**` does not match a dot-led name, so some `d/.x` escapes.
 

@@ -30,7 +30,8 @@
 //! `src/` yields the folder `src`, never a file of that name, and the
 //! ignore entry `node_modules/` prunes that folder with everything below
 //! it. Patterns are anchored at `base`: write `**/node_modules/` for any
-//! depth.
+//! depth. A pattern is read by its written end: write `{src,dist}/`, as
+//! `{src/,dist/}` yields nothing (an ignore entry prunes either way).
 //!
 //! # Paths
 //!

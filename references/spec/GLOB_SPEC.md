@@ -640,7 +640,7 @@ all_below(P, d)  := see §15.5
 `d` is taken as the bytes given and is never normalized.
 
 - A directory is passed without a trailing separator, as a listing names it: `a`, not `a/`, and a drive as `C:`, not `C:/`. `match_dir("src", "src")` is `Match`.
-- The root, of a walk or of the filesystem, is passed as `""`. Its answer covers every non-empty path (§15.2).
+- The root of a walk is passed as `""`. There `may_match_below` is `true` for every pattern (§15.2), and a covering result speaks of the paths of §15.5, which begin with a non-empty segment. The root of the filesystem has no form of its own: at `""`, `{?*,?*/**}` is `DescendAll`, yet `/a` does not match it.
 - A trailing separator is not removed, so `d = "a/"` asks about the paths that start with `a//`. So `match_dir("a/b", "a/")` is `Pruned`, and so is `match_dir("/p/**", "/")`, where `/` asks about the paths below `//`.
 
 The forms of `a` against `a/**`, under `dot = false`:
@@ -681,12 +681,12 @@ The flag is set only when `all_below(P, d)` holds (§15.2), so a consumer that s
 
 Under `dot = false` the flag is never set, because `**` does not match `d/.cache` and so no subtree is covered.
 
-Under `dot = true` the flag is set when, in every way `d` can match the start of the pattern, the rest of the pattern accepts every path below through wildcards alone:
+Under `dot = true` the flag is set when the ways in which `d` can match the start of the pattern, taken together, accept every path below through wildcards alone. `{a/*,a/*/**}` is `DescendAll` at `a`: one branch takes the paths of one segment, the other the longer ones. The wildcards count as follows:
 
 - a `**` accepts any number of segments;
 - a construct inside one segment counts when its wildcards alone take every non-empty name. `*`, `?*` and `{?,??*}` do, while `?`, `*.js` and a class do not.
 
-Each construct is judged by itself. A subtree that only several constructs cover together therefore gets no covering result:
+Each construct is judged by itself. A subtree that only several constructs cover together may therefore get no covering result:
 
 - Coverage through classes: `/p/dist/**/{a*,[!a]*}` takes every name, as one that starts with `a` or one that does not.
 - Coverage by length across branches: `{**/?,**/??*}` takes every name, as a one-byte name or a longer one. It receives `DescendAndMatch` at `a`, while `**/{?,??*}`, one construct, receives `DescendAllAndMatch` there.
@@ -776,7 +776,7 @@ Each brace expansion of `P` (§10.1) gives one prefix: its literal head up to it
 
 - An expansion with no literal head gives the empty prefix `""`, which covers every other prefix. So does a negated pattern or member, whose matches may lie anywhere.
 - A prefix is spelled as the pattern is. It keeps the pattern's case (a case-insensitive match may differ in case, §13) and has `/` for every separator (on Windows a matching path may hold `\`, §14.4).
-- An expansion that can match nothing gives no prefix (on Windows, one that holds an escaped `\`, §4.2). A pattern whose expansions all match nothing has an empty set.
+- On Windows an escaped `\` matches nothing (§4.2). An expansion with one among the literal bytes it begins with gives no prefix, and a pattern whose expansions all do has an empty set. One after a wildcard or a class is not looked for: `src/*\\x` gives `{ "src" }`, which is still sound.
 - Where the braces of a head are too many to follow within a fixed budget, the head ends at an earlier segment boundary. A shorter prefix is still sound.
 
 ## Appendix A: Differences from Other Tools

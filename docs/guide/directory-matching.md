@@ -123,7 +123,7 @@ For a matcher built from several patterns, the verdict is computed on the union,
 
 ## How a path is queried
 
-Walkers get directory names from `readdir` without a trailing separator, and that is the canonical form to ask about: `matchDir("src")`, not `matchDir("src/")`, and `matchDir("C:")` for a drive. The directory path is not normalized; a trailing `/` asks about that exact byte string, whose children are `src//…`. The empty string is the root of the walk. The filesystem root `/` has no slashless form, and `matchDir("/")` asks about paths below `//` (`/p/**` gives `Pruned` there): ask about `""` for it, whose answers hold for every path below.
+Walkers get directory names from `readdir` without a trailing separator, and that is the canonical form to ask about: `matchDir("src")`, not `matchDir("src/")`, and `matchDir("C:")` for a drive. The directory path is not normalized; a trailing `/` asks about that exact byte string, whose children are `src//…`. The empty string is the root of the walk. The filesystem root `/` has no form of its own. `matchDir("/")` asks about paths below `//` (`/p/**` gives `Pruned` there), and `matchDir("")` speaks of relative paths: `{?*,?*/**}` gives `DescendAll` at `""`, yet `/a` does not match it. At the filesystem root, descend, and do not skip it on a covering verdict.
 
 ## Static prefixes
 
