@@ -701,13 +701,13 @@ pub(super) struct ChainIndex {
 impl Chain {
     fn anchors(&self) -> impl Iterator<Item = (Role, u32)> + '_ {
         let n = self.nodes.len();
-        let (head, tail, block) = match self.shape {
-            Shape::Line(line) => (line.g as usize, (line.g as usize + 1).min(n), None),
-            Shape::Block { g1, g2 } => (g1 as usize, g2 as usize + 1, Some(g1 as usize + 1)),
+        let (g1, g2) = match self.shape {
+            Shape::Line(line) => (line.g as usize, line.g as usize),
+            Shape::Block { g1, g2 } => (g1 as usize, g2 as usize),
         };
-        let last = (tail < n || head == n && n > 0).then(|| (Role::Last, self.nodes[n - 1]));
-        let first = (head > 0).then(|| (Role::First, self.nodes[0]));
-        let inner = block.map(|b| (Role::Inner, self.nodes[b]));
+        let last = (g2 + 1 != n).then(|| (Role::Last, self.nodes[n - 1]));
+        let first = (g1 > 0).then(|| (Role::First, self.nodes[0]));
+        let inner = (g2 > g1).then(|| (Role::Inner, self.nodes[g1 + 1]));
         last.into_iter().chain(first).chain(inner)
     }
 }

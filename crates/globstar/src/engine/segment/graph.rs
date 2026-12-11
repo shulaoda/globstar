@@ -633,9 +633,6 @@ impl<'a> Builder<'a> {
             }
         }
         groups.retain(|g| !g.tails.is_empty());
-        if let Some(at) = groups.iter().position(|g| !g.pending_globstar) {
-            groups[..=at].rotate_right(1);
-        }
     }
 
     fn end_pattern(&mut self, mut g: Group<'a>) {

@@ -484,10 +484,7 @@ class Builder {
       for (const t of g.tails) into.tails.push(t);
       g.tails.length = 0;
     }
-    const out = groups.filter((g) => g.tails.length > 0);
-    const at = out.findIndex((g) => !g.pendingGlobstar);
-    if (at > 0) out.unshift(out.splice(at, 1)[0]);
-    return out;
+    return groups.filter((g) => g.tails.length > 0);
   }
 
   endPattern(g) {

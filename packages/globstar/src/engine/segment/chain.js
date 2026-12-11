@@ -123,7 +123,8 @@ function chainOf(graph, nodes, lone, ci) {
   }
   const first = elem(0);
   const last = elem(n - 1);
-  const gateHead = !ci && first.kind === EL_LIT ? first.litStr.charCodeAt(0) : -1;
+  const gateHead =
+    !ci && first.kind === EL_LIT && first.litStr.length > 0 ? first.litStr.charCodeAt(0) : -1;
   let gateSuffix = "";
   let gatePrefix = "";
   let gateLastLo = -1;
@@ -312,7 +313,7 @@ export function chainDir(m, str) {
   const tailAny = n - tailLen >= chain.anyFrom;
   if (str.length === 0) {
     const all = m.dot && g === 0 && tailLen <= 1 && tailAny;
-    return DirMatch.from(m.isMatch(str), true, all);
+    return DirMatch.from(m._isMatch(str), true, all);
   }
   let midStart = 0;
   for (let i = 0; i < g; i++) {
@@ -506,18 +507,12 @@ function longestLiteral(p) {
 function anchors(chain) {
   const ids = chain.nodes;
   const n = ids.length;
-  const g = chain.globstar;
-  let head = g < 0 ? n : g;
-  let tail = g < 0 ? n : Math.min(g + 1, n);
-  let block = -1;
-  if (chain.g2 >= 0) {
-    tail = chain.g2 + 1;
-    block = g + 1;
-  }
+  const g1 = chain.globstar === NO_G ? n : chain.globstar;
+  const g2 = chain.g2 < 0 ? g1 : chain.g2;
   const out = [];
-  if (tail < n || (head === n && n > 0)) out.push([R_LAST, ids[n - 1]]);
-  if (head > 0) out.push([R_FIRST, ids[0]]);
-  if (block >= 0) out.push([R_INNER, ids[block]]);
+  if (g2 + 1 !== n) out.push([R_LAST, ids[n - 1]]);
+  if (g1 > 0) out.push([R_FIRST, ids[0]]);
+  if (g2 > g1) out.push([R_INNER, ids[g1 + 1]]);
   return out;
 }
 
