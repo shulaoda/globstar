@@ -35,9 +35,9 @@ pub static SINGLE: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
         .collect()
 });
 
-/// `(label, patterns)`: the sets file, the three list files, the three
-/// real `.gitignore` sets, and `all-cases`, every pattern of the bench but
-/// those three in one union.
+/// `(label, patterns)`: the sets file, the three list files,
+/// `infix-dirs-100`, the three real `.gitignore` sets, and `all-cases`,
+/// every pattern of the bench but the last four in one union.
 pub fn sets() -> Vec<(&'static str, Vec<&'static str>)> {
     let mut out: Vec<_> = lines(include_str!("../../../../fixtures/bench/sets.tsv"))
         .into_iter()
@@ -70,6 +70,10 @@ pub fn sets() -> Vec<(&'static str, Vec<&'static str>)> {
             all.push(p);
         }
     }
+    out.push((
+        "infix-dirs-100",
+        lines(include_str!("../../../../fixtures/bench/infix-list.txt")),
+    ));
     out.push((
         "global-586",
         lines(include_str!(

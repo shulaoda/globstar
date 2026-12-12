@@ -507,10 +507,11 @@ sections.push(`## Test corpus
 | \`ignore-list-40\` | 40 ignore entries of unlike shapes (\`fixtures/bench/ignore-list.txt\`) |
 | \`file-list-100\` | 100 literal files over 10 folders (\`src/<area>/mod_<i>.ts\`): literal paths, kept as one sorted set and answered by one search |
 | \`gitignore-89\` | a project's .gitignore as globs (\`fixtures/bench/gitignore-list.txt\`): 89 directories, extensions and file names anywhere plus a few rooted entries; the like shapes merge into one chain each |
+| \`infix-dirs-100\` | \`**/*<i>*/**\` for i = 0..99 (\`fixtures/bench/infix-list.txt\`): a folder name with the number anywhere; each infix member costs globstar its own pass, and past the chains a union keeps, the match runs the NFA alone |
 | \`global-586\` | a global .gitignore as globs (\`fixtures/bench/gitignore-global.txt\`, from alafourcadev/ultimate-gitignore): 533 file names, extensions and directories anywhere and 53 rooted entries |
 | \`openssl-500\` | openssl's .gitignore as globs (\`fixtures/bench/gitignore-openssl.txt\`): 456 rooted entries, 436 of them literal paths, and 44 anywhere |
 | \`joomla-705\` | the Joomla template of github/gitignore as globs (\`fixtures/bench/gitignore-joomla.txt\`): 705 rooted entries, 446 literal paths and 258 folders' children (\`dir/*\`) |
-| \`all-cases\` | every pattern of this bench but the three real .gitignore sets in one union, each once — the widest, most mixed set, and the shape where a per-member matcher loses to a DFA |
+| \`all-cases\` | every pattern of this bench but \`infix-dirs-100\` and the three real .gitignore sets in one union, each once — the widest, most mixed set, and the shape where a per-member matcher loses to a DFA |
 
 Each library matches a set the way it offers to: globstar through
 \`Glob::union\` / \`globstar(list)\`, globset through one \`GlobSet\`, wax
@@ -530,7 +531,8 @@ its match cost is flat in the member count, and it pays for that at build
 and in memory, many times globstar's on these sets. globstar matches a
 set through its chains or its NFA, whose cost grows with the members, so
 on the widest mixed set (\`ignore-list-40\`) wax's match is the faster
-one. Its \`file-list-100\` match is a length check: the regex crate
+one, and on \`infix-dirs-100\`, where every member is a pass of its own,
+globset's and wax's are faster by two orders of magnitude. Its \`file-list-100\` match is a length check: the regex crate
 rejects a path shorter or longer than any match can be, and no bench
 path is as long as a member (15–20 bytes).
 

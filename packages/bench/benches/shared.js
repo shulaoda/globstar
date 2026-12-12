@@ -38,6 +38,7 @@ const ALL_CASES = [
   ...new Set([...PATTERNS.map(([, p]) => p), ...PATTERN_SETS.flatMap(([, ps]) => ps)]),
 ];
 PATTERN_SETS.push(
+  ["infix-dirs-100", fixture("infix-list.txt")],
   ["global-586", fixture("gitignore-global.txt")],
   ["openssl-500", fixture("gitignore-openssl.txt")],
   ["joomla-705", fixture("gitignore-joomla.txt")],
