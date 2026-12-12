@@ -1,0 +1,193 @@
+// A reference matcher written from GLOB_SPEC.md (posix Seps = {/}):
+// parse (§4, §5, §8, §10), expand braces as token lists (§10.1), judge
+// each `**` on its expansion (§9.1), and build one RegExp per expansion
+// over the path's bytes as a latin1 string (§2.1, §7, §9, §12, §13).
+export class RefError extends Error {
+  constructor(kind, at) {
+    super(kind);
+    this.kind = kind;
+    this.at = at;
+  }
+}
+const LIT = 0,
+  SEP = 1,
+  ANY = 2,
+  STAR = 3,
+  CLASS = 4,
+  BRACE = 5;
+
+export function parse(pattern) {
+  const b = Buffer.from(pattern, "utf8");
+  if (b.length === 0) throw new RefError("Empty");
+  if (b.length > 65536) throw new RefError("TooLong");
+  let pos = 0;
+  while (b[pos] === 0x21) pos++;
+  const negated = pos % 2 === 1;
+  if (pos === b.length) throw new RefError("Empty");
+  const seq = (depth, inBrace) => {
+    const out = [];
+    while (pos < b.length) {
+      const c = b[pos];
+      if (inBrace && (c === 0x2c || c === 0x7d)) break;
+      if (c === 0x5c) {
+        if (pos + 1 === b.length) throw new RefError("TrailingBackslash");
+        if (b[pos + 1] === 0x2f) throw new RefError("EscapedSeparator", pos);
+        out.push({ t: LIT, b: b[pos + 1] });
+        pos += 2;
+      } else if (c === 0x5b) out.push(cls());
+      else if (c === 0x7b) out.push(...brace(depth + 1));
+      else if (c === 0x2a) {
+        let n = 0;
+        while (b[pos] === 0x2a) {
+          n++;
+          pos++;
+        }
+        out.push({ t: STAR, n });
+      } else if (c === 0x3f) {
+        out.push({ t: ANY });
+        pos++;
+      } else if (c === 0x2f) {
+        out.push({ t: SEP });
+        pos++;
+      } else {
+        out.push({ t: LIT, b: c });
+        pos++;
+      }
+    }
+    return out;
+  };
+  const classByte = (start) => {
+    if (pos >= b.length) throw new RefError("UnterminatedClass", start);
+    let c = b[pos];
+    if (c === 0x5c) {
+      pos++;
+      if (pos >= b.length) throw new RefError("TrailingBackslash");
+      c = b[pos];
+    }
+    if (c === 0x2f) throw new RefError("UnterminatedClass", start);
+    pos++;
+    return c;
+  };
+  const cls = () => {
+    const start = pos++;
+    let neg = false;
+    if (b[pos] === 0x21 || b[pos] === 0x5e) {
+      neg = true;
+      pos++;
+    }
+    const ranges = [];
+    for (let first = true; ; first = false) {
+      if (b[pos] === 0x5d && !first) {
+        pos++;
+        return { t: CLASS, neg, ranges };
+      }
+      const at = pos;
+      const lo = classByte(start);
+      if (b[pos] === 0x2d && pos + 1 < b.length && b[pos + 1] !== 0x5d) {
+        pos++;
+        const hi = classByte(start);
+        if (hi < lo) throw new RefError("InvalidRange", at);
+        ranges.push([lo, hi]);
+      } else ranges.push([lo, lo]);
+    }
+  };
+  // A brace is a list of branches; one with no comma is the literal `{`, its content, `}` (§10.4).
+  const brace = (depth) => {
+    const start = pos++;
+    if (depth > 32) throw new RefError("BraceNestingTooDeep");
+    const branches = [seq(depth, true)];
+    while (b[pos] === 0x2c) {
+      pos++;
+      branches.push(seq(depth, true));
+    }
+    if (b[pos] !== 0x7d) throw new RefError("UnterminatedBrace", start);
+    pos++;
+    if (branches.length === 1) return [{ t: LIT, b: 0x7b }, ...branches[0], { t: LIT, b: 0x7d }];
+    return [{ t: BRACE, branches }];
+  };
+  const body = seq(0, false);
+  return { negated, body };
+}
+
+// Every expansion as a flat token list; null past `limit` expansions.
+export function expand(tokens, limit = 4096) {
+  let acc = [[]];
+  for (const tok of tokens) {
+    if (tok.t !== BRACE) {
+      for (const e of acc) e.push(tok);
+      continue;
+    }
+    const alts = [];
+    for (const br of tok.branches) {
+      const sub = expand(br, limit);
+      if (sub === null) return null;
+      alts.push(...sub);
+    }
+    if (acc.length * alts.length > limit) return null;
+    const next = [];
+    for (const e of acc) for (const a of alts) next.push([...e, ...a]);
+    acc = next;
+  }
+  return acc;
+}
+
+const isLetter = (c) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
+const hex = (c) => "\\x" + c.toString(16).padStart(2, "0");
+function byteSet(test) {
+  let s = "";
+  for (let c = 0; c < 256; c++) if (c !== 0x2f && test(c)) s += hex(c);
+  return s === "" ? "(?!)" : `[${s}]`;
+}
+
+function regexOf(exp, dot, ci) {
+  // §9.1: a run of exactly two stars owns a segment when a `/` or an end is on each side.
+  let re = "";
+  let segStart = true;
+  for (let i = 0; i < exp.length; i++) {
+    const tok = exp[i];
+    const before = i === 0 || exp[i - 1].t === SEP;
+    const after = i + 1 === exp.length || exp[i + 1].t === SEP;
+    const protect = !dot && segStart ? "(?!\\.)" : "";
+    if (tok.t === STAR && tok.n === 2 && before && after) {
+      const seg = dot ? "[^/]*" : "(?:(?!\\.)[^/]*)";
+      if (i + 1 === exp.length) re += `(?:${seg}(?:/${seg})*)`; // L(**) = Σ*
+      else {
+        re += `(?:${seg}/)*`;
+        i++;
+      } // L(**/) = ε or ends in /
+      segStart = true;
+      continue;
+    }
+    if (tok.t === LIT) {
+      const c = tok.b;
+      re += ci && isLetter(c) ? `[${hex(c | 0x20)}${hex(c & ~0x20)}]` : hex(c);
+      segStart = false;
+    } else if (tok.t === SEP) {
+      re += "/";
+      segStart = true;
+    } else if (tok.t === ANY) {
+      re += protect + "[^/]";
+      segStart = false;
+    } else if (tok.t === STAR) {
+      // A star at a protected segment start cannot begin with a dot (§12).
+      re += protect + "[^/]*";
+      segStart = false;
+    } else if (tok.t === CLASS) {
+      const has = (c) => tok.ranges.some(([lo, hi]) => lo <= c && c <= hi);
+      const inSet = (c) => has(c) || (ci && isLetter(c) && has(c ^ 0x20));
+      const set = byteSet((c) => (tok.neg ? !inSet(c) : inSet(c)));
+      re += (tok.neg ? protect : "") + set;
+      segStart = false;
+    }
+  }
+  return re;
+}
+
+export function compileRef(pattern, { dot = true, caseInsensitive = false } = {}, limit = 512) {
+  const { negated, body } = parse(pattern);
+  const exps = expand(body, limit);
+  if (exps === null) return null;
+  const src = exps.map((e) => `(?:${regexOf(e, dot, caseInsensitive)})`).join("|");
+  const re = new RegExp(`^(?:${src})$`, "s");
+  return (path) => re.test(Buffer.from(path, "utf8").toString("latin1")) !== negated;
+}

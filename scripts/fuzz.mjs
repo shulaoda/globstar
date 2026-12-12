@@ -12,6 +12,8 @@
 // which come shorter first and none under another, and a directory's
 // verdict holds for the directory and the paths below it. So do the
 // spec's cheaper rules, on every case but a prefix one (`ruleFailure`).
+// A single pattern answers as `reference.mjs`, a matcher written from the
+// spec alone, off Windows: a bug in both twins passes every check but this.
 // Half the union and prefix cases are variants of one member, and their
 // paths instances of a member with one segment swapped, which is where
 // factoring merges. One union case in ten is an ignore list of 20 to 400
@@ -42,6 +44,7 @@ import { fileURLToPath } from "node:url";
 import { compileMatcher } from "../packages/globstar/src/glob.js";
 import { GlobError } from "../packages/globstar/src/error.js";
 import { DirMatch } from "../packages/globstar/src/dir-match.js";
+import { compileRef } from "./reference.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 process.chdir(ROOT);
@@ -392,6 +395,26 @@ function ruleFailure(c) {
   }
   return null;
 }
+
+// A single pattern answers as the reference written from GLOB_SPEC does,
+// error and place included: the one check a bug in both twins cannot pass.
+// The reference knows `/` alone as a separator and no budget, and gives up
+// past 512 expansions.
+function referenceFailure(c) {
+  if (c.cmd !== "m" || WINDOWS) return null;
+  const js = jsResult(c);
+  let want;
+  try {
+    const ref = compileRef(c.pat, { dot: c.dot, caseInsensitive: c.ci });
+    if (ref === null) return null;
+    want = ref(c.input) ? "match" : "no-match";
+  } catch (e) {
+    want = `err:${e.kind}${e.at === undefined ? "" : `@${e.at}`}`;
+  }
+  return js === want ? null : `the reference answers ${want}, JS ${js}`;
+}
+
+const failure = (c) => propertyFailure(c) ?? ruleFailure(c) ?? referenceFailure(c);
 
 function underPrefix(prefixes, path, ci) {
   const fold = (b) => (ci && b >= 0x41 && b <= 0x5a ? b + 32 : b);
@@ -783,7 +806,7 @@ function runSeed(seed) {
   }
   let failed = 0;
   for (const [i, c] of cases.entries()) {
-    const why = propertyFailure(c) ?? ruleFailure(c);
+    const why = failure(c);
     if (why === null) continue;
     failed++;
     if (samples.length < MAX_SAMPLES) samples.push({ c, seed, i: first + i, why });
@@ -817,8 +840,7 @@ function* smaller(c) {
 function shrink(s) {
   const until = Date.now() + 30_000;
   const failing = (batch) => {
-    if (s.why !== undefined)
-      return batch.find((t) => (propertyFailure(t) ?? ruleFailure(t)) !== null);
+    if (s.why !== undefined) return batch.find((t) => failure(t) !== null);
     const rs = runRust(batch);
     return batch.find((t, k) => jsResult(t) !== rs[k]);
   };
@@ -828,7 +850,7 @@ function shrink(s) {
     for (let at = 0; next === undefined && at < cands.length && Date.now() < until; at += 100)
       next = failing(cands.slice(at, at + 100));
     if (next === undefined) {
-      const why = s.why === undefined ? undefined : (propertyFailure(c) ?? ruleFailure(c));
+      const why = s.why === undefined ? undefined : failure(c);
       return { c, seed: s.seed, i: s.i, why, js: jsResult(c), rust: runRust([c])[0] };
     }
     c = next;
