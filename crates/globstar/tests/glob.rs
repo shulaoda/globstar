@@ -274,12 +274,11 @@ fn static_prefixes_match_the_shared_rows() {
             ps => Glob::union(ps.iter().copied()),
         }
         .unwrap();
-        let mut got: Vec<String> = glob
+        let got: Vec<String> = glob
             .static_prefixes()
             .into_iter()
             .map(|p| String::from_utf8(p).unwrap())
             .collect();
-        got.sort();
         assert_eq!(got, want, "{patterns:?}");
     }
 }

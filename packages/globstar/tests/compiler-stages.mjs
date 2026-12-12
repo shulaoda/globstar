@@ -71,8 +71,7 @@ console.log("✓ shared parser golden cases");
 const prefixesOf = (patterns) =>
   compileMatcher(patterns)
     .staticPrefixes()
-    .map((b) => new TextDecoder().decode(b))
-    .sort();
+    .map((b) => new TextDecoder().decode(b));
 const prefixRows = readFileSync(resolve(here, "../../../fixtures/static-prefixes.tsv"), "utf8");
 for (const line of prefixRows.split("\n")) {
   if (!line || line.startsWith("#")) continue;
@@ -83,7 +82,6 @@ for (const line of prefixRows.split("\n")) {
   assert.deepEqual(got, cols.slice(at + 1), JSON.stringify(patterns));
 }
 assert.deepEqual(prefixesOf(["src/*.ts", "!x"]), [""]);
-assert.deepEqual(prefixesOf(["!x"]), [""]);
 assert.equal(prefixesOf("{a,b}".repeat(8) + "/x").length, 256);
 assert.deepEqual(prefixesOf("{a,b}".repeat(16) + "/x"), [""]);
 {

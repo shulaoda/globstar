@@ -1,5 +1,6 @@
-# Static prefixes: the patterns, `=>`, the sorted prefixes. One pattern
-# compiles alone, more are a union; an empty column is the empty prefix.
+# Static prefixes: the patterns, `=>`, the prefixes in the order GLOB_SPEC
+# §17 lists them: shorter first, then byte order. One pattern compiles
+# alone, more are a union; an empty column is the empty prefix.
 src/main.rs	=>	src/main.rs
 foo	=>	foo
 src/*.ts	=>	src
@@ -15,7 +16,7 @@ a/b/**	=>	a/b
 {src,tests}/*.rs	=>	src	tests
 {src,src/cli}/*.rs	=>	src
 {**,src}/x	=>	
-{node_modules,packages}/lodash/package.json	=>	node_modules/lodash/package.json	packages/lodash/package.json
+{node_modules,packages}/lodash/package.json	=>	packages/lodash/package.json	node_modules/lodash/package.json
 {src,lib}/index.ts	=>	lib/index.ts	src/index.ts
 a{b,c}d/x	=>	abd/x	acd/x
 {a/**,b}/c	=>	a	b/c
@@ -23,13 +24,20 @@ src/{**,*.ts}	=>	src
 @(foo|bar).ts	=>	@(foo|bar).ts
 # a factored union keeps each member's own head
 src/**/*.ts	test/**/*.js	=>	src	test
-src/**	spec/**	=>	spec	src
+src/**	spec/**	=>	src	spec
 dir1/*.ts	dir2/*.ts	=>	dir1	dir2
 foo.ts	foobar.ts	=>	foo.ts	foobar.ts
 src/main.rs	src/main.rs	=>	src/main.rs
 src/mod1/index.ts	src/mod2/index.ts	=>	src/mod1/index.ts	src/mod2/index.ts
-node_modules/react/package.json	node_modules/vue/package.json	=>	node_modules/react/package.json	node_modules/vue/package.json
+node_modules/react/package.json	node_modules/vue/package.json	=>	node_modules/vue/package.json	node_modules/react/package.json
 README.md	node_modules/lodash/README.md	=>	README.md	node_modules/lodash/README.md
 src	src/**	=>	src
 docs/**	docs/*.md	=>	docs
 src/**/*.ts	test/*.ts	=>	src	test
+# a shorter prefix comes first, whatever its bytes
+{b,aa}/*.ts	=>	b	aa
+# a negated pattern seeds the root; a trailing `/` is no part of the head;
+# past the budget a brace whose branches all open a segment keeps the head
+!x	=>	
+a/b/	=>	a/b
+src{/a,/b}{c,d}{c,d}{c,d}{c,d}{c,d}{c,d}{c,d}{c,d}{c,d}{c,d}{c,d}{c,d}{c,d}{c,d}{c,d}{c,d}/x	=>	src
