@@ -1343,6 +1343,39 @@ fn windows_a_short_name_reaches_nothing() {
     }
 }
 
+// WALKER_SPEC §7 Case: a literal head is reached by its spelling, as the
+// filesystem resolves it; the option reaches the matcher only.
+#[test]
+fn walker_case_rules() {
+    let t = TmpTree::new(
+        "case",
+        &["SRC/a.rs", ".git/config", "café/b.txt", "backup~1/c.txt"],
+    );
+    let folds = t.root().join("src").exists();
+    let walk = |pattern: &str, case_insensitive: bool, ignore: &[&str]| {
+        let opts = WalkOptions {
+            dot: true,
+            case_insensitive,
+            ignore: ignore.iter().map(|s| s.to_string()).collect(),
+            ..WalkOptions::new(t.root())
+        };
+        t.walk_with(&[pattern], opts)
+    };
+    let on = |yes: bool, paths: &[&str]| if yes { set(paths) } else { set(&[]) };
+    let git = &["**/.git/**"];
+    assert_eq!(walk("src/*.rs", true, &[]), on(folds, &["src/a.rs"]));
+    assert_eq!(walk("src/*.rs", false, &[]), on(folds, &["src/a.rs"]));
+    let mut both = set(&["SRC/a.rs"]);
+    both.extend(on(folds, &["src/a.rs"]));
+    assert_eq!(walk("{src,SRC}/*.rs", false, &[]), both);
+    assert_eq!(walk("[s]rc/*.rs", true, &[]), set(&["SRC/a.rs"]));
+    assert_eq!(walk(".GIT/config", false, git), on(folds, &[".GIT/config"]));
+    assert_eq!(walk(".GIT/config", true, git), set(&[]));
+    assert_eq!(walk("CAFé/*", true, &[]), set(&[]));
+    let short = on(folds && !cfg!(windows), &["Backup~1/c.txt"]);
+    assert_eq!(walk("Backup~1/*", true, &[]), short);
+}
+
 // APFS opens an NFC spelling of a name stored NFD; a root walk never
 // matches such a spelling.
 #[test]

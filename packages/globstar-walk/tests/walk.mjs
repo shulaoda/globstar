@@ -801,6 +801,30 @@ await check("a drive-root or verbatim cwd gives paths Win32 opens", async () => 
   }
 });
 
+await check(
+  "a literal head is reached by its spelling, as the filesystem resolves it",
+  async () => {
+    const root = tmpTree("case", ["SRC/a.rs", ".git/config", "café/b.txt", "backup~1/c.txt"]);
+    const folds = fs.existsSync(path.join(root, "src"));
+    const on = (yes, paths) => (yes ? paths : []);
+    const git = { ignore: ["**/.git/**"] };
+    const ci = { caseInsensitive: true };
+    for (const [pattern, options, want] of [
+      ["src/*.rs", ci, on(folds, ["src/a.rs"])],
+      ["src/*.rs", {}, on(folds, ["src/a.rs"])],
+      ["{src,SRC}/*.rs", {}, ["SRC/a.rs", ...on(folds, ["src/a.rs"])]],
+      ["[s]rc/*.rs", ci, ["SRC/a.rs"]],
+      [".GIT/config", git, on(folds, [".GIT/config"])],
+      [".GIT/config", { ...git, ...ci }, []],
+      ["CAFé/*", ci, []],
+      ["Backup~1/*", ci, on(folds && process.platform !== "win32", ["Backup~1/c.txt"])],
+    ]) {
+      const note = JSON.stringify([pattern, options]);
+      await expectBoth(root, pattern, { dot: true, ...options }, want, note);
+    }
+  },
+);
+
 await check("a junction is a link: followed or not, its cycle caught", async () => {
   if (process.platform !== "win32") return "Windows only";
   const root = tmpTree("junction", ["a/x.txt"]);
