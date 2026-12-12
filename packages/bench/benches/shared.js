@@ -99,8 +99,6 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
     process.exit(1);
   }
   const inputs = rows.map(([, input]) => input);
-  assertAgree(libs, inputs, PATHS);
-  assertMisses(libs, inputs, MISS);
   // `--lib=<name>` times that library alone, so that the timed call meets
   // one library's matchers only, as in a program that uses it.
   const lib = process.argv.find((a) => a.startsWith("--lib="))?.slice(6);
@@ -110,6 +108,8 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   }
 
   if (process.argv.includes("--peak")) {
+    assertAgree(libs, inputs, PATHS);
+    assertMisses(libs, inputs, MISS);
     console.log(`===== PEAK MEMORY (median of ${PEAK_TRIALS}, B/build) =====\n`);
     const bias = peakOf(
       () => null,
@@ -126,33 +126,15 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
     return;
   }
 
-  console.log("===== PHASE 1: COMPILE =====\n");
-  for (const [label, input] of rows) {
-    group(`build: ${label}`, () => {
-      summary(() => {
-        for (const [name, build] of libs) {
-          bench(name, () => do_not_optimize(build(freshen(input))));
-        }
-      });
-    });
-    group(`compile: ${label}`, () => {
-      summary(() => {
-        for (const [name, build, call] of libs) {
-          bench(name, () => do_not_optimize(call(build(freshen(input)), MISS)));
-        }
-      });
-    });
-  }
-
-  console.log("\n===== PHASE 2: MATCH (precompiled) =====\n");
+  // Match and directory rows time every path (directory) per iteration, as
+  // criterion does; the driver divides by their number.
   for (const [label, input] of rows) {
     const matchers = libs.map(([name, build, call]) => [name, build(input), call]);
     group(`match: ${label}`, () => {
       summary(() => {
         for (const [name, m, call] of matchers) {
-          bench(name, function* () {
-            let i = 0;
-            yield () => do_not_optimize(call(m, PATHS[i++ % PATHS.length]));
+          bench(name, () => {
+            for (const path of PATHS) do_not_optimize(call(m, path));
           });
         }
       });
@@ -161,20 +143,49 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
 
   const [dirName, dirBuild, dirCall] = dirLib;
   if (lib === undefined || lib === dirName) {
-    console.log("\n===== PHASE 3: DIRECTORY (precompiled) =====\n");
     for (const [label, input] of rows) {
       const m = dirBuild(input);
       group(`dir: ${label}`, () => {
-        bench(dirName, function* () {
-          let i = 0;
-          yield () => do_not_optimize(dirCall(m, DIRS[i++ % DIRS.length]));
+        bench(dirName, () => {
+          for (const dir of DIRS) do_not_optimize(dirCall(m, dir));
         });
       });
     }
   }
-  await run({ format: "mitata" });
 
-  console.log(`\n===== PHASE 4: MEMORY (median of ${TRIALS}, B/matcher) =====\n`);
+  // A fresh input is made outside the timing: mitata computes a yield's
+  // numbered parameters before it starts the clock.
+  for (const [label, input] of rows) {
+    group(`build: ${label}`, () => {
+      summary(() => {
+        for (const [name, build] of libs) {
+          bench(name, function* () {
+            yield { [0]: () => freshen(input), bench: (p) => do_not_optimize(build(p)) };
+          });
+        }
+      });
+    });
+    group(`compile: ${label}`, () => {
+      summary(() => {
+        for (const [name, build, call] of libs) {
+          bench(name, function* () {
+            yield {
+              [0]: () => freshen(input),
+              bench: (p) => do_not_optimize(call(build(p), MISS)),
+            };
+          });
+        }
+      });
+    });
+  }
+
+  await run({ format: "mitata" });
+  // After the timing: the check calls each library's `call` on every row's
+  // matchers, and V8's feedback there would carry into the timed rows.
+  assertAgree(libs, inputs, PATHS);
+  assertMisses(libs, inputs, MISS);
+
+  console.log(`\n===== MEMORY (median of ${TRIALS}, B/matcher) =====\n`);
   memoryTable(header, rows, libs, (build, call, input) =>
     medianOf(TRIALS, () => trialMem(build, call, input, freshen)),
   );

@@ -82,6 +82,8 @@ function parseCriterion(text) {
   return out;
 }
 
+// A row mitata marks with `!` (its time is near an empty loop's) is no
+// number to trust: the run fails.
 function parseMitata(text) {
   const out = {};
   let group = null;
@@ -95,6 +97,10 @@ function parseMitata(text) {
     const b = line.match(/^([A-Za-z][\w\-_().\s]*?)\s+([\d.]+)\s*(ns|µs|ms)\/iter/);
     if (b && group) {
       const [, name, v, u] = b;
+      if (line.endsWith(" !")) {
+        process.stderr.write(`[bench] mitata finds ${group} / ${name.trim()} optimized out\n`);
+        failed = true;
+      }
       out[group][name.trim()] = `${v} ${u}`;
     }
   }
@@ -289,9 +295,9 @@ function combinedTable(rowLabelHeader, rowLabels, sources) {
 
 const empty = {};
 
-// The six matcher tables of one runtime. `batched`: criterion times the
+// The six matcher tables of one runtime. `batched`: the bench times the
 // whole batch of paths or directories per iteration, and the cells are
-// brought onto the per-call basis mitata reports. `dir`: where the
+// brought onto a per-call basis. `dir`: where the
 // directory rows are, when a bench of their own times them.
 function matcherTables(data, mem, peak, key, cols, opts = {}) {
   const { match = cols, batched = false, dir = data } = opts;
@@ -323,7 +329,15 @@ const rustSingle = matcherTables(
   RUST_COLS,
   rustOpts,
 );
-const jsSingle = matcherTables(js.matcherSingle, js.singleMem, js.singlePeak, jsKey, JS_COLS);
+const jsOpts = { batched: true };
+const jsSingle = matcherTables(
+  js.matcherSingle,
+  js.singleMem,
+  js.singlePeak,
+  jsKey,
+  JS_COLS,
+  jsOpts,
+);
 const rustMulti = matcherTables(
   rust.matcherMulti,
   rust.multiMem,
@@ -332,7 +346,7 @@ const rustMulti = matcherTables(
   RUST_COLS,
   rustOpts,
 );
-const jsMulti = matcherTables(js.matcherMulti, js.multiMem, js.multiPeak, jsKey, JS_COLS);
+const jsMulti = matcherTables(js.matcherMulti, js.multiMem, js.multiPeak, jsKey, JS_COLS, jsOpts);
 
 const rustWalker = {
   data: rust.walker ?? empty,
@@ -413,10 +427,9 @@ shortest rows between builds.
 > live at once, where Rust's is exact. Each cell is the median of 9
 > builds, the JS ones once the code is warm.
 
-> **Match cell semantics.** Rust criterion times the full ${PATHS.length}-path
-> batch per iter; JS mitata times one match call per iter. The
-> orchestrator divides the Rust value by ${PATHS.length} so all \`match\` columns
-> show the same per-call basis.
+> **Match cell semantics.** Criterion and mitata both time the full
+> ${PATHS.length}-path batch per iteration, and the orchestrator divides by
+> ${PATHS.length}, so every \`match\` cell is the time of one call.
 
 > **Directory match cells** time \`match_dir\` / \`matchDir\` on the
 > ${DIRS.length} directories above the match input, on the same per-call basis:
