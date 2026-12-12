@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // BENCHMARKS.md: globstar against the ecosystem libraries in five tables
-// (build, build + first non-match, match, memory, peak memory) and its
-// directory match in a sixth, for single and multi-pattern matchers, plus
-// the walkers, Rust and JS columns side by side.
+// (build, build + first non-match, match, memory, peak memory), for single
+// and multi-pattern matchers, plus the walkers, Rust and JS columns side
+// by side.
 //
 //   node scripts/bench.mjs              # full run (~5 min on Apple Silicon)
 //   node scripts/bench.mjs --skip-rust  # JS only
@@ -23,7 +23,7 @@ import {
 import os from "node:os";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DIRS, PATHS, PATTERNS, PATTERN_SETS } from "../packages/bench/benches/shared.js";
+import { PATHS, PATTERNS, PATTERN_SETS } from "../packages/bench/benches/shared.js";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 process.chdir(ROOT);
@@ -346,9 +346,6 @@ if (!SKIP_RUST) {
   rust.matcherMulti = parseCriterion(
     step("rust matcher multi", "cargo", ["bench", "--bench", "matcher_multi", "--", "--quick"]),
   );
-  rust.matcherDir = parseCriterion(
-    step("rust matcher dir", "cargo", ["bench", "--bench", "matcher_dir", "--", "--quick"]),
-  );
   rust.walker = parseCriterion(
     step("rust walker", "cargo", [
       "bench",
@@ -462,20 +459,17 @@ function combinedTable(rowLabelHeader, rowLabels, sources) {
 
 const empty = {};
 
-// The six matcher tables of one runtime. `batched`: the bench times the
-// whole batch of paths or directories per iteration, and the cells are
-// brought onto a per-call basis. `dir`: where the
-// directory rows are, when a bench of their own times them.
+// The five matcher tables of one runtime. `batched`: the bench times the
+// whole batch of paths per iteration, and the cells are brought onto a
+// per-call basis.
 function matcherTables(data, mem, peak, key, cols, opts = {}) {
-  const { match = cols, batched = false, dir = data } = opts;
+  const { match = cols, batched = false } = opts;
   const src = (d, rowKey, libCols, cellOpts) => ({ data: d ?? empty, rowKey, libCols, cellOpts });
   const perCall = (batch) => (batched ? { divideBy: batch.length } : undefined);
   return {
     build: src(data, (l) => key("build", l), cols),
     compile: src(data, (l) => key("compile", l), cols),
     match: src(data, (l) => key("match", l), match, perCall(PATHS)),
-    // No other library has the call: globstar's column alone.
-    dir: src(dir, (l) => key("dir", l), cols.slice(0, 1), perCall(DIRS)),
     mem: src(mem, (l) => l, cols, { isMem: true }),
     peak: src(peak, (l) => l, cols, { isMem: true }),
   };
@@ -486,7 +480,7 @@ const RUST_MATCH_COLS = libCols("Rust", ["globstar", "globset", "wax", "fast_glo
 const JS_COLS = libCols("JS", ["globstar", "picomatch", "minimatch", "micromatch"]);
 const rustKey = (phase, l) => `${phase}_${l}`;
 const jsKey = (phase, l) => `${phase}: ${l}`;
-const rustOpts = { match: RUST_MATCH_COLS, batched: true, dir: rust.matcherDir };
+const rustOpts = { match: RUST_MATCH_COLS, batched: true };
 
 const rustSingle = matcherTables(
   rust.matcherSingle,
@@ -556,8 +550,8 @@ ${sh("rustc", ["-V"])} and Node ${process.version}; load average ${LOAD_AT_START
 and ${os.loadavg()[0].toFixed(2)} at the end. Rust: ${RUST_LIBS.map(crate).join(", ")}. JS:
 ${[...JS_LIBS, "mitata"].map(npm).join(", ")}.
 
-Build, build + first non-match, match, directory match, memory and peak
-memory tables for both single- and multi-pattern matchers, plus
+Build, build + first non-match, match, memory and peak memory tables
+for both single- and multi-pattern matchers, plus
 end-to-end walker timings. Rust and JS columns share each table — every row exercises the
 **same pattern and match input on both runtimes**. Numbers are means:
 criterion's estimate from a \`--quick\` run (Rust) and mitata's
@@ -618,12 +612,6 @@ shortest rows between builds.
 > ${PATHS.length}-path batch per iteration, and the orchestrator divides by
 > ${PATHS.length}, so every \`match\` cell is the time of one call.
 
-> **Directory match cells** time \`match_dir\` / \`matchDir\` on the
-> ${DIRS.length} directories above the match input, on the same per-call basis:
-> what a walker asks on its way to those files. No other library of
-> these tables has the call, so the columns are globstar's alone; the
-> rows are here because the directory answer runs code the match rows
-> do not.
 `);
 
 sections.push(`## Test corpus
@@ -687,12 +675,6 @@ path is as long as a member (15–20 bytes).
 ${PATHS.join("\n")}
 \`\`\`
 
-### Directory input — ${DIRS.length} directories (the ones above the match input)
-
-\`\`\`
-${DIRS.join("\n")}
-\`\`\`
-
 ### Walker tree shapes
 
 Walker rows are labeled \`<scale>_<pattern-set>\`. Two temp-dir trees
@@ -737,10 +719,6 @@ ${combinedTable("Pattern", SINGLE_PATTERNS, [rustSingle.compile, jsSingle.compil
 
 ${combinedTable("Pattern", SINGLE_PATTERNS, [rustSingle.match, jsSingle.match])}
 
-### Directory match (per call)
-
-${combinedTable("Pattern", SINGLE_PATTERNS, [rustSingle.dir, jsSingle.dir])}
-
 ### Memory (KB / matcher)
 
 ${combinedTable("Pattern", SINGLE_PATTERNS, [rustSingle.mem, jsSingle.mem])}
@@ -763,10 +741,6 @@ ${combinedTable("Set", MULTI_SETS, [rustMulti.compile, jsMulti.compile])}
 ### Match (per call)
 
 ${combinedTable("Set", MULTI_SETS, [rustMulti.match, jsMulti.match])}
-
-### Directory match (per call)
-
-${combinedTable("Set", MULTI_SETS, [rustMulti.dir, jsMulti.dir])}
 
 ### Memory (KB / matcher)
 
