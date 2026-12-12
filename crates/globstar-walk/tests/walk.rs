@@ -547,6 +547,15 @@ fn walker_unix_odds() {
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
 }
 
+// A path over 260 characters, walked and seeded.
+#[test]
+fn walker_reaches_a_long_path() {
+    let long = ["d", "e", "f"].map(|c| c.repeat(100)).join("/") + "/x.txt";
+    let t = TmpTree::new("long", &[&long]);
+    assert_eq!(t.walk(&["**/*.txt"]), set(&[&long]));
+    assert_eq!(t.walk(&[&long]), set(&[&long]));
+}
+
 // A file as the base is one Io error that names it, as a missing base is.
 #[test]
 fn walker_file_base_is_an_io_error() {
@@ -1334,7 +1343,8 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
         );
     }
     // A drive is never below base; a name Win32 rewrites reaches no
-    // folder a root walk lists.
+    // folder a root walk lists, nor does a stream.
+    fs::write(base.join("src/a.ts:s"), "").unwrap();
     let drive = format!("{}/src/*.ts", base.display().to_string().replace('\\', "/"));
     for patterns in [
         &[drive.as_str()][..],
@@ -1344,9 +1354,54 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
         &["nul"],
         &["con.txt"],
         &["secret-keys./*.pem"],
+        &["src/a.ts:s"],
+        &["src/nul/a.ts"],
     ] {
         assert!(walk(patterns, &["secret-keys"]).is_empty(), "{patterns:?}");
     }
+}
+
+// A drive root, a verbatim and a UNC base each join to paths Win32 opens,
+// spelled as the base is.
+#[cfg(windows)]
+#[test]
+fn windows_drive_root_verbatim_and_unc_bases() {
+    let t = TmpTree::new("win-join", &["src/a.ts"]);
+    let verbatim = fs::canonicalize(t.root()).unwrap();
+    let plain = PathBuf::from(&verbatim.to_str().unwrap()[4..]);
+    let drive = plain.ancestors().last().unwrap();
+    let below = plain.strip_prefix(drive).unwrap().to_str().unwrap();
+    let unc = format!(r"\\localhost\{}$\{below}", &drive.to_str().unwrap()[..1]);
+    let one = |pattern: &str, base: &Path| {
+        let got: Vec<_> = Walk::new(pattern, base)
+            .unwrap()
+            .map(|r| r.unwrap().into_path())
+            .collect();
+        assert_eq!(got.len(), 1, "{pattern} in {base:?}: {got:?}");
+        fs::metadata(&got[0]).unwrap();
+        got[0].to_str().unwrap().to_string()
+    };
+    let got = one(&format!("{}/src/*.ts", below.replace('\\', "/")), drive);
+    assert!(!got.contains('/'), "{got}");
+    for pattern in ["src/*.ts", "**/*.ts"] {
+        let got = one(pattern, &verbatim);
+        assert!(got.starts_with(r"\\?\") && !got.contains('/'), "{got}");
+        if Path::new(&unc).exists() {
+            assert!(one(pattern, Path::new(&unc)).starts_with(r"\\localhost\"));
+        }
+    }
+}
+
+// A name with a lone surrogate is not UTF-8, so it is skipped.
+#[cfg(windows)]
+#[test]
+fn windows_a_lone_surrogate_name_is_skipped() {
+    use std::os::windows::ffi::OsStringExt;
+    let t = TmpTree::new("win-surrogate", &["ok.txt"]);
+    let name = std::ffi::OsString::from_wide(&[0x6B, 0xD800, 0x2E, 0x74, 0x78, 0x74]);
+    fs::write(t.root().join(&name), "").unwrap();
+    assert_eq!(t.walk(&["*.txt"]), set(&["ok.txt"]));
+    assert_eq!(t.walk(&["**"]), set(&["ok.txt"]));
 }
 
 // A folder whose ACL denies listing is the `--x` row of

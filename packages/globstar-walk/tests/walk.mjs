@@ -370,6 +370,13 @@ await check(
   },
 );
 
+await check("a path over 260 characters is walked and seeded", async () => {
+  const long = ["d", "e", "f"].map((c) => c.repeat(100)).join("/") + "/x.txt";
+  const root = tmpTree("long", [long]);
+  await expectBoth(root, ["**/*.txt"], {}, [long], "walked");
+  await expectBoth(root, [long], {}, [long], "seeded");
+});
+
 await check("followSymlinks: false neither enters a link nor yields one", async () => {
   if (!symlinksOk) return "no symlinks here";
   const root = tmpTree("nofollow", ["real/a.txt"], { link: "real", "flink.txt": "real/a.txt" });
@@ -853,11 +860,28 @@ await check("a drive-root or verbatim cwd gives paths Win32 opens", async () => 
     assert.ok(!out[0].includes("\\/"), out[0]);
     fs.statSync(out[0]);
   }
+  const unc = `\\\\localhost\\${drive[0]}$\\${path.relative(drive, root)}`;
   for (const pattern of ["src/*.ts", "**/*.ts"]) {
     const [only, ...rest] = globSync(pattern, { cwd: "\\\\?\\" + root });
     assert.equal(rest.length, 0);
     assert.ok(only.startsWith("\\\\?\\") && !only.includes("/"), only);
+    if (!fs.existsSync(unc)) continue;
+    for (const out of [globSync(pattern, { cwd: unc }), await glob(pattern, { cwd: unc })]) {
+      assert.equal(out.length, 1);
+      assert.ok(out[0].startsWith("\\\\localhost\\"), out[0]);
+      fs.statSync(out[0]);
+    }
   }
+});
+
+await check("a name with a lone surrogate is skipped", async () => {
+  if (process.platform !== "win32") return "Windows only";
+  const root = tmpTree("win-surrogate", ["ok.txt"]);
+  const make = `New-Item -ItemType File -Path (Join-Path '${root}' ('k' + [char]0xD800 + '.txt'))`;
+  execFileSync("powershell", ["-NoProfile", "-Command", make]);
+  if (fs.readdirSync(root).length !== 2) return "the name was not made";
+  await expectBoth(root, ["*.txt"], {}, ["ok.txt"], "*.txt");
+  await expectBoth(root, ["**"], {}, ["ok.txt"], "**");
 });
 
 await check(
@@ -906,6 +930,7 @@ await check("seeds reach what a root walk lists", async () => {
     assert.deepEqual(globSync(patterns, { cwd: root }), [root + "/src/sub/b.ts"], patterns);
     await expectBoth(root, patterns, {}, ["src/sub/b.ts"], String(patterns));
   }
+  fs.writeFileSync(path.join(root, "src", "a.ts:s"), "");
   const drive = root.replaceAll("\\", "/") + "/src/*.ts";
   for (const patterns of [
     [drive],
@@ -915,6 +940,8 @@ await check("seeds reach what a root walk lists", async () => {
     ["nul"],
     ["con.txt"],
     ["secret-keys./*.pem"],
+    ["src/a.ts:s"],
+    ["src/nul/a.ts"],
   ]) {
     await expectBoth(root, patterns, { ignore: ["secret-keys"] }, [], String(patterns));
   }
