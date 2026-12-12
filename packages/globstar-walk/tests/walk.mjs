@@ -328,6 +328,48 @@ await check("walk basics still hold", async () => {
   await expectBoth(cyc, ["**/*.txt"], {}, ["real/back/x.txt", "real/x.txt"], "cycle terminates");
 });
 
+await check(
+  "Unix odds: a device link, a link or broken link as cwd, cwd /, a mode-000 file",
+  async () => {
+    if (process.platform === "win32") return "Unix only";
+    const root = tmpTree("unixodds", ["d/a.txt", "locked.txt"], {
+      "null.txt": "/dev/null",
+      dlink: "d",
+      broken: "missing",
+    });
+    fs.chmodSync(path.join(root, "locked.txt"), 0o000);
+    await expectBoth(root, ["*.txt"], {}, ["locked.txt"], "a device link is skipped");
+    await expectBoth(root, ["null.txt", "locked.txt"], {}, ["locked.txt"], "seeds");
+    await expectBoth(
+      root,
+      ["**/*.txt"],
+      { ignore: ["."] },
+      ["d/a.txt", "dlink/a.txt", "locked.txt"],
+      "ignore .",
+    );
+    for (const followSymlinks of [true, false]) {
+      await expectBoth(
+        root,
+        ["*.txt"],
+        { cwd: path.join(root, "dlink"), followSymlinks },
+        ["dlink/a.txt"],
+        "a link as cwd",
+      );
+    }
+    const broken = path.join(root, "broken");
+    await throwsBoth(
+      ["*"],
+      { cwd: broken },
+      (e) => isIo(e) && e.path === broken,
+      "a broken link as cwd",
+    );
+    if (fs.existsSync("/etc/hosts")) {
+      for (const run of [globSync, glob])
+        assert.deepEqual(await run(["etc/hosts"], { cwd: "/" }), ["/etc/hosts"]);
+    }
+  },
+);
+
 await check("followSymlinks: false neither enters a link nor yields one", async () => {
   if (!symlinksOk) return "no symlinks here";
   const root = tmpTree("nofollow", ["real/a.txt"], { link: "real", "flink.txt": "real/a.txt" });

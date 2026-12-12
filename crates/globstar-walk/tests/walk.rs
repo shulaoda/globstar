@@ -499,6 +499,54 @@ fn walker_reads_a_name_that_is_not_utf8_under_no_other_name() {
     }
 }
 
+// A link to a device is skipped, a mode-000 file is returned, an ignore
+// entry `.` hides nothing, a link as the base is walked under its own
+// spelling, a broken one is one Io error, and `/` as the base joins
+// without `//`.
+#[cfg(unix)]
+#[test]
+fn walker_unix_odds() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = TmpTree::new("unix_odds", &["d/a.txt", "locked.txt"]);
+    symlink("/dev/null", t.root().join("null.txt"));
+    symlink("d", t.root().join("dlink"));
+    symlink("missing", t.root().join("broken"));
+    let locked = t.root().join("locked.txt");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    assert_eq!(t.walk(&["*.txt"]), set(&["locked.txt"]));
+    assert_eq!(t.walk(&["null.txt", "locked.txt"]), set(&["locked.txt"]));
+    let mut opts = WalkOptions::new(t.root());
+    opts.ignore = vec![".".to_string()];
+    let all = set(&["d/a.txt", "dlink/a.txt", "locked.txt"]);
+    assert_eq!(t.walk_with(&["**/*.txt"], opts), all);
+    for follow_links in [true, false] {
+        let base = t.root().join("dlink");
+        let opts = WalkOptions {
+            follow_links,
+            ..WalkOptions::new(&base)
+        };
+        let got: Vec<_> = Walk::new("*.txt", opts)
+            .unwrap()
+            .map(|r| r.unwrap().into_path())
+            .collect();
+        assert_eq!(got, [base.join("a.txt")]);
+    }
+    let broken = t.root().join("broken");
+    let got: Vec<_> = Walk::new("*", broken.as_path()).unwrap().collect();
+    assert!(
+        matches!(got.as_slice(), [Err(WalkError::Io { path, .. })] if *path == broken),
+        "{got:?}"
+    );
+    if Path::new("/etc/hosts").exists() {
+        let got: Vec<_> = Walk::new("etc/hosts", "/")
+            .unwrap()
+            .map(|r| r.unwrap().into_path())
+            .collect();
+        assert_eq!(got, [PathBuf::from("/etc/hosts")]);
+    }
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+}
+
 // A file as the base is one Io error that names it, as a missing base is.
 #[test]
 fn walker_file_base_is_an_io_error() {
