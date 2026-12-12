@@ -7,11 +7,21 @@
 //   node scripts/bench.mjs              # full run (~5 min on Apple Silicon)
 //   node scripts/bench.mjs --skip-rust  # JS only
 //   node scripts/bench.mjs --skip-js    # Rust only
+//   node scripts/bench.mjs --compare <rev> [--rounds 3] [--only <regex>]
+//                                       # A/B against <rev>, to stdout
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
-import { resolve, dirname } from "node:path";
+import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DIRS, PATHS, PATTERNS, PATTERN_SETS } from "../packages/bench/benches/shared.js";
 
@@ -186,6 +196,140 @@ function formatCell(val, opts = {}) {
 
 function bytesToKb(bytes) {
   return `${(bytes / 1024).toFixed(2)} KB`;
+}
+
+// Side A is this tree with the four packages' `src/` from <rev>, side B
+// this tree, so both run the same bench code. Each round runs the two
+// sides' own binaries and processes in turn, the first side alternating;
+// a cell is B's fastest time over A's. A control library runs the same
+// code on both sides, so its cells show the noise: a globstar cell further
+// from 1 than every control cell of its section is marked.
+const at = process.argv.indexOf("--compare");
+if (at > 0) {
+  const flag = (name, otherwise) => {
+    const i = process.argv.indexOf(name);
+    return i > 0 ? process.argv[i + 1] : otherwise;
+  };
+  const rounds = Number(flag("--rounds", 3));
+  const only = flag("--only", "");
+  const AB = resolve(ROOT, "target/ab");
+  const run = (cmd, argv, opts = {}) => {
+    const res = spawnSync(cmd, argv, {
+      encoding: "utf8",
+      maxBuffer: 1 << 28,
+      env: BASE_ENV,
+      ...opts,
+    });
+    if (res.status !== 0)
+      throw new Error(`${cmd} ${argv.join(" ")}:\n${res.stderr.slice(0, 2000)}`);
+    return res.stdout;
+  };
+  rmSync(AB, { recursive: true, force: true });
+  for (const file of run("git", ["ls-files", "-co", "--exclude-standard"]).split("\n")) {
+    if (file === "" || !existsSync(file)) continue;
+    mkdirSync(dirname(join(AB, "b", file)), { recursive: true });
+    copyFileSync(file, join(AB, "b", file));
+  }
+  cpSync(join(AB, "b"), join(AB, "a"), { recursive: true });
+  const src = [
+    "crates/globstar",
+    "crates/globstar-walk",
+    "packages/globstar",
+    "packages/globstar-walk",
+  ];
+  for (const dir of src) rmSync(join(AB, "a", dir, "src"), { recursive: true });
+  const tar = spawnSync("git", ["archive", process.argv[at + 1], ...src.map((d) => `${d}/src`)], {
+    maxBuffer: 1 << 28,
+  });
+  if (tar.status !== 0) throw new Error(`git archive: ${tar.stderr.toString()}`);
+  run("tar", ["-x", "-C", join(AB, "a")], { input: tar.stdout });
+
+  // `(bench, the libraries it runs)`: globstar and a control.
+  const RUST = [
+    ["matcher_single", "(globstar|globset)"],
+    ["matcher_multi", "(globstar|globset)"],
+    ["matcher_dir", "globstar"],
+    ["walker", "(globstar_walk|ignore)"],
+  ];
+  for (const side of ["a", "b"]) {
+    const cwd = join(AB, side);
+    process.stderr.write(`[compare] building side ${side}\n`);
+    run("pnpm", ["install", "--filter", "bench...", "--prefer-offline", "--frozen-lockfile"], {
+      cwd,
+    });
+    if (SKIP_RUST) continue;
+    const env = { ...RUST_ENV, CARGO_TARGET_DIR: resolve(ROOT, RUST_ENV.CARGO_TARGET_DIR) };
+    const argv = [
+      "bench",
+      "--no-run",
+      "--message-format=json",
+      ...RUST.flatMap(([b]) => ["--bench", b]),
+    ];
+    for (const line of run("cargo", argv, { cwd, env }).split("\n")) {
+      const msg = line.startsWith("{") ? JSON.parse(line) : {};
+      if (msg.reason !== "compiler-artifact" || !msg.executable) continue;
+      mkdirSync(join(AB, "bin", side), { recursive: true });
+      copyFileSync(msg.executable, join(AB, "bin", side, msg.target.name));
+    }
+  }
+
+  const times = { a: {}, b: {} };
+  const note = (side, bench, parsed) => {
+    for (const [group, row] of Object.entries(parsed))
+      for (const [lib, cell] of Object.entries(row))
+        ((times[side][`${bench} ${group}`] ??= {})[lib] ??= []).push(timeToNs(cell));
+  };
+  for (let round = 0; round < rounds; round++) {
+    for (const side of round % 2 ? ["b", "a"] : ["a", "b"]) {
+      process.stderr.write(`[compare] round ${round + 1} of ${rounds}, side ${side}\n`);
+      const cwd = join(AB, side);
+      for (const [bench, libs] of SKIP_RUST ? [] : RUST) {
+        const filter = `^[^/]*(?:${only})[^/]*/${libs}$`;
+        const out = run(join(AB, "bin", side, bench), ["--bench", "--quick", filter], { cwd: AB });
+        note(side, `rust ${bench}`, parseCriterion(out));
+      }
+      if (SKIP_JS) continue;
+      for (const bench of ["matcher_single", "matcher_multi"]) {
+        for (const lib of ["globstar", "picomatch"]) {
+          const argv = ["--expose-gc", `packages/bench/benches/${bench}.js`, `--lib=${lib}`];
+          note(side, `js ${bench}`, parseMitata(run("node", argv, { cwd })));
+        }
+      }
+      const walker = run("node", ["--expose-gc", "packages/bench/benches/walker.js"], { cwd });
+      note(side, "js walker", parseMitata(walker));
+    }
+  }
+
+  const ours = (lib) => lib.startsWith("globstar");
+  const geomean = (xs) => Math.exp(xs.reduce((s, x) => s + Math.log(x), 0) / xs.length);
+  const sections = {};
+  for (const [key, row] of Object.entries(times.b)) {
+    if (!new RegExp(only).test(key)) continue;
+    const [, bench, phase, label] = key.match(/^(\S+ \S+) (\w+?)[_:]\s*(.+)$/);
+    for (const [lib, b] of Object.entries(row)) {
+      const a = times.a[key]?.[lib];
+      if (a)
+        ((sections[`${bench} ${phase}`] ??= {})[label] ??= {})[lib] =
+          Math.min(...b) / Math.min(...a);
+    }
+  }
+  console.log(`B (this tree) over A (${process.argv[at + 1]}), fastest of ${rounds} rounds each`);
+  for (const [section, rows] of Object.entries(sections)) {
+    const cells = Object.values(rows);
+    const libs = [...new Set(cells.flatMap(Object.keys))].sort((x, y) => ours(y) - ours(x));
+    const noise = cells.flatMap((r) => libs.filter((l) => !ours(l) && r[l]).map((l) => r[l]));
+    const far = Math.max(...noise.map((r) => Math.abs(Math.log(r))));
+    const cell = (l, r) => {
+      const mark = ours(l) && noise.length > 0 && Math.abs(Math.log(r)) > far ? "*" : " ";
+      return `${r?.toFixed(3) ?? "—"}${mark}`.padStart(14);
+    };
+    const line = (label, of) =>
+      console.log(`  ${label.padEnd(38)}${libs.map((l) => cell(l, of(l))).join("")}`);
+    console.log(`\n${section.padEnd(40)}${libs.map((l) => l.padStart(14)).join("")}`);
+    for (const [label, r] of Object.entries(rows)) line(label, (l) => r[l]);
+    line("geomean", (l) => geomean(cells.flatMap((r) => r[l] ?? [])));
+  }
+  process.exit(0);
 }
 
 const rust = {};
