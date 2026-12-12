@@ -140,7 +140,8 @@ console.log("✓ a union of many file names keeps its literal set");
 {
   const keyed = Array.from({ length: 5000 }, (_, i) => `d${i}/*/n${i}.js`);
   const stems = Array.from({ length: 100 }, (_, i) => `**/abcd${i}*.js`);
-  const keyless = Array.from({ length: 100 }, (_, i) => `*${i}*/**`);
+  const infixes = Array.from({ length: 100 }, (_, i) => `*${i}*/**`);
+  const keyless = Array.from({ length: 100 }, (_, i) => "?".repeat(i + 1) + "/**");
   const crowded = Array.from({ length: 100 }, (_, i) => `d${i}/q${i}/n.js`);
   const product = ["{a/x,b/y}/".repeat(30) + "*.x"];
   const roomy = Array.from({ length: 1100 }, (_, i) => `d${i}/[a-h][a-h]x${i}`);
@@ -163,6 +164,7 @@ console.log("✓ a union of many file names keeps its literal set");
   for (const [members, chains] of [
     [keyed, "| chains 5000 |"],
     [stems, "| chains 100 |"],
+    [infixes, "| chains 100 |"],
     [keyless, "| chains 0 |"],
     [crowded, "chains 0 | literals 100 |"],
     [product, "| chains 0 |"],
@@ -181,6 +183,64 @@ console.log("✓ a union of many file names keeps its literal set");
   assert.ok(union.match("d4999/q/n4999.js") && !union.match("d7/x/n8.js"));
 }
 console.log("✓ a union of many wildcard members keeps its chains while indexed");
+
+{
+  const small = ["**/*foo*/**", "*bar*/**", "**/*baz*", "**/*Q?x*"];
+  const shared = Array.from({ length: 100 }, (_, i) => `**/s*${i}x*`);
+  const mixed = Array.from({ length: 12 }, (_, i) => `**/*w${i}q*`);
+  const deep = Array.from({ length: 12 }, (_, i) => [`**/s*${i}y*/**`, `t*${i}y*/**`]);
+  const ends = Array.from({ length: 12 }, (_, i) => [
+    `**/src*${i}`,
+    `**/Q${i}*.ts`,
+    `**/src*${i}*`,
+  ]);
+  const paths = [
+    "a/foo/b",
+    "a/xFOOy/b",
+    "bar/c",
+    "xbarx/c",
+    "c/bar",
+    "a/baz",
+    "a/Qzx",
+    "a/qzx",
+    "d7/s17x",
+    "d7/sa17xb",
+    "D7/S17X",
+    "d7/t17x",
+    "a/w3q",
+    "A/W3Q",
+    "w3q/a",
+    "xbarx",
+    "a/src7",
+    "a/srcq7",
+    "a/SRC7",
+    "a/7q.ts",
+    "a/q7.ts",
+    "a/src7q",
+    "a/sr7",
+    "a/q7z.ts",
+    "a/Q7z.TS",
+    "a/s7y/b",
+    "a/sa7yb/b",
+    "A/S7Y/b",
+    "a/s7z/b",
+    "a/s7y",
+    "t7y/b",
+    "T7Y/b",
+    "a/t7y/b",
+    "t7/y",
+  ];
+  for (const caseInsensitive of [false, true]) {
+    for (const members of [small, shared, mixed, deep.flat(), ends.flat()]) {
+      const union = compileMatcher(members, { caseInsensitive });
+      const nfa = compileMatcher(members, { caseInsensitive, __engine: "nfa" });
+      for (const path of paths) assert.equal(union.match(path), nfa.match(path), path);
+    }
+  }
+  const union = compileMatcher(shared, { caseInsensitive: true });
+  assert.ok(union.match("D7/S17X") && !union.match("d7/t17x"));
+}
+console.log("✓ a union finds a member by a literal inside a segment");
 
 for (const bad of [
   { caseInsensitive: "false" },

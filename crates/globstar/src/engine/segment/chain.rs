@@ -567,6 +567,8 @@ pub(super) const MAX_CHAINS: usize = 64;
 
 const LINEAR_CHAINS: usize = 10;
 
+const CROWDED: usize = 4;
+
 const NO_HEAD: u8 = 0;
 
 #[derive(Debug, Clone, Copy)]
@@ -595,6 +597,25 @@ impl Chain {
             _ => NO_HEAD,
         };
         Gate { last, head }
+    }
+
+    /// Whether neither a gate nor `ends_like` can turn a path away from
+    /// this chain, so that gates would run it whole on every path.
+    fn is_open(&self, elems: &[Elem]) -> bool {
+        let (Some(&first), Some(&last)) = (self.nodes.first(), self.nodes.last()) else {
+            return false;
+        };
+        let head = matches!(&elems[first as usize], Elem::Lit(lit) if !lit.is_empty());
+        let end = match &elems[last as usize] {
+            Elem::Lit(_) => true,
+            Elem::Wild(w) => match &w.kind {
+                WildKind::Affix(affix) => affix.parts() != (&[][..], &[][..]),
+                WildKind::Suffixes(set) => !set.has_empty(),
+                WildKind::Pieces(_) | WildKind::Generic(_) => false,
+            },
+            _ => false,
+        };
+        !head && !end
     }
 }
 
@@ -674,7 +695,9 @@ struct Key {
 #[derive(Debug)]
 enum SegKeys {
     Lit(Key),
-    Strings(Vec<(Kind, Key)>),
+    /// Keys to look up, and a literal of two bytes or more that they do not
+    /// read: a segment a crowded key hits is searched for it.
+    Strings(Vec<(Kind, Key)>, Option<Box<[u8]>>),
     Infix(Box<[u8]>),
 }
 
@@ -692,6 +715,31 @@ enum Role {
     Inner = 2,
 }
 
+/// Chains filed by a literal anywhere in a segment, sorted by literal. A
+/// byte of the segment that starts none (`first`, in either case under
+/// `ci`) is passed over, and one that does is compared only with the
+/// literals that start with it; none starts closer to the end than the
+/// shortest is long.
+#[derive(Debug, Clone)]
+struct Infixes {
+    lits: Box<[(Box<[u8]>, u32)]>,
+    first: [u64; 4],
+    shortest: usize,
+}
+
+/// The chains a segment is searched for.
+#[derive(Debug, Clone, Default)]
+struct Tables {
+    /// Per role, the chains no key files and a literal does: every segment
+    /// in the role is searched for them.
+    searched: [Option<Infixes>; 3],
+    /// The chains of a crowded key, by key: a segment that has the key is
+    /// searched for them.
+    crowds: Box<[(u64, Infixes)]>,
+    /// Per role, the lookups that have a crowded key.
+    crowded: [u16; 3],
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct ChainIndex {
     slots: Box<[u32]>,
@@ -699,7 +747,7 @@ pub(super) struct ChainIndex {
     id_bits: u32,
     lookups: [u16; 3],
     sketch: [[u64; LOOKUPS]; 3],
-    infix: Box<[(u32, Box<[u8]>)]>,
+    tables: Option<Box<Tables>>,
     rest: Box<[u32]>,
 }
 
@@ -786,7 +834,6 @@ fn keys_of(w: &Wild, ci: bool, k: &mut KeyScratch) -> Option<SegKeys> {
     prefixes.clear();
     exact.clear();
     let fixed = !w.variable;
-    let mut pieces = None;
     match &w.kind {
         WildKind::Affix(affix) => {
             let (p, s) = affix.parts();
@@ -809,25 +856,50 @@ fn keys_of(w: &Wild, ci: bool, k: &mut KeyScratch) -> Option<SegKeys> {
             if fixed && whole {
                 exact.extend_from_slice(suffixes);
             }
-            pieces = Some(p);
         }
         WildKind::Generic(_) => return None,
     }
+    // A literal the segment holds that its keys do not read, if any: the
+    // other end, or the longest run of bytes outside the piece they read.
+    let literal = |read: Option<Kind>| -> Option<Box<[u8]>> {
+        let run = match &w.kind {
+            WildKind::Affix(affix) => {
+                let (p, s) = affix.parts();
+                if read == Some(Kind::Suffix) { p } else { s }.to_vec()
+            }
+            WildKind::Suffixes(set) if read == Some(Kind::Suffix) => set.prefix().to_vec(),
+            WildKind::Pieces(p) => match read {
+                Some(Kind::Prefix) => longest_literal(p, 1..p.count()),
+                Some(Kind::Suffix) => longest_literal(p, 0..p.count() - 1),
+                _ => longest_literal(p, 0..p.count()),
+            },
+            _ => Vec::new(),
+        };
+        (!run.is_empty()).then(|| {
+            run.into_iter()
+                .take(MAX_INFIX)
+                .map(|b| fold(b, ci))
+                .collect()
+        })
+    };
     if !exact.is_empty() {
-        return Some(strings(Kind::Exact, exact));
+        return Some(SegKeys::Strings(
+            exact.iter().map(|&k| (Kind::Exact, k)).collect(),
+            None,
+        ));
     }
     let shortest = |keys: &[Key]| keys.iter().map(|k| k.len).min().unwrap_or(0);
-    match (shortest(suffixes), shortest(prefixes)) {
-        (0, 0) => pieces
-            .and_then(|p| longest_literal(p))
-            .map(|lit| SegKeys::Infix(lit.into_iter().take(MAX_INFIX).collect())),
-        (s, p) if p >= s => Some(strings(Kind::Prefix, prefixes)),
-        _ => Some(strings(Kind::Suffix, suffixes)),
-    }
-}
-
-fn strings(kind: Kind, keys: &[Key]) -> SegKeys {
-    SegKeys::Strings(keys.iter().map(|&k| (kind, k)).collect())
+    let (kind, keys) = match (shortest(suffixes), shortest(prefixes)) {
+        (0, 0) => return literal(None).map(SegKeys::Infix),
+        (s, p) if p >= s => (Kind::Prefix, prefixes),
+        _ => (Kind::Suffix, suffixes),
+    };
+    // One byte is in most names, so it would not split a crowded key.
+    let alt = literal(Some(kind)).filter(|lit| lit.len() > 1);
+    Some(SegKeys::Strings(
+        keys.iter().map(|&k| (kind, k)).collect(),
+        alt,
+    ))
 }
 
 fn piece_keys(p: &Pieces, back: bool, ci: bool, out: &mut Vec<Key>) -> bool {
@@ -868,23 +940,21 @@ fn piece_keys(p: &Pieces, back: bool, ci: bool, out: &mut Vec<Key>) -> bool {
     true
 }
 
-fn longest_literal(p: &Pieces) -> Option<Vec<u8>> {
+fn longest_literal(p: &Pieces, pieces: Range<usize>) -> Vec<u8> {
     let mut best: &[Pos] = &[];
-    for k in 0..p.count() {
+    for k in pieces {
         for run in p.piece(k).split(|p| !matches!(p, Pos::Byte(_))) {
             if run.len() > best.len() {
                 best = run;
             }
         }
     }
-    (!best.is_empty()).then(|| {
-        best.iter()
-            .map(|p| match p {
-                Pos::Byte(b) => *b,
-                _ => unreachable!("a run of bytes"),
-            })
-            .collect()
-    })
+    best.iter()
+        .map(|p| match p {
+            Pos::Byte(b) => *b,
+            _ => unreachable!("a run of bytes"),
+        })
+        .collect()
 }
 
 impl ChainIndex {
@@ -896,7 +966,7 @@ impl ChainIndex {
     ) -> Option<Box<Self>> {
         let elems = &graph.elems;
         let mut scratch = KeyScratch::default();
-        if chains.len() <= LINEAR_CHAINS {
+        if chains.len() <= LINEAR_CHAINS && !chains.iter().any(|c| c.is_open(elems)) {
             return None;
         }
         let first_chain = usize::from(literals.is_some());
@@ -911,11 +981,12 @@ impl ChainIndex {
             },
             lookups: [0; 3],
             sketch: [[0; LOOKUPS]; 3],
-            infix: Box::default(),
+            tables: None,
             rest: Box::default(),
         };
         let mut entries = Vec::new();
-        let mut infix = Vec::new();
+        let mut searched: [Vec<(Box<[u8]>, u32)>; 3] = Default::default();
+        let mut alts: Vec<Option<Box<[u8]>>> = vec![None; ids];
         let mut rest = Vec::new();
         if let Some(set) = literals {
             for path in set.iter() {
@@ -939,6 +1010,7 @@ impl ChainIndex {
         for (c, chain) in chains.iter().enumerate() {
             let id = c + first_chain;
             let mut filed = false;
+            let mut infix = None;
             for (role, node) in chain.anchors() {
                 let at = &mut slot[node as usize];
                 if *at == u32::MAX {
@@ -950,24 +1022,28 @@ impl ChainIndex {
                         index.file(role, Kind::Exact, *key, id, &mut entries);
                         filed = true;
                     }
-                    Some(SegKeys::Strings(strings)) => {
+                    Some(SegKeys::Strings(strings, alt)) => {
                         for &(kind, key) in strings.iter() {
                             index.file(role, kind, key, id, &mut entries);
                         }
+                        alts[id].clone_from(alt);
                         filed = true;
                     }
-                    Some(SegKeys::Infix(lit)) if role == Role::Last => {
-                        infix.push((id as u32, lit.clone()));
-                        filed = true;
+                    Some(SegKeys::Infix(lit)) => {
+                        infix.get_or_insert((role, lit.clone()));
                     }
-                    _ => {}
+                    None => {}
                 }
                 if filed {
                     break;
                 }
             }
-            if !filed {
-                rest.push(id as u32);
+            // A literal to search for is a weaker key than one to look up,
+            // so it files the chain only when no anchor gives the latter.
+            match infix {
+                _ if filed => {}
+                Some((role, lit)) => searched[role as usize].push((lit, id as u32)),
+                None => rest.push(id as u32),
             }
             if entries.len() > room(graph.weight) {
                 return None;
@@ -975,8 +1051,28 @@ impl ChainIndex {
         }
         entries.sort_unstable();
         entries.dedup();
+        // A key many chains share picks them all on each hit, so those of
+        // them with a literal the key does not read are filed under the key
+        // by that literal instead: a segment the key hits is searched for it.
+        let mut tables = Tables::default();
+        let mut crowds = Vec::new();
+        let mut kept = Vec::with_capacity(entries.len());
+        for group in entries.chunk_by(|a, b| a.0 == b.0) {
+            let alt = |&(_, c): &(u64, u32)| Some((alts[c as usize].clone()?, c));
+            let moved: Vec<_> = group.iter().filter_map(alt).collect();
+            if group.len() <= CROWDED || moved.is_empty() {
+                kept.extend_from_slice(group);
+                continue;
+            }
+            let key = group[0].0;
+            kept.extend(group.iter().filter(|&&(_, c)| alts[c as usize].is_none()));
+            // The role and the lookup, where `lookup_key` puts them.
+            tables.crowded[(key >> 48) as usize] |= 1 << (key >> 40 & 0xff);
+            crowds.push((key, Infixes::new(moved, ci)));
+        }
+        let mut entries = kept;
         if index.id_bits > 6 {
-            if rest.len() + infix.len() > MAX_CHAINS {
+            if rest.len() > MAX_CHAINS {
                 return None;
             }
             let nfa = (1 << index.id_bits) - 1;
@@ -1002,7 +1098,12 @@ impl ChainIndex {
             slots[at] = tag | c;
         }
         index.slots = slots.into_boxed_slice();
-        index.infix = infix.into_boxed_slice();
+        if !crowds.is_empty() || searched.iter().any(|list| !list.is_empty()) {
+            tables.crowds = crowds.into_boxed_slice();
+            tables.searched =
+                searched.map(|list| (!list.is_empty()).then(|| Infixes::new(list, ci)));
+            index.tables = Some(Box::new(tables));
+        }
         index.rest = rest.into_boxed_slice();
         Some(Box::new(index))
     }
@@ -1068,8 +1169,8 @@ impl ChainIndex {
         let last = &path[last_start..];
         let mut picked = 0u64;
         self.probe(Role::Last, last, ci, |c| picked |= 1 << c);
-        for c in self.infix_picks(last, ci) {
-            picked |= 1 << c;
+        if let Some(tables) = &self.tables {
+            tables.search(path, last_start, ci, |c| picked |= 1 << c);
         }
         try_picked!(picked);
         if self.lookups[Role::First as usize] != 0 {
@@ -1113,7 +1214,14 @@ impl ChainIndex {
         let last_start = seg_start(path, path.len());
         let last = &path[last_start..];
         self.probe(Role::Last, last, ci, |c| picked.push(c));
-        picked.extend(self.infix_picks(last, ci));
+        if let Some(tables) = &self.tables {
+            tables.search(path, last_start, ci, |c| {
+                picked.push(c);
+                if picked.len() > 2 << self.id_bits {
+                    drop_repeats(&mut picked, 1 << self.id_bits);
+                }
+            });
+        }
         if try_picked(&mut picked) {
             return true;
         }
@@ -1138,16 +1246,6 @@ impl ChainIndex {
         }
         picked.extend_from_slice(&self.rest);
         try_picked(&mut picked) || nfa_picked && nfa()
-    }
-
-    fn infix_picks<'a>(&'a self, last: &'a [u8], ci: bool) -> impl Iterator<Item = u32> + 'a {
-        self.infix
-            .iter()
-            .filter(move |(_, lit)| {
-                last.windows(lit.len())
-                    .any(|w| w.iter().zip(lit).all(|(&a, &b)| fold(a, ci) == b))
-            })
-            .map(|&(c, _)| c)
     }
 
     #[inline]
@@ -1192,6 +1290,91 @@ impl ChainIndex {
                 }
                 at = (at + 1) & last;
             }
+        }
+    }
+}
+
+impl Tables {
+    /// Picks the chains found in the segments of the path searched for
+    /// them. Out of line: keeps the walks small for the unions without
+    /// tables.
+    #[inline(never)]
+    fn search(&self, path: &[u8], last_start: usize, ci: bool, mut pick: impl FnMut(u32)) {
+        let mut look = |role: Role, seg: &[u8]| {
+            let r = role as usize;
+            if let Some(table) = &self.searched[r] {
+                table.probe(seg, ci, &mut pick);
+            }
+            // A crowded key is a suffix or a prefix, never a whole segment.
+            let mut todo = self.crowded[r];
+            while todo != 0 {
+                let lookup = todo.trailing_zeros() as usize;
+                todo &= todo - 1;
+                let (len, outer) = if lookup <= KEY_BYTES {
+                    (lookup, pack(seg.iter().rev().copied(), ci))
+                } else {
+                    (lookup - KEY_BYTES, pack(seg.iter().copied(), ci))
+                };
+                let key = lookup_key(role, lookup, 0, outer & mask(len));
+                if len <= seg.len()
+                    && let Ok(t) = self.crowds.binary_search_by_key(&key, |&(k, _)| k)
+                {
+                    self.crowds[t].1.probe(seg, ci, &mut pick);
+                }
+            }
+        };
+        let reads =
+            |role: Role| self.searched[role as usize].is_some() || self.crowded[role as usize] != 0;
+        look(Role::Last, &path[last_start..]);
+        if reads(Role::First) {
+            look(Role::First, &path[..seg_end(path, 0)]);
+        }
+        if reads(Role::Inner) {
+            let mut start = 0;
+            while start < last_start {
+                let end = seg_end(path, start);
+                look(Role::Inner, &path[start..end]);
+                start = end + 1;
+            }
+        }
+    }
+}
+
+impl Infixes {
+    /// One pass over `seg`, picking the chains whose literal starts at a
+    /// byte of it.
+    fn probe(&self, seg: &[u8], ci: bool, pick: &mut impl FnMut(u32)) {
+        let starts = (seg.len() + 1).saturating_sub(self.shortest);
+        for (i, &raw) in seg[..starts].iter().enumerate() {
+            if self.first[usize::from(raw >> 6)] & 1 << (raw & 63) == 0 {
+                continue;
+            }
+            let (b, at) = (fold(raw, ci), &seg[i..]);
+            let from = self.lits.partition_point(|(lit, _)| lit[0] < b);
+            for (lit, c) in self.lits[from..].iter().take_while(|(lit, _)| lit[0] == b) {
+                if at.len() >= lit.len() && at.iter().zip(&lit[..]).all(|(&a, &l)| fold(a, ci) == l)
+                {
+                    pick(*c);
+                }
+            }
+        }
+    }
+
+    fn new(mut lits: Vec<(Box<[u8]>, u32)>, ci: bool) -> Self {
+        lits.sort_unstable();
+        let mut first = [0u64; 4];
+        let mut add = |b: u8| first[usize::from(b >> 6)] |= 1 << (b & 63);
+        for (lit, _) in &lits {
+            add(lit[0]);
+            if ci {
+                add(lit[0].to_ascii_uppercase());
+            }
+        }
+        let shortest = lits.iter().map(|(lit, _)| lit.len()).min().unwrap_or(1);
+        Infixes {
+            lits: lits.into_boxed_slice(),
+            first,
+            shortest,
         }
     }
 }

@@ -1,11 +1,10 @@
 # The `infix-dirs-100` bench set: `**/*<i>*/**` for i = 0..99, a folder
-# whose name holds the number anywhere. An infix in a folder costs a
-# union one pass per member, and past the chains a union keeps the
-# match runs the NFA alone: the route no real list here takes, so the
-# set stays out of `all-cases`. No bench path holds a digit, so every
-# path is a miss. Read through crates/globstar/benches/common/mod.rs
-# (the matcher_multi bench and tools/memory-check) and
-# packages/bench/benches/shared.js.
+# whose name holds the number anywhere. No key can file these members, so
+# a union searches a path's segments for the numbers: a route no real
+# list here takes, so the set stays out of `all-cases`. No bench path
+# holds a digit, so every path is a miss. Read through
+# crates/globstar/benches/common/mod.rs (the matcher_multi bench and
+# tools/memory-check) and packages/bench/benches/shared.js.
 **/*0*/**
 **/*1*/**
 **/*2*/**

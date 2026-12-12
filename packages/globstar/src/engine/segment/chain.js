@@ -148,6 +148,18 @@ function chainOf(graph, nodes, lone, ci) {
   return { nodes, globstar, g2, gateHead, gateSuffix, gatePrefix, gateLastLo, gateLastHi };
 }
 
+function isOpen(chain, elems) {
+  const ids = chain.nodes;
+  if (ids === null || ids.length === 0) return false;
+  const first = elems[ids[0]];
+  const last = elems[ids[ids.length - 1]];
+  if ((first.kind === EL_LIT && first.litStr.length > 0) || last.kind === EL_LIT) return false;
+  if (last.kind !== EL_WILD) return true;
+  const w = last.wild;
+  if (w.kind === WK_AFFIX) return w.prefixStr === "" && w.suffixStr === "";
+  return w.kind !== WK_SUFFIXES || w.suffixEmpty;
+}
+
 export function chainMatches(m, chain, str) {
   const ids = chain.nodes;
   const g = chain.globstar;
@@ -370,6 +382,8 @@ export const MAX_CHAINS = 64;
 
 const LINEAR_CHAINS = 10;
 
+const CROWDED = 4;
+
 const MAX_KEY_PRODUCT = 64;
 
 const KEY_BYTES = 4;
@@ -420,14 +434,11 @@ function shortest(keys) {
   return keys.length === 0 ? 0 : min;
 }
 
-const strings = (kind, keys) => ({ keys: keys.map((k) => [kind, k]), infix: null });
-
 function keysOf(w, ci) {
   const suffixes = [];
   const prefixes = [];
   const exact = [];
   const fixed = !w.variable;
-  let pieces = null;
   if (w.kind === WK_AFFIX) {
     prefixes.push(keyOf(w.prefixStr, ci));
     suffixes.push(keyOf(w.suffixStr, ci));
@@ -440,19 +451,33 @@ function keysOf(w, ci) {
         for (const s of suffixes) exact.push(then(p, s));
     }
   } else if (w.kind === WK_PIECES) {
-    pieces = w.matcher;
-    const whole = pieceKeys(pieces, true, ci, suffixes);
-    pieceKeys(pieces, false, ci, prefixes);
+    const whole = pieceKeys(w.matcher, true, ci, suffixes);
+    pieceKeys(w.matcher, false, ci, prefixes);
     if (fixed && whole) for (const s of suffixes) exact.push(s);
   } else return null;
-  if (exact.length > 0) return strings(K_EXACT, exact);
+  const literal = (read) => {
+    let run = "";
+    if (w.kind === WK_AFFIX) run = read === K_SUFFIX ? w.prefixStr : w.suffixStr;
+    else if (w.kind === WK_SUFFIXES) run = read === K_SUFFIX ? w.prefixStr : "";
+    else {
+      const n = w.matcher.ends.length;
+      if (read === K_PREFIX) run = longestLiteral(w.matcher, 1, n);
+      else if (read === K_SUFFIX) run = longestLiteral(w.matcher, 0, n - 1);
+      else run = longestLiteral(w.matcher, 0, n);
+    }
+    return run === "" ? null : (ci ? asciiLower(run) : run).slice(0, MAX_INFIX);
+  };
+  if (exact.length > 0) return { keys: exact.map((k) => [K_EXACT, k]), infix: null };
   const s = shortest(suffixes);
   const p = shortest(prefixes);
   if (s === 0 && p === 0) {
-    const lit = pieces === null ? null : longestLiteral(pieces);
-    return lit === null ? null : { keys: null, infix: lit.slice(0, MAX_INFIX) };
+    const infix = literal(null);
+    return infix === null ? null : { keys: null, infix };
   }
-  return p >= s ? strings(K_PREFIX, prefixes) : strings(K_SUFFIX, suffixes);
+  const kind = p >= s ? K_PREFIX : K_SUFFIX;
+  const keys = kind === K_PREFIX ? prefixes : suffixes;
+  const alt = literal(kind);
+  return { keys: keys.map((k) => [kind, k]), infix: alt !== null && alt.length > 1 ? alt : null };
 }
 
 function pieceKeys(p, back, ci, out) {
@@ -488,24 +513,17 @@ function pieceKeys(p, back, ci, out) {
   return true;
 }
 
-function longestLiteral(p) {
+function longestLiteral(p, from, to) {
   let best = "";
-  let run = "";
-  let from = 0;
-  for (const to of p.ends) {
-    for (let i = from; i < to; i++) {
+  for (let k = from; k < to; k++) {
+    let run = "";
+    for (let i = k === 0 ? 0 : p.ends[k - 1]; i < p.ends[k]; i++) {
       const pos = p.at[i];
-      if (pos < ANY) run += String.fromCharCode(pos);
-      else {
-        if (run.length > best.length) best = run;
-        run = "";
-      }
+      run = pos < ANY ? run + String.fromCharCode(pos) : "";
+      if (run.length > best.length) best = run;
     }
-    if (run.length > best.length) best = run;
-    run = "";
-    from = to;
   }
-  return best === "" ? null : best;
+  return best;
 }
 
 function anchors(chain) {
@@ -521,8 +539,8 @@ function anchors(chain) {
 }
 
 export function chainIndex(literals, chains, graph, ci) {
-  if (chains.length <= LINEAR_CHAINS) return null;
   const elems = graph.elems;
+  if (chains.length <= LINEAR_CHAINS && !chains.some((c) => isOpen(c, elems))) return null;
   const firstChain = literals !== null ? 1 : 0;
   const ids = chains.length + firstChain;
   const idBits = ids > MAX_CHAINS ? 32 - Math.clz32(ids) : 6;
@@ -534,7 +552,7 @@ export function chainIndex(literals, chains, graph, ci) {
     lookups: [0, 0, 0],
     sketchLo: new Int32Array(3 * LOOKUPS),
     sketchHi: new Int32Array(3 * LOOKUPS),
-    infix: [],
+    tables: null,
     rest: [],
     picked: new Int32Array(2),
     list: many ? new Int32Array(1 << idBits) : null,
@@ -559,31 +577,56 @@ export function chainIndex(literals, chains, graph, ci) {
     return e.kind === EL_WILD ? keysOf(e.wild, ci) : null;
   };
   const nodeKeys = new Map();
+  const searched = [[], [], []];
+  const alts = Array.from({ length: ids }, () => null);
   for (let c = 0; c < chains.length; c++) {
     const id = c + firstChain;
     let filed = false;
+    let infix = null;
     for (const [role, node] of anchors(chains[c])) {
       let k = nodeKeys.get(node);
       if (k === undefined) {
         k = read(node);
         nodeKeys.set(node, k);
       }
-      if (k !== null && k.infix === null) {
+      if (k !== null && k.keys !== null) {
         for (const [kind, key] of k.keys) file(ix, role, kind, key, id, entries);
+        alts[id] = k.infix;
         filed = true;
-      } else if (k !== null && role === R_LAST) {
-        ix.infix.push([id, k.infix]);
-        filed = true;
+        break;
       }
-      if (filed) break;
+      if (k !== null) infix ??= [role, k.infix];
     }
-    if (!filed) ix.rest.push(id);
+    if (!filed) {
+      if (infix !== null) searched[infix[0]].push([infix[1], id]);
+      else ix.rest.push(id);
+    }
     if (entries.length > room(graph.weight)) return null;
   }
   entries.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   dedup(entries);
+  const crowds = new Map();
+  const crowded = [0, 0, 0];
+  let kept = 0;
+  for (let i = 0, j = 0; i < entries.length; i = j) {
+    while (j < entries.length && entries[j][0] === entries[i][0]) j++;
+    const moved = [];
+    for (let k = i; k < j; k++) {
+      if (alts[entries[k][1]] !== null) moved.push([alts[entries[k][1]], entries[k][1]]);
+    }
+    if (j - i <= CROWDED || moved.length === 0) {
+      for (let k = i; k < j; k++) entries[kept++] = entries[k];
+      continue;
+    }
+    for (let k = i; k < j; k++) if (alts[entries[k][1]] === null) entries[kept++] = entries[k];
+    const key = entries[i][0];
+    const hi = Math.floor(key / 2 ** 32);
+    crowded[hi >>> 16] |= 1 << ((hi >>> 8) & 0xff);
+    crowds.set(key, infixesOf(moved, ci));
+  }
+  entries.length = kept;
   if (many) {
-    if (ix.rest.length + ix.infix.length > MAX_CHAINS) return null;
+    if (ix.rest.length > MAX_CHAINS) return null;
     const nfa = (1 << idBits) - 1;
     for (let i = 0, j = 0; i < entries.length; i = j) {
       while (j < entries.length && entries[j][0] === entries[i][0]) j++;
@@ -603,7 +646,27 @@ export function chainIndex(literals, chains, graph, ci) {
     slots[at] = ((tagOf(h, idBits) << idBits) | c) >>> 0;
   }
   ix.slots = slots;
+  if (crowds.size > 0 || searched.some((list) => list.length > 0)) {
+    ix.tables = {
+      searched: searched.map((list) => (list.length > 0 ? infixesOf(list, ci) : null)),
+      crowds,
+      crowded,
+    };
+  }
   return ix;
+}
+
+function infixesOf(list, ci) {
+  list.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : x[1] - y[1]));
+  const first = new Int32Array(8);
+  let shortest = Infinity;
+  for (const [lit] of list) {
+    const b = lit.charCodeAt(0);
+    first[b >>> 5] |= 1 << (b & 31);
+    if (ci && b >= 0x61 && b <= 0x7a) first[(b - 32) >>> 5] |= 1 << ((b - 32) & 31);
+    shortest = Math.min(shortest, lit.length);
+  }
+  return { lits: list.map((e) => e[0]), ids: Int32Array.from(list, (e) => e[1]), first, shortest };
 }
 
 function dedup(entries) {
@@ -744,21 +807,56 @@ export function probeMany(ix, role, str, s, t, ci) {
   }
 }
 
-export function probeInfix(ix, str, s, t, ci) {
-  for (const [c, lit] of ix.infix) if (holds(str, s, t, lit, ci)) mark(ix, c);
+export function search(ix, str, lastStart, ci) {
+  const { searched, crowded } = ix.tables;
+  const firstEnd = lastStart === 0 ? str.length : nextSep(str, 0);
+  searchIn(ix, R_LAST, str, lastStart, str.length, ci);
+  if (searched[R_FIRST] !== null || crowded[R_FIRST] !== 0) {
+    searchIn(ix, R_FIRST, str, 0, firstEnd, ci);
+  }
+  if (searched[R_INNER] === null && crowded[R_INNER] === 0) return;
+  for (let s = 0, end = firstEnd; s < lastStart; s = end + 1, end = nextSep(str, s)) {
+    searchIn(ix, R_INNER, str, s, end, ci);
+  }
 }
 
-function holds(str, s, t, lit, ci) {
-  if (!ci) {
-    const at = str.indexOf(lit, s);
-    return at >= 0 && at + lit.length <= t;
+function searchIn(ix, role, str, s, t, ci) {
+  const { searched, crowds, crowded } = ix.tables;
+  if (searched[role] !== null) probeInfix(ix, searched[role], str, s, t, ci);
+  for (let todo = crowded[role]; todo !== 0; todo &= todo - 1) {
+    const lookup = 31 - Math.clz32(todo & -todo);
+    const suffix = lookup <= KEY_BYTES;
+    const len = suffix ? lookup : lookup - KEY_BYTES;
+    if (len > t - s) continue;
+    const outer = suffix ? packBack(str, s, t, ci) : packFront(str, s, t, ci);
+    const table = crowds.get(lookupHi(role, lookup, 0) * 2 ** 32 + ((outer & mask(len)) >>> 0));
+    if (table !== undefined) probeInfix(ix, table, str, s, t, ci);
   }
-  for (let i = s; i + lit.length <= t; i++) {
-    let j = 0;
-    while (j < lit.length && fold(str.charCodeAt(i + j), true) === lit.charCodeAt(j)) j++;
-    if (j === lit.length) return true;
+}
+
+function probeInfix(ix, { lits, ids, first, shortest }, str, s, t, ci) {
+  for (let i = s; i <= t - shortest; i++) {
+    const c = str.charCodeAt(i);
+    if (c > 0xff || ((first[c >>> 5] >>> (c & 31)) & 1) === 0) continue;
+    const b = fold(c, ci);
+    let lo = 0;
+    for (let hi = lits.length; lo < hi;) {
+      const mid = (lo + hi) >>> 1;
+      if (lits[mid].charCodeAt(0) < b) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let k = lo; k < lits.length && lits[k].charCodeAt(0) === b; k++) {
+      if (i + lits[k].length <= t && holdsAt(str, i, lits[k], ci)) mark(ix, ids[k]);
+    }
   }
-  return false;
+}
+
+function holdsAt(str, i, lit, ci) {
+  if (!ci) return str.startsWith(lit, i);
+  for (let j = 0; j < lit.length; j++) {
+    if (fold(str.charCodeAt(i + j), true) !== lit.charCodeAt(j)) return false;
+  }
+  return true;
 }
 
 function packBack(str, s, t, ci) {

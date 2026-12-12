@@ -79,15 +79,16 @@ fn a_sparse_union_prunes_a_folder_whose_slash_alone_matches() {
     assert_eq!(union.match_dir(b"k5ax"), DirMatch::Descend);
 }
 
-// Past 64 chains the index alone picks them, and a key of more than 64
-// picks the NFA. With more than 64 chains without a key, more keys than
-// the room, or nodes past four times the pattern's weight, the NFA serves
-// alone.
+// Past 64 chains the index alone picks them, by a key or by a literal
+// anywhere in a segment, and a key of more than 64 picks the NFA. With
+// more than 64 chains without either, more keys than the room, or nodes
+// past four times the pattern's weight, the NFA serves alone.
 #[test]
 fn a_union_of_many_wildcard_members_keeps_its_chains_while_indexed() {
     let keyed: Vec<String> = (0..5000).map(|i| format!("d{i}/*/n{i}.js")).collect();
     let stems: Vec<String> = (0..100).map(|i| format!("**/abcd{i}*.js")).collect();
-    let keyless: Vec<String> = (0..100).map(|i| format!("*{i}*/**")).collect();
+    let infixes: Vec<String> = (0..100).map(|i| format!("*{i}*/**")).collect();
+    let keyless: Vec<String> = (1..=100).map(|i| "?".repeat(i) + "/**").collect();
     let crowded: Vec<String> = (0..100).map(|i| format!("d{i}/q{i}/n.js")).collect();
     let product = vec!["{a/x,b/y}/".repeat(30) + "*.x"];
     let roomy: Vec<String> = (0..1100).map(|i| format!("d{i}/[a-h][a-h]x{i}")).collect();
@@ -95,6 +96,7 @@ fn a_union_of_many_wildcard_members_keeps_its_chains_while_indexed() {
     for (members, chains) in [
         (&keyed, "| chains 5000 |"),
         (&stems, "| chains 100 |"),
+        (&infixes, "| chains 100 |"),
         (&keyless, "| chains 0 |"),
         (&crowded, "chains 0 | literals 100 |"),
         (&product, "| chains 0 |"),
@@ -125,6 +127,79 @@ fn a_union_of_many_wildcard_members_keeps_its_chains_while_indexed() {
     }
     let union = Glob::union(&keyed).unwrap();
     assert!(union.is_match(b"d4999/q/n4999.js") && !union.is_match(b"d7/x/n8.js"));
+}
+
+// A literal inside a segment finds its member by search, in the first, an
+// inner or the last segment, in a small union too; members that share a
+// key (`s*{i}x*` on `s`, `Q{i}*.ts` on `.ts`) are found by a literal the
+// key does not read, in the segment the key hits, in either case under
+// `ci`.
+#[test]
+fn a_union_finds_a_member_by_a_literal_inside_a_segment() {
+    let small = ["**/*foo*/**", "*bar*/**", "**/*baz*", "**/*Q?x*"].map(String::from);
+    let shared: Vec<String> = (0..100).map(|i| format!("**/s*{i}x*")).collect();
+    let mixed: Vec<String> = (0..12).map(|i| format!("**/*w{i}q*")).collect();
+    let deep: Vec<String> = (0..12)
+        .flat_map(|i| [format!("**/s*{i}y*/**"), format!("t*{i}y*/**")])
+        .collect();
+    let ends: Vec<String> = (0..12)
+        .flat_map(|i| {
+            [
+                format!("**/src*{i}"),
+                format!("**/Q{i}*.ts"),
+                format!("**/src*{i}*"),
+            ]
+        })
+        .collect();
+    for ci in [false, true] {
+        let opts = CompileOptions::default().case_insensitive(ci);
+        for members in [&small[..], &shared, &mixed, &deep, &ends] {
+            let union = Glob::union_with(members, opts).unwrap();
+            let nfa = Glob::union_with(members, opts.force_nfa(true)).unwrap();
+            for path in [
+                "a/foo/b",
+                "a/xFOOy/b",
+                "bar/c",
+                "xbarx/c",
+                "c/bar",
+                "a/baz",
+                "a/Qzx",
+                "a/qzx",
+                "d7/s17x",
+                "d7/sa17xb",
+                "D7/S17X",
+                "d7/t17x",
+                "a/w3q",
+                "A/W3Q",
+                "w3q/a",
+                "xbarx",
+                "a/src7",
+                "a/srcq7",
+                "a/SRC7",
+                "a/7q.ts",
+                "a/q7.ts",
+                "a/src7q",
+                "a/sr7",
+                "a/q7z.ts",
+                "a/Q7z.TS",
+                "a/s7y/b",
+                "a/sa7yb/b",
+                "A/S7Y/b",
+                "a/s7z/b",
+                "a/s7y",
+                "t7y/b",
+                "T7Y/b",
+                "a/t7y/b",
+                "t7/y",
+            ] {
+                let want = nfa.is_match(path.as_bytes());
+                assert_eq!(union.is_match(path.as_bytes()), want, "{path} ci={ci}");
+            }
+        }
+    }
+    let union =
+        Glob::union_with(&shared, CompileOptions::default().case_insensitive(true)).unwrap();
+    assert!(union.is_match(b"D7/S17X") && !union.is_match(b"d7/t17x"));
 }
 
 // Only the set's bytes are bounded, not how many paths it holds.

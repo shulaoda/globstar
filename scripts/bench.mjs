@@ -652,7 +652,7 @@ sections.push(`## Test corpus
 | \`ignore-list-40\` | 40 ignore entries of unlike shapes (\`fixtures/bench/ignore-list.txt\`) |
 | \`file-list-100\` | 100 literal files over 10 folders (\`src/<area>/mod_<i>.ts\`): literal paths, kept as one sorted set and answered by one search |
 | \`gitignore-89\` | a project's .gitignore as globs (\`fixtures/bench/gitignore-list.txt\`): 89 directories, extensions and file names anywhere plus a few rooted entries; the like shapes merge into one chain each |
-| \`infix-dirs-100\` | \`**/*<i>*/**\` for i = 0..99 (\`fixtures/bench/infix-list.txt\`): a folder name with the number anywhere; each infix member costs globstar its own pass, and past the chains a union keeps, the match runs the NFA alone |
+| \`infix-dirs-100\` | \`**/*<i>*/**\` for i = 0..99 (\`fixtures/bench/infix-list.txt\`): a folder name with the number anywhere, which no key can file: globstar searches a path's segments for the hundred numbers in one pass |
 | \`global-586\` | a global .gitignore as globs (\`fixtures/bench/gitignore-global.txt\`, from alafourcadev/ultimate-gitignore): 533 file names, extensions and directories anywhere and 53 rooted entries |
 | \`openssl-500\` | openssl's .gitignore as globs (\`fixtures/bench/gitignore-openssl.txt\`): 456 rooted entries, 436 of them literal paths, and 44 anywhere |
 | \`joomla-705\` | the Joomla template of github/gitignore as globs (\`fixtures/bench/gitignore-joomla.txt\`): 705 rooted entries, 446 literal paths and 258 folders' children (\`dir/*\`) |

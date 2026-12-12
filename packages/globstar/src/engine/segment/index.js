@@ -31,7 +31,7 @@ import {
   chainIndex,
   probe,
   probeMany,
-  probeInfix,
+  search,
 } from "./chain.js";
 import { anyNfa, nfaMatches, nfaDir, NFA_SMALL } from "./graph-nfa.js";
 import { WK_AFFIX, WK_PIECES, WK_SUFFIXES } from "./wild.js";
@@ -158,7 +158,7 @@ export class SegmentMatcher {
     this.triedHi = 0;
     picked[0] = picked[1] = 0;
     probe(ix, R_LAST, str, lastStart, len, ci);
-    if (ix.infix.length > 0) probeInfix(ix, str, lastStart, len, ci);
+    if (ix.tables !== null) search(ix, str, lastStart, ci);
     if (this._tryPicked(picked[0], picked[1], str)) return true;
     const firstEnd = lastStart === 0 ? len : nextSep(str, 0);
     if (ix.lookups[R_FIRST] !== 0) {
@@ -214,7 +214,7 @@ export class SegmentMatcher {
     ix.listed = 0;
     ix.tried = 0;
     probeMany(ix, R_LAST, str, lastStart, len, ci);
-    if (ix.infix.length > 0) probeInfix(ix, str, lastStart, len, ci);
+    if (ix.tables !== null) search(ix, str, lastStart, ci);
     if (this._tryListed(str)) return true;
     const firstEnd = lastStart === 0 ? len : nextSep(str, 0);
     if (ix.lookups[R_FIRST] !== 0) {
