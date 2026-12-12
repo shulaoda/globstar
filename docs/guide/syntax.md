@@ -1,186 +1,193 @@
-# Pattern syntax
+# Pattern basics
 
-This page lists every construct of a pattern, what each one matches, and which characters must be escaped. The `**` wildcard, character classes, and braces each have their own page with more detail: see [The `**` wildcard](./globstar.md), [Character classes](./character-classes.md), and [Brace expansion](./braces.md).
+A pattern is a path with wildcards in it. This page shows each part you can write, with examples. The pages after it go deeper into [`**`](./globstar.md), [character classes](./character-classes.md) and [braces](./braces.md).
 
-All examples use the default options (`dot: true`, `caseInsensitive: false`). See [How a path is matched](./matching.md) for how `dot` and case-insensitivity change the results.
+## Cheat sheet
 
-## Quick reference
+| Write              | Matches                                            | Example       |
+| ------------------ | -------------------------------------------------- | ------------- |
+| `abc`              | exactly that text                                  | `README.md`   |
+| `*`                | any text inside one name, even none                | `*.ts`        |
+| `**`               | any number of folders, even none                   | `src/**/*.ts` |
+| `?`                | exactly one character                              | `file?.txt`   |
+| `[abc]`, `[a-z]`   | one character from a set                           | `*.[jt]s`     |
+| `[!abc]`, `[^abc]` | one character not in the set                       | `[!_]*.ts`    |
+| `{a,b}`            | one item from a list                               | `*.{js,ts}`   |
+| `\`                | the next character as it is                        | `\*.md`       |
+| `!` at the start   | leaves paths out (see [below](#leaving-paths-out)) | `!*.test.ts`  |
 
-| Construct             | Matches                                           | Example       |
-| --------------------- | ------------------------------------------------- | ------------- |
-| `abc`                 | exactly these characters                          | `README.md`   |
-| `?`                   | one character, never `/`                          | `file?.txt`   |
-| `*`                   | zero or more characters inside one path segment   | `*.ts`        |
-| `**`                  | zero or more whole segments (it crosses `/`)      | `src/**/*.ts` |
-| `[abc]`, `[a-z]`      | one character from a set                          | `*.[jt]s`     |
-| `[!abc]`, `[^abc]`    | one character not in the set                      | `[!_]*.ts`    |
-| `{a,b}`               | any one of the branches                           | `*.{js,ts}`   |
-| `\X`                  | the character `X` itself                          | `\*.md`       |
-| `!` at the very start | everything the rest of the pattern does not match | `!*.test.ts`  |
+Three rules hold everywhere:
 
-## Three rules
+- **The whole path must match.** `*.ts` matches `main.ts` but not `src/main.ts`: a pattern is never searched for inside a path.
+- **`/` is the only separator in a pattern**, on every platform. `\` is always an escape.
+- **`*` stays inside one name.** Only `**` crosses a `/`.
 
-- A pattern matches the whole path, never a part of it.
-- Matching is byte by byte in UTF-8: `?` and a class take one byte, and a character outside ASCII is a literal (`docs/日本語.md` matches only that path).
-- In a pattern, `/` is the only separator on every platform, and `\` is always an escape.
+All examples use the matcher's default options. The [options](./matching.md#options) change what `*` does with names that start with `.`, and whether case matters.
 
-[How a path is matched](./matching.md) explains each rule with examples, and what `\` means on the path side.
+## `*`: any text inside one name
 
-## Meta-characters
+`*` matches any run of characters, including none, but it never crosses a `/`.
 
-These characters can have a special meaning: `*` `?` `[` `]` `{` `}` `,` `\`, plus `!` at the very start of a pattern. Some are special everywhere; others only in one place.
+| Pattern    | Path           | Match? |
+| ---------- | -------------- | :----: |
+| `*.ts`     | `main.ts`      |   ✓    |
+| `*.ts`     | `.ts`          |   ✓    |
+| `*.ts`     | `src/main.ts`  |   ✗    |
+| `src/*.ts` | `src/main.ts`  |   ✓    |
+| `src/*.ts` | `src/lib/a.ts` |   ✗    |
+| `foo*bar`  | `foo-bar`      |   ✓    |
+| `foo*bar`  | `foo/bar`      |   ✗    |
 
-| Character                | Special when                                | Otherwise |
-| ------------------------ | ------------------------------------------- | --------- |
-| `*`, `?`                 | always (wildcards)                          | —         |
-| `[`                      | always: opens a class, which must be closed | —         |
-| `]`                      | it closes an open class                     | literal   |
-| `{`                      | always: opens a brace, which must be closed | —         |
-| `}`                      | it closes an open brace                     | literal   |
-| `,`                      | inside a brace (splits branches)            | literal   |
-| `\`                      | always (escapes the next character)         | —         |
-| `!`                      | it is at the very start of the pattern      | literal   |
-| `(`, `)`, `@`, `+`, `\|` | never                                       | literal   |
+## `**`: any number of folders
 
-A closer with nothing open is literal: `a]b` matches the path `a]b`, and `a}b` matches `a}b`. An opener with no closer is an error: `[a` and `{a` both fail to compile. See [Compile-time errors](./errors.md).
+`**` matches whole folders, any number of them, even none. It has to be a whole name, between two `/` or at an end of the pattern.
 
-Spec: [GLOB_SPEC §4.1](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+| Pattern       | Path           | Match? |
+| ------------- | -------------- | :----: |
+| `src/**/*.ts` | `src/a.ts`     |   ✓    |
+| `src/**/*.ts` | `src/a/b/c.ts` |   ✓    |
+| `**/*.ts`     | `a.ts`         |   ✓    |
+| `**/*.ts`     | `deep/in/a.ts` |   ✓    |
+| `src/**.ts`   | `src/a/b.ts`   |   ✗    |
 
-## Basic constructs
+The last row fails because `**` joined to `.ts` is not a whole name, so it is a plain `*`. [The `**` wildcard](./globstar.md) explains this and more.
 
-### Literals
+## `?`: one character
 
-Any character that is not a meta-character matches itself, exactly once. `README.md` matches only `README.md`.
-
-### `?` — one character
-
-`?` matches exactly one character that is not a separator. It never matches an empty string.
+`?` matches exactly one character, never zero, and never a `/`.
 
 | Pattern     | Path         | Match? |
-| ----------- | ------------ | ------ |
-| `file?.txt` | `file1.txt`  | yes    |
-| `file?.txt` | `file10.txt` | no     |
-| `file?.txt` | `file.txt`   | no     |
-| `a?b`       | `a/b`        | no     |
+| ----------- | ------------ | :----: |
+| `file?.txt` | `file1.txt`  |   ✓    |
+| `file?.txt` | `file10.txt` |   ✗    |
+| `file?.txt` | `file.txt`   |   ✗    |
+| `a?b`       | `a/b`        |   ✗    |
 
-### `*` — anything inside one segment
+`?` takes one byte. A character such as `é` is two bytes in UTF-8, so one `?` does not match it; see [Matching paths](./matching.md#bytes-not-characters).
 
-`*` matches zero or more characters, but it stops at `/`. It can match nothing at all.
+## `[...]`: one character from a set
 
-| Pattern    | Path            | Match? |
-| ---------- | --------------- | ------ |
-| `foo*bar`  | `foobar`        | yes    |
-| `foo*bar`  | `foo-bar`       | yes    |
-| `foo*bar`  | `foo/bar`       | no     |
-| `src/*.ts` | `src/main.ts`   | yes    |
-| `src/*.ts` | `src/util/x.ts` | no     |
+| Pattern         | Path          | Match? |
+| --------------- | ------------- | :----: |
+| `*.[jt]s`       | `app.ts`      |   ✓    |
+| `*.[jt]s`       | `app.cs`      |   ✗    |
+| `file[0-9].txt` | `file7.txt`   |   ✓    |
+| `[!_]*.ts`      | `index.ts`    |   ✓    |
+| `[!_]*.ts`      | `_private.ts` |   ✗    |
 
-With `dot: false`, `?` and `*` do not match a `.` at the start of a segment, so `*.ts` no longer matches `.ts`. See [How a path is matched](./matching.md).
+[Character classes](./character-classes.md) covers ranges, `!` and `^`, and the characters that are special inside the brackets.
 
-### `**` — any depth
+## `{...}`: one item from a list
 
-`**` is the only construct that crosses `/`. It must stand alone as a whole segment, like `src/**/*.ts`. Written next to other characters, as in `src/**.ts`, it acts like a single `*`. The rules are on [The `**` wildcard](./globstar.md) page.
+| Pattern                 | Path           | Match? |
+| ----------------------- | -------------- | :----: |
+| `*.{js,ts}`             | `app.ts`       |   ✓    |
+| `*.{js,ts}`             | `app.css`      |   ✗    |
+| `{src,test}/**/*.ts`    | `test/a.ts`    |   ✓    |
+| `{README,CHANGELOG}.md` | `CHANGELOG.md` |   ✓    |
+| `app{,.min}.js`         | `app.min.js`   |   ✓    |
 
-| Pattern       | Path         | Match? |
-| ------------- | ------------ | ------ |
-| `src/**/*.ts` | `src/a.ts`   | yes    |
-| `src/**/*.ts` | `src/a/b.ts` | yes    |
-| `src/**.ts`   | `src/a/b.ts` | no     |
+An item can hold wildcards, `/`, and other braces. [Braces](./braces.md) has the rules.
 
-### The empty pattern
+## Leaving paths out
 
-The empty string `""` is not a valid pattern. Compiling it throws a `GlobError` with kind `Empty`.
+A `!` at the very start of a pattern turns it around. What that means depends on where you use it:
 
-Spec: [GLOB_SPEC §7](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+- **In a walker's list** (`@globstar/walk`, `globstar-walk`), a `!` pattern leaves files out: `["src/**", "!**/*.test.ts"]` finds everything in `src` but the tests. This is the common use; see [Finding files](./walking.md#leave-files-out).
+- **As a single pattern in the matcher**, `!` gives the opposite answer: `!*.test.ts` matches every path that `*.test.ts` does not.
 
-## What is not supported
+| Pattern      | Path          | Match? |
+| ------------ | ------------- | :----: |
+| `!*.test.ts` | `app.test.ts` |   ✗    |
+| `!*.test.ts` | `app.ts`      |   ✓    |
 
-The following shell and glob-library syntax is not part of the dialect. Each form still compiles, with a plain meaning.
-
-- **Extglobs** such as `@(a|b)`, `+(x)`, `*(x)`, `?(x)`, `!(x)`. The parentheses, `@`, and `+` are plain characters. A `*` or `?` inside still works as a wildcard. Use a brace like `{foo,bar}.js` instead.
-- **POSIX classes** such as `[[:alpha:]]`. This is not a "letter" class, so it does not match `a`. Write `[a-zA-Z]` instead.
-- **Brace ranges** such as `{1..10}` or `{a..z}`. A brace needs a comma, so `{1..3}.txt` is literal. Write `{1,2,3}` or `[1-3]` instead.
-- **Regex features**: groups, backreferences such as `\1`, lookahead, lookbehind.
-- **Shell expansion**: `~` and `$VAR` are plain characters. Expand them yourself before you compile.
-
-| Pattern       | Path          | Match? |
-| ------------- | ------------- | ------ |
-| `+(foo).js`   | `foo.js`      | no     |
-| `+(foo).js`   | `+(foo).js`   | yes    |
-| `*(x).js`     | `abc(x).js`   | yes    |
-| `[[:alpha:]]` | `a`           | no     |
-| `{1..3}.txt`  | `1.txt`       | no     |
-| `{1..3}.txt`  | `{1..3}.txt`  | yes    |
-| `file(1).txt` | `file(1).txt` | yes    |
-| `~/x`         | `~/x`         | yes    |
-
-Spec: [GLOB_SPEC §1.2](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+A `!` in a matcher's list does not leave paths out; [Several patterns](./multi-pattern.md#in-a-list) explains why and what to do instead.
 
 ## Escaping with `\`
 
-A backslash makes the next character literal. This works on any character: `\*` is a literal `*`, and `\a` is just `a`. Two forms are errors:
-
-- `\/` throws `EscapedSeparator`. A file name can never contain `/`, so this could never match.
-- A `\` at the very end, as in `foo\`, throws `TrailingBackslash`.
+`\` makes the next character plain. `\*` is a real `*`, and `\a` is just `a`.
 
 | Pattern        | Path         | Match? |
-| -------------- | ------------ | ------ |
-| `\*.md`        | `*.md`       | yes    |
-| `\*.md`        | `README.md`  | no     |
-| `what\?.txt`   | `what?.txt`  | yes    |
-| `what\?.txt`   | `whatx.txt`  | no     |
-| `\[draft\].md` | `[draft].md` | yes    |
-| `[draft].md`   | `d.md`       | yes    |
-| `\\`           | `\`          | yes    |
+| -------------- | ------------ | :----: |
+| `\*.md`        | `*.md`       |   ✓    |
+| `\*.md`        | `README.md`  |   ✗    |
+| `what\?.txt`   | `what?.txt`  |   ✓    |
+| `\[draft\].md` | `[draft].md` |   ✓    |
+| `[draft].md`   | `d.md`       |   ✓    |
+| `\!important`  | `!important` |   ✓    |
 
-In the last two rows, `[draft]` without escapes is a class that matches one letter.
+Without the escapes, `[draft]` is a class that matches one letter, as the second-to-last row shows.
 
-### What needs escaping, and where
+| To match a plain   | Write      | Why                                    |
+| ------------------ | ---------- | -------------------------------------- |
+| `*` or `?`         | `\*`, `\?` | they are always wildcards              |
+| `[` or `{`         | `\[`, `\{` | they always open a class or a brace    |
+| `,` inside a brace | `\,`       | a plain `,` splits the items           |
+| `\`                | `\\`       | a plain `\` escapes the next character |
+| `!` at the start   | `\!`       | a leading `!` turns the pattern around |
 
-| To match a literal         | Write                      | Why                                                         |
-| -------------------------- | -------------------------- | ----------------------------------------------------------- |
-| `*` or `?`                 | `\*`, `\?`                 | they are always wildcards                                   |
-| `[`                        | `\[`                       | a bare `[` opens a class                                    |
-| `{`                        | `\{`                       | a bare `{` opens a brace; `\{a,b}` matches the path `{a,b}` |
-| `]` or `}`                 | `]`, `}` (escape optional) | literal when nothing is open                                |
-| `,` inside a brace         | `\,`                       | a bare `,` splits branches; `{a\,b,c}` matches `a,b`        |
-| `\`                        | `\\`                       | a bare `\` escapes the next character                       |
-| `!` as the first character | `\!`                       | a leading `!` negates the pattern                           |
+A `]` or `}` with nothing open is already plain, and so is a `!` anywhere but the start.
 
-::: tip Backslashes in source code
-In a JavaScript string, `\` is also an escape, so the pattern `\*.md` is written `'\\*.md'` (or `String.raw` with `` `\*.md` ``). In Rust, use a raw string: `r"\*.md"`.
+::: tip Backslashes in code
+In a JavaScript string, `\` is an escape too, so the pattern `\*.md` is written `"\\*.md"` (or `` String.raw`\*.md` ``). In Rust, use a raw string: `r"\*.md"`.
 :::
 
-Spec: [GLOB_SPEC §4.2](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+## Edge cases
 
-## Negation with a leading `!`
+### Special characters
 
-A `!` at the very start of a pattern flips the result: the pattern matches every path the rest of it does **not** match. globstar counts the whole run of leading `!`. An odd count negates; an even count cancels out.
+| Character                | Special when                                 | Otherwise |
+| ------------------------ | -------------------------------------------- | --------- |
+| `*`, `?`                 | always                                       | –         |
+| `[`, `{`                 | always: each opens something that must close | –         |
+| `]`, `}`                 | they close an open class or brace            | plain     |
+| `,`                      | inside a brace                               | plain     |
+| `\`                      | always                                       | –         |
+| `!`                      | at the very start of the pattern             | plain     |
+| `(`, `)`, `@`, `+`, `\|` | never                                        | plain     |
 
-| Pattern            | Path           | Match? |
-| ------------------ | -------------- | ------ |
-| `!*.test.ts`       | `app.test.ts`  | no     |
-| `!*.test.ts`       | `app.ts`       | yes    |
-| `!!*.ts`           | `a.ts`         | yes    |
-| `!!!*.ts`          | `a.ts`         | no     |
-| `!node_modules/**` | `src/index.js` | yes    |
+An opener with no closer is an error: `[a` and `{a` do not compile ([Errors and limits](./errors.md)).
 
-Negation always applies to the whole pattern. There is no way to negate just one segment, and a `!` anywhere else is a plain character:
+### More about the leading `!`
+
+globstar counts the whole run of `!` at the start. An odd number turns the pattern around; an even number cancels out. A `!` anywhere else is a plain character, and so is one at the start of a brace item.
 
 | Pattern             | Path                | Match? |
-| ------------------- | ------------------- | ------ |
-| `src/!important.md` | `src/!important.md` | yes    |
-| `!(foo)`            | `foo`               | yes    |
-| `!(foo)`            | `(foo)`             | no     |
-| `\!foo`             | `!foo`              | yes    |
-| `[\!]foo`           | `!foo`              | yes    |
+| ------------------- | ------------------- | :----: |
+| `!!*.ts`            | `a.ts`              |   ✓    |
+| `!!!*.ts`           | `a.ts`              |   ✗    |
+| `src/!important.md` | `src/!important.md` |   ✓    |
+| `{!a,b}`            | `!a`                |   ✓    |
+| `{!a,b}`            | `a`                 |   ✗    |
+| `!(foo)`            | `foo`               |   ✓    |
+| `!(foo)`            | `(foo)`             |   ✗    |
 
-`!(foo)` is not an extglob: it is "not the literal path `(foo)`". To match a name that starts with `!`, escape it (`\!foo`) or put it in a class (`[\!]foo`). Do not write `[!]foo`: there the `]` is a class member, the class never closes, and the pattern fails to compile.
+`!(foo)` is not an extglob: it is the opposite of the plain path `(foo)`. A name that starts with `!` is written `\!foo` or `[\!]foo`. Do not write `[!]foo`: the `]` there is a member of the set, the class never closes, and the pattern does not compile.
 
-The leading `!` is read before braces are expanded, so a `!` inside a brace is literal: `{!a,b}` matches `!a` and `b`, but not `a`.
+### The empty pattern
 
-::: warning `!` in a list of patterns
-A list is an OR, so a `!` member adds paths instead of removing them. See [Negated members](./multi-pattern.md#negated-members).
-:::
+`""` is not a pattern, and neither is `!` alone. Both fail with the error `Empty`.
 
-Spec: [GLOB_SPEC §11](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+### Not supported
+
+These forms from shells and other libraries have no special meaning. Each one still compiles, as plain text.
+
+- **Extglobs** such as `@(a|b)`, `+(x)`, `!(x)`: the brackets, `@` and `+` are plain. A `*` or `?` inside is still a wildcard. Write a brace instead: `{a,b}`.
+- **Named classes** such as `[[:alpha:]]`: write `[a-zA-Z]`.
+- **Ranges in braces** such as `{1..3}`: a brace needs a comma, so this is plain text. Write `{1,2,3}` or `[1-3]`.
+- **Regex features**: groups, `\1`, lookahead.
+- **Shell expansion**: `~` and `$HOME` are plain. Expand them before you compile.
+
+| Pattern       | Path         | Match? |
+| ------------- | ------------ | :----: |
+| `+(foo).js`   | `foo.js`     |   ✗    |
+| `+(foo).js`   | `+(foo).js`  |   ✓    |
+| `*(x).js`     | `abc(x).js`  |   ✓    |
+| `[[:alpha:]]` | `a`          |   ✗    |
+| `{1..3}.txt`  | `1.txt`      |   ✗    |
+| `{1..3}.txt`  | `{1..3}.txt` |   ✓    |
+| `~/x`         | `~/x`        |   ✓    |
+
+---
+
+The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §4 (special characters and escapes), §7 (`?`, `*`, `/`) and §11 (`!`).

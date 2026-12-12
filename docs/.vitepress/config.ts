@@ -14,50 +14,50 @@ export default defineConfig({
 
   themeConfig: {
     nav: [
-      { text: "Guide", link: "/guide/getting-started", activeMatch: "/guide/" },
+      { text: "Guide", link: "/guide/introduction", activeMatch: "/guide/" },
       { text: "API", link: "/api/javascript", activeMatch: "/api/" },
       { text: "Playground", link: "/playground" },
       { text: "Spec", link: SPEC },
     ],
 
-    sidebar: {
-      "/guide/": [
-        {
-          text: "Introduction",
-          items: [
-            { text: "Getting started", link: "/guide/getting-started" },
-            { text: "Pattern syntax", link: "/guide/syntax" },
-          ],
-        },
-        {
-          text: "Semantics",
-          items: [
-            { text: "The ** wildcard", link: "/guide/globstar" },
-            { text: "Character classes", link: "/guide/character-classes" },
-            { text: "Brace expansion", link: "/guide/braces" },
-            { text: "How a path is matched", link: "/guide/matching" },
-            { text: "Directory matching", link: "/guide/directory-matching" },
-            { text: "Multi-pattern matchers", link: "/guide/multi-pattern" },
-          ],
-        },
-        {
-          text: "Reference",
-          items: [
-            { text: "Errors and limits", link: "/guide/errors" },
-            { text: "Differences from other tools", link: "/guide/compared" },
-          ],
-        },
-      ],
-      "/api/": [
-        {
-          text: "API",
-          items: [
-            { text: "JavaScript", link: "/api/javascript" },
-            { text: "Rust", link: "/api/rust" },
-          ],
-        },
-      ],
-    },
+    // One sidebar for the guide and the API pages, so the reference
+    // stays one click away from every page.
+    sidebar: [
+      {
+        text: "Introduction",
+        items: [
+          { text: "What is globstar?", link: "/guide/introduction" },
+          { text: "Getting started", link: "/guide/getting-started" },
+        ],
+      },
+      {
+        text: "Writing patterns",
+        items: [
+          { text: "Pattern basics", link: "/guide/syntax" },
+          { text: "The ** wildcard", link: "/guide/globstar" },
+          { text: "Character classes", link: "/guide/character-classes" },
+          { text: "Braces", link: "/guide/braces" },
+        ],
+      },
+      {
+        text: "Using globstar",
+        items: [
+          { text: "Finding files", link: "/guide/walking" },
+          { text: "Matching paths", link: "/guide/matching" },
+          { text: "Several patterns", link: "/guide/multi-pattern" },
+          { text: "Directory matching", link: "/guide/directory-matching" },
+          { text: "Errors and limits", link: "/guide/errors" },
+        ],
+      },
+      {
+        text: "Reference",
+        items: [
+          { text: "JavaScript API", link: "/api/javascript" },
+          { text: "Rust API", link: "/api/rust" },
+          { text: "Compared with other tools", link: "/guide/compared" },
+        ],
+      },
+    ],
 
     socialLinks: [{ icon: "github", link: "https://github.com/shulaoda/globstar" }],
     search: { provider: "local" },
@@ -67,6 +67,23 @@ export default defineConfig({
     },
     outline: [2, 3],
     footer: { message: "Released under the MIT License." },
+  },
+
+  // A cell that holds only ✓ or ✗ gets a class, so the answers in the
+  // example tables can be told apart at a glance.
+  markdown: {
+    config(md) {
+      md.core.ruler.push("verdict-marks", (state) => {
+        for (const token of state.tokens) {
+          const text = token.type === "inline" ? token.children : null;
+          if (text?.length !== 1 || text[0].type !== "text") continue;
+          const mark = text[0].content.trim();
+          if (mark !== "✓" && mark !== "✗") continue;
+          text[0].type = "html_inline";
+          text[0].content = `<span class="${mark === "✓" ? "mark-yes" : "mark-no"}">${mark}</span>`;
+        }
+      });
+    },
   },
 
   // Void serves `/guide/syntax` from `guide/syntax/index.html` and never

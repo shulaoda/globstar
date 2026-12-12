@@ -8,6 +8,16 @@
   white-space: nowrap;
 }
 
+/* The ✓ and ✗ of the example tables. */
+.vp-doc .mark-yes {
+  color: var(--vp-c-green-1);
+  font-weight: 600;
+}
+
+.vp-doc .mark-no {
+  color: var(--vp-c-text-3);
+}
+
 /* The home hero holds code where the theme expects a logo: below the
    text, and beside it once the page is wide enough for both. */
 .VPHero.has-image .image {

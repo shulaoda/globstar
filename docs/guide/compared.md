@@ -1,6 +1,6 @@
-# Differences from other tools
+# Compared with other tools
 
-This page compares globstar with the tools the spec measures against: Bash, picomatch, globset (Rust), fast-glob (the npm walker and the Rust crate, which differ), and doublestar (Go). If you move patterns from one of them to globstar, check the rows below first.
+Moving patterns from another tool? This page lists where globstar answers differently from Bash, picomatch, globset (Rust), fast-glob (the npm walker and the Rust crate, which differ) and doublestar (Go). Each section has a table across the tools, then globstar's own answers.
 
 ::: tip What the other columns mean
 Every cell for another tool was measured on 2026-10-16, the globset ones again on 2026-12-01, the same runs as [GLOB_SPEC Appendix A](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md): Bash 5.2.37, picomatch 4.0.7, globset 0.4.22, fast-glob 3.3.3 from npm (it matches through micromatch and picomatch 2), the fast-glob crate 1.1.2 and doublestar v4.10.3. Windows cells come from a simulated platform, and tools change between versions. The globstar column is checked against `@globstar/core`, and each section shows the examples. The comparison does not include minimatch or gitignore. For every case the libraries' own test suites assert, and where globstar answers differently, see [`fixtures/ecosystem/`](https://github.com/shulaoda/globstar/blob/main/fixtures/ecosystem/README.md).
@@ -19,12 +19,12 @@ In globstar:
 
 | Pattern    | Path       | Options                 | Match? |
 | ---------- | ---------- | ----------------------- | ------ |
-| `*`        | `.env`     |                         | yes    |
-| `*`        | `.env`     | `dot: false`            | no     |
-| `*.ts`     | `MAIN.TS`  | `caseInsensitive: true` | yes    |
-| `café.txt` | `CAFÉ.txt` | `caseInsensitive: true` | no     |
+| `*`        | `.env`     |                         | ✓      |
+| `*`        | `.env`     | `dot: false`            | ✗      |
+| `*.ts`     | `MAIN.TS`  | `caseInsensitive: true` | ✓      |
+| `café.txt` | `CAFÉ.txt` | `caseInsensitive: true` | ✗      |
 
-The matcher defaults to `dot: true`, and the walkers default to `dot: false`. Case folding covers ASCII letters only. See [How a path is matched](./matching.md#options).
+The matcher defaults to `dot: true`, and the walkers default to `dot: false`. Case folding covers ASCII letters only. See [Matching paths](./matching.md#options).
 
 ## The `**` wildcard
 
@@ -40,16 +40,16 @@ In globstar:
 
 | Pattern       | Path           | Match? | Why                                                   |
 | ------------- | -------------- | ------ | ----------------------------------------------------- |
-| `src/a**b.ts` | `src/ax/yb.ts` | no     | `**` is not a whole name here, so it acts as `*`      |
-| `a/**`        | `a`            | no     | `a/**` needs the `a/` prefix                          |
-| `a/**`        | `a/`           | yes    | `a/` plus nothing                                     |
-| `a{**,x}b`    | `ay/zb`        | no     | the expansion `a**b` has no whole-name `**`           |
-| `{**,x}/b`    | `b`            | yes    | the expansion `**/b` keeps a real `**`                |
-| `{**}`        | `{a}`          | yes    | one branch, so the braces are literal and `**` is `*` |
-| `{**}`        | `{a/b}`        | no     | same reason: `*` does not cross `/`                   |
-| `**/*.ts`     | `/a/b.ts`      | yes    | a leading `**/` also accepts absolute paths           |
+| `src/a**b.ts` | `src/ax/yb.ts` | ✗      | `**` is not a whole name here, so it acts as `*`      |
+| `a/**`        | `a`            | ✗      | `a/**` needs the `a/` prefix                          |
+| `a/**`        | `a/`           | ✓      | `a/` plus nothing                                     |
+| `a{**,x}b`    | `ay/zb`        | ✗      | the expansion `a**b` has no whole-name `**`           |
+| `{**,x}/b`    | `b`            | ✓      | the expansion `**/b` keeps a real `**`                |
+| `{**}`        | `{a}`          | ✓      | one branch, so the braces are literal and `**` is `*` |
+| `{**}`        | `{a/b}`        | ✗      | same reason: `*` does not cross `/`                   |
+| `**/*.ts`     | `/a/b.ts`      | ✓      | a leading `**/` also accepts absolute paths           |
 
-A brace means "any one of these". globstar judges each `**` as if the brace were already expanded, so the text around it in the expansion decides whether it is a real `**`. To match a directory and everything below it, write `{a,a/**}`. See [The `**` wildcard](./globstar.md) and [Brace expansion](./braces.md).
+A brace means "any one of these". globstar judges each `**` as if the brace were already expanded, so the text around it in the expansion decides whether it is a real `**`. To match a directory and everything below it, write `{a,a/**}`. See [The `**` wildcard](./globstar.md) and [Braces](./braces.md).
 
 ## Character classes
 
@@ -64,11 +64,11 @@ In globstar:
 
 | Pattern       | Path   | Match?                     |
 | ------------- | ------ | -------------------------- |
-| `[[:alpha:]]` | `a`    | no                         |
+| `[[:alpha:]]` | `a`    | ✗                          |
 | `[/]`         |        | error: `UnterminatedClass` |
-| `[]a]`        | `]`    | yes                        |
-| `[!a].ts`     | `b.ts` | yes                        |
-| `[!a].ts`     | `a.ts` | no                         |
+| `[]a]`        | `]`    | ✓                          |
+| `[!a].ts`     | `b.ts` | ✓                          |
+| `[!a].ts`     | `a.ts` | ✗                          |
 
 A class can never hold `/`, so `[/]` fails to compile instead of silently matching nothing. A `]` right after `[`, `[!` or `[^` is a member, not the end. See [Character classes](./character-classes.md).
 
@@ -83,9 +83,9 @@ In globstar:
 
 | Pattern           | Path             | Match? |
 | ----------------- | ---------------- | ------ |
-| `file{1..3}.txt`  | `file2.txt`      | no     |
-| `file{1..3}.txt`  | `file{1..3}.txt` | yes    |
-| `file{1,2,3}.txt` | `file2.txt`      | yes    |
+| `file{1..3}.txt`  | `file2.txt`      | ✗      |
+| `file{1..3}.txt`  | `file{1..3}.txt` | ✓      |
+| `file{1,2,3}.txt` | `file2.txt`      | ✓      |
 
 There are no ranges. `{1..3}` has no comma, so it is a one-branch brace and stays literal text. List the values instead. Nesting deeper than 32 levels is a `BraceNestingTooDeep` error, see [Errors and limits](./errors.md).
 
@@ -104,18 +104,18 @@ In globstar:
 
 | Pattern       | Path          | Match?                     |
 | ------------- | ------------- | -------------------------- |
-| `@(a\|b).ts`  | `a.ts`        | no                         |
-| `@(a\|b).ts`  | `@(a\|b).ts`  | yes                        |
-| `!*.test.ts`  | `a.ts`        | yes                        |
-| `src\main.ts` | `src/main.ts` | no                         |
-| `\*.md`       | `*.md`        | yes                        |
-| `\*.md`       | `a.md`        | no                         |
-| `a]b`         | `a]b`         | yes                        |
-| `file(1).txt` | `file(1).txt` | yes                        |
+| `@(a\|b).ts`  | `a.ts`        | ✗                          |
+| `@(a\|b).ts`  | `@(a\|b).ts`  | ✓                          |
+| `!*.test.ts`  | `a.ts`        | ✓                          |
+| `src\main.ts` | `src/main.ts` | ✗                          |
+| `\*.md`       | `*.md`        | ✓                          |
+| `\*.md`       | `a.md`        | ✗                          |
+| `a]b`         | `a]b`         | ✓                          |
+| `file(1).txt` | `file(1).txt` | ✓                          |
 | `{a,b`        |               | error: `UnterminatedBrace` |
 | `[abc`        |               | error: `UnterminatedClass` |
 
-Extglob syntax such as `@(a|b)` is plain text. In a pattern, `/` is the only separator and `\` always escapes the next character, so `src\main.ts` means `srcmain.ts`. An unclosed `[` or `{` is a hard error, never a silent fallback to literal text. See [Pattern syntax](./syntax.md).
+Extglob syntax such as `@(a|b)` is plain text. In a pattern, `/` is the only separator and `\` always escapes the next character, so `src\main.ts` means `srcmain.ts`. An unclosed `[` or `{` is a hard error, never a silent fallback to literal text. See [Pattern basics](./syntax.md).
 
 ## Paths and directories
 
@@ -135,10 +135,12 @@ In globstar:
 
 With `dot: true`, the matcher's default, `*` and `**` also match the names `.` and `..`, so `public/**` matches `public/../secret.txt`; picomatch never does. Normalize a path from outside before you match it. The walkers never see such names.
 
-A `\` in a path counts as a separator only on Windows. `matchDir` tells a walker whether a directory can hold matches, so it can skip whole subtrees. See [How a path is matched](./matching.md#in-paths-always-and-on-windows) and [Directory matching](./directory-matching.md).
+A `\` in a path counts as a separator only on Windows. `matchDir` tells a walker whether a directory can hold matches, so it can skip whole subtrees. See [Matching paths](./matching.md#separators) and [Directory matching](./directory-matching.md).
 
 ## Summary
 
 Of these tools, picomatch is the closest. globstar is stricter about input (patterns must use `/`), treats directory matching as a first-class operation, and is stricter about syntax errors: an unclosed class or brace is always an error, never silently turned into literal text.
 
-Spec: [GLOB_SPEC Appendix A](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+---
+
+The measured details are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) Appendix A, and for the walkers in [WALKER_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/WALKER_SPEC.md) §11.

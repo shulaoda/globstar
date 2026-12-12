@@ -1,92 +1,124 @@
-# Multi-pattern matchers
+# Several patterns
 
-A list of patterns compiles into one matcher that answers with boolean OR: a path matches when any member matches. This page covers what the union means, how negated members behave in each language, and how directory verdicts combine.
+Every API takes a list of patterns as well as a single one. A list compiles into one matcher, which is faster than testing the patterns one by one.
 
-## One matcher, OR semantics
+## A list means "any of these"
+
+A path matches a list when it matches at least one pattern in it.
 
 ::: code-group
 
 ```js [JavaScript]
-import { globstar, compileMatcher } from "@globstar/core";
+import { globstar } from "@globstar/core";
 
-const isDoc = globstar(["**/*.md", "docs/**"]);
-isDoc("README.md"); // true
-isDoc("docs/assets/logo.svg"); // true
-isDoc("src/index.ts"); // false
-
-const m = compileMatcher(["src/**/*.ts", "docs/**/*.md"]);
+const isDocs = globstar(["**/*.md", "docs/**"]);
+isDocs("README.md"); // true
+isDocs("docs/assets/logo.svg"); // true
+isDocs("src/index.ts"); // false
 ```
 
 ```rust [Rust]
 use globstar::Glob;
 
-let glob = Glob::union(["**/*.md", "docs/**"])?;
-assert!(glob.is_match(b"README.md"));
-assert!(glob.is_match(b"docs/assets/logo.svg"));
-assert!(!glob.is_match(b"src/index.ts"));
+let is_docs = Glob::union(["**/*.md", "docs/**"])?;
+assert!(is_docs.is_match(b"README.md"));
+assert!(is_docs.is_match(b"docs/assets/logo.svg"));
+assert!(!is_docs.is_match(b"src/index.ts"));
 ```
 
 :::
 
-The union is OR, never AND. There is no API that tells you _which_ member matched; the matcher answers the boolean questions only (`match`, `matchDir`, `staticPrefixes`). A pattern given twice counts once. In Rust the union is an ordinary `Glob`, not a separate set type.
+| Patterns            | Path         | Match? |
+| ------------------- | ------------ | :----: |
+| `src/**` `tests/**` | `tests/a.ts` |   ✓    |
+| `src/**` `tests/**` | `docs/a.md`  |   ✗    |
+| `*.js` `*.ts`       | `app.ts`     |   ✓    |
 
-Spec: [GLOB_SPEC §16.1](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+The matcher says whether a path matches, not which pattern matched it. A pattern that appears twice counts once.
 
-## Negated members
+## `!` in a list {#in-a-list}
 
-A leading `!` makes a pattern match everything its body does not. In a union the member contributes its _complement_ to the OR; it does not subtract from the other members.
+A `!` pattern means something different in a walker and in the matcher. This is the one place where the two differ.
+
+**In a walker**, a `!` pattern leaves files out, as in most glob tools:
 
 ```js
-const m = globstar(["src/**", "!src/**/*.test.ts"]);
-m("src/a.ts"); // true: matches src/**
-m("src/a.test.ts"); // true: matches src/**
-m("lib/x.js"); // true: matches the complement of src/**/*.test.ts
+import { glob } from "@globstar/walk";
+
+await glob(["src/**", "!**/*.test.ts"]); // the files in src, without the tests
 ```
 
-The two languages treat this differently:
+**In the matcher**, a list is always "any of these", and a `!` pattern on its own matches everything except what it names. So in a list it adds paths instead of taking them away:
 
-- **JavaScript** accepts negated members and applies the rule above. `["src/**", "!src/**"]` matches every path.
-- **Rust** rejects a negated member in `Glob::union` with `GlobError::NegatedInUnion`, because the result is almost never intended.
+| Patterns                 | Path            | `compileMatcher` | `glob` |
+| ------------------------ | --------------- | :--------------: | :----: |
+| `src/**` `!**/*.test.ts` | `src/a.ts`      |        ✓         |   ✓    |
+| `src/**` `!**/*.test.ts` | `src/a.test.ts` |        ✓         |   ✗    |
+| `src/**` `!**/*.test.ts` | `lib/b.js`      |        ✓         |   ✗    |
 
-Include/exclude filtering belongs to the walker layer. `@globstar/walk` and `globstar-walk` split `!`-patterns out of the list into an ignore set, and that is the way to express "everything in `src`, except tests". See [Pattern syntax](./syntax.md) for how the leading `!` is counted.
+In JavaScript, `compileMatcher(["src/**", "!**/*.test.ts"])` matches `src/a.test.ts` because `src/**` matches it, and `lib/b.js` because `!**/*.test.ts` matches it. That is almost never what you want, so Rust refuses a `!` pattern in a list: `Glob::union` returns the error `NegatedInUnion`.
 
-::: warning
-`["src/**", "!**/*.test.ts"]` as a matcher matches almost everything. Pass the list to a walker, or compile the include and exclude sets as two matchers and combine them yourself.
+To leave paths out with the matcher, compile two matchers and combine them:
+
+::: code-group
+
+```js [JavaScript]
+import { compileMatcher } from "@globstar/core";
+
+const include = compileMatcher(["src/**"]);
+const exclude = compileMatcher(["**/*.test.ts"]);
+const keep = (path) => include.match(path) && !exclude.match(path);
+
+keep("src/a.ts"); // true
+keep("src/a.test.ts"); // false
+keep("lib/b.js"); // false
+```
+
+```rust [Rust]
+use globstar::Glob;
+
+let include = Glob::union(["src/**"])?;
+let exclude = Glob::union(["**/*.test.ts"])?;
+let keep = |path: &[u8]| include.is_match(path) && !exclude.is_match(path);
+
+assert!(keep(b"src/a.ts"));
+assert!(!keep(b"src/a.test.ts"));
+assert!(!keep(b"lib/b.js"));
+```
+
 :::
 
-## Directory verdicts on a union
+The walkers do exactly this, and one thing more: a folder that `exclude` matches leaves out everything inside it. See [Finding files](./walking.md#leave-files-out).
 
-`matchDir` is computed on the union, not per member and then merged by hand. The rule is conservative in the direction a walker needs:
+## Folders and starting points
 
-- The union _may match below_ a directory if any member may.
-- The union _matches_ a directory if any member matches it.
-- The union _matches all below_ when the members together cover every path below, even when no single member does.
+`matchDir` and `staticPrefixes` work on the whole list, not pattern by pattern.
 
-| Patterns             | Directory | Verdict      | Why                                             |
-| -------------------- | --------- | ------------ | ----------------------------------------------- |
-| `src/**`, `tests/**` | `lib`     | `Pruned`     | No member can match under `lib`.                |
-| `src/**`, `tests/**` | `src`     | `DescendAll` | `src/**` alone covers everything below (`dot`). |
-| `a/*`                | `a`       | `Descend`    | Only the children of `a` match.                 |
-| `a/*/**`             | `a`       | `Descend`    | Only paths two or more levels down match.       |
-| `a/*`, `a/*/**`      | `a`       | `DescendAll` | Together they cover every path below `a`.       |
+- A folder **may hold matches** when any pattern may match something inside it.
+- A folder is **covered** when the patterns together match everything inside it, even when no single pattern does.
 
-Pruning is safe only when every member says `Pruned`. See [Directory matching](./directory-matching.md) for what each verdict means to an include list and to an exclude list.
+| Patterns            | Folder | Verdict      | Why                                       |
+| ------------------- | ------ | ------------ | ----------------------------------------- |
+| `src/**` `tests/**` | `lib`  | `Pruned`     | no pattern matches anything in `lib`      |
+| `src/**` `tests/**` | `src`  | `DescendAll` | `src/**` matches everything in `src`      |
+| `a/*`               | `a`    | `Descend`    | only the names right inside `a` match     |
+| `a/*` `a/*/**`      | `a`    | `DescendAll` | together they match everything inside `a` |
 
-Spec: [GLOB_SPEC §16.2](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
-
-## Static prefixes of a union
-
-`staticPrefixes()` returns each member's own literal heads (each expansion's literal head up to its last whole segment), shortest first, with prefixes covered by a shorter one removed. What the union shares does not shorten them: `["node_modules/react/package.json", "node_modules/vue/package.json"]` gives both full paths. A member that can match at the root (such as `**/*.ts`) makes the whole list the single empty prefix.
+`staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there:
 
 ```js
-compileMatcher(["src/**/*.ts", "docs/**/*.md"]).staticPrefixes(); // src, docs
-compileMatcher(["src/**/*.ts", "**/*.md"]).staticPrefixes(); // "" (the root)
+compileMatcher(["src/**/*.ts", "docs/**/*.md"]).staticPrefixes(); // ["src", "docs"]
+compileMatcher(["src/**/*.ts", "**/*.md"]).staticPrefixes(); // [""], the top folder
 ```
+
+[Directory matching](./directory-matching.md) explains both.
 
 ## Errors
 
-- An empty list fails with `EmptyPatternSet` in both languages.
-- Any member that fails to compile fails the whole union: Rust wraps the member's error in `InMember { index, error }`, JS adds `index` to it. A list of members that each compile compiles: the members share no budget.
-- Rust: a `!`-member fails with `NegatedInUnion`, which carries the member's index and text.
+- An empty list is an error: `EmptyPatternSet`.
+- If one pattern does not compile, the whole list fails, and the error says which pattern: JavaScript adds `index` to the error, and Rust returns `InMember { index, error }`.
+- Patterns in a list do not share a size limit: a list of patterns that each compile always compiles.
 
-Spec: [GLOB_SPEC §6, §16](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+---
+
+The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §16, and the walkers' `!` in [WALKER_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/WALKER_SPEC.md) §4.2.

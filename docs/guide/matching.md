@@ -1,220 +1,180 @@
-# How a path is matched
+# Matching paths
 
-This page explains what "match" means in globstar: the whole path must fit the pattern, how `/` and `\` are treated, what the two options `dot` and `caseInsensitive` change, and the exact rules for names that start with a dot. Everything here holds for both the Rust crate `globstar` and the JS package `@globstar/core`.
+The matcher answers one question: does this path match this pattern? It compares text only and never looks at the disk. This page covers what counts as a match, how `/` and `\` are read, and the two options.
 
 ## The whole path must match
 
-A pattern matches a path only when the pattern covers every byte of the path, from the first to the last. There is no "contains" or substring search, as in `grep`. Since `*` never crosses a `/`, `*.ts` only matches a path that has no `/` at all.
+A pattern has to cover the path from its first character to its last. It is never searched for inside a path.
 
 | Pattern        | Path             | Match? |
-| -------------- | ---------------- | ------ |
-| `src/*.ts`     | `src/main.ts`    | yes    |
-| `*.ts`         | `src/main.ts`    | no     |
-| `main`         | `src/main.ts`    | no     |
-| `README.md`    | `docs/README.md` | no     |
-| `**/README.md` | `docs/README.md` | yes    |
+| -------------- | ---------------- | :----: |
+| `src/*.ts`     | `src/main.ts`    |   ✓    |
+| `*.ts`         | `src/main.ts`    |   ✗    |
+| `main`         | `src/main.ts`    |   ✗    |
+| `README.md`    | `docs/README.md` |   ✗    |
+| `**/README.md` | `docs/README.md` |   ✓    |
 
-To match a name at any depth, start the pattern with `**/`. See [The `**` wildcard](./globstar.md).
+To match a name at any depth, start the pattern with `**/`.
 
-Spec: [GLOB_SPEC §14.1](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+## Paths are just text
 
-## Paths are strings
-
-The matcher never looks at the file system. It does not resolve `.` or `..`, follow symlinks, or add the current directory. `./src/a.ts` and `src/a.ts` are different strings, so they can give different answers.
+The matcher does not clean paths up. It does not remove `./`, resolve `..` or follow links, so `./src/a.ts` and `src/a.ts` are different paths to it.
 
 | Pattern      | Path          | Options      | Match? |
-| ------------ | ------------- | ------------ | ------ |
-| `src/a.ts`   | `./src/a.ts`  |              | no     |
-| `src/*/a.ts` | `src/../a.ts` |              | yes    |
-| `src/*/a.ts` | `src/../a.ts` | `dot: false` | no     |
+| ------------ | ------------- | ------------ | :----: |
+| `src/a.ts`   | `./src/a.ts`  |              |   ✗    |
+| `src/*/a.ts` | `src/../a.ts` |              |   ✓    |
+| `src/*/a.ts` | `src/../a.ts` | `dot: false` |   ✗    |
 
 ::: warning `*` can match `..`
-With the default `dot: true`, `*` matches the names `.` and `..` like any other name. So `src/*/a.ts` matches `src/../a.ts`, a file that is not inside `src` at all. If paths come from users, clean them up (for example with `path.normalize`) before you match.
+With the default `dot: true`, `*` matches the names `.` and `..` like any others. So `src/*/a.ts` matches `src/../a.ts`, a file that is not in `src` at all. Clean up paths that come from users (for example with `path.normalize`) before you match them.
 :::
 
-Spec: [GLOB_SPEC §14.2](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+## `/` and `\` {#separators}
 
-## Path separators
+**In a pattern**, `/` is the only separator, on every platform, and `\` is always an escape. So the pattern `src\main.ts` matches `srcmain.ts`, not `src/main.ts`. Change `\` to `/` in patterns written for Windows before you compile them.
 
-### In patterns, only `/`
-
-Inside a pattern, `/` is the only separator, on every platform. `\` is always the escape character, never a separator. So the pattern `src\main.ts` does not match `src/main.ts`: `\m` is just a literal `m`, and the pattern matches the path `srcmain.ts`.
-
-If your tool takes patterns written with Windows `\` separators, change them to `/` before you compile them. An escaped slash (`\/`) is a compile error, see [Errors](./errors.md).
-
-Spec: [GLOB_SPEC §2.2](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
-
-### In paths, `/` always and `\` on Windows
-
-A path may use `/` on every platform. On Windows, `\` in a path also counts as a separator. Rust decides this with `std::path::is_separator`. JS treats `\` as a separator when `process.platform` is `"win32"`; where there is no `process` (for example in a browser), only `/` counts.
+**In a path**, `/` is a separator everywhere, and `\` is one too on Windows. In JavaScript the matcher checks `process.platform`; where there is no `process`, as in a browser, only `/` counts.
 
 | Pattern       | Path           | macOS / Linux | Windows |
-| ------------- | -------------- | ------------- | ------- |
-| `src/*.ts`    | `src\main.ts`  | no            | yes     |
-| `src/**/*.ts` | `src\lib\a.ts` | no            | yes     |
-| `*.ts`        | `src\main.ts`  | yes           | no      |
+| ------------- | -------------- | :-----------: | :-----: |
+| `src/*.ts`    | `src\main.ts`  |       ✗       |    ✓    |
+| `src/**/*.ts` | `src\lib\a.ts` |       ✗       |    ✓    |
+| `*.ts`        | `src\main.ts`  |       ✓       |    ✗    |
 
-The last row shows the cost: on macOS and Linux, `\` is an ordinary byte in a file name, so `*` can match it. The matcher does not rewrite `\` to `/`; it only treats it as a separator. If you need the same answer on every platform, convert paths to `/` before matching.
-
-Spec: [GLOB_SPEC §2.2, §14.2](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
-
-### Repeated separators
-
-Each `/` in a pattern matches exactly one separator in the path. Paths with `//` are not cleaned up for you.
-
-| Pattern       | Path           | Match? |
-| ------------- | -------------- | ------ |
-| `src/*.ts`    | `src//main.ts` | no     |
-| `a//b`        | `a//b`         | yes    |
-| `a//b`        | `a/b`          | no     |
-| `src/**/*.ts` | `src//main.ts` | yes    |
-
-There are two exceptions, both about `**`. A `/` next to `**` (as in `/**/`) accepts one or more separators. A pattern that starts with `**/` also accepts any separators at the start of the path, so it matches absolute and UNC paths too:
-
-| Pattern        | Path                       | Match? |
-| -------------- | -------------------------- | ------ |
-| `**/*.ts`      | `/home/me/src/a.ts`        | yes    |
-| `**/README.md` | `//server/share/README.md` | yes    |
-| `src/**/*.ts`  | `/repo/src/a.ts`           | no     |
-
-Spec: [GLOB_SPEC §9.4, §9.5](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
-
-### Trailing separators
-
-A `/` at the end of a path is a real byte, and the pattern must match it like any other.
-
-| Pattern  | Path   | Match? |
-| -------- | ------ | ------ |
-| `src`    | `src/` | no     |
-| `src/`   | `src/` | yes    |
-| `src/`   | `src`  | no     |
-| `src/**` | `src/` | yes    |
-| `src/**` | `src`  | no     |
-
-`src/**` needs the `src/` prefix, so it does not match `src` itself. File systems usually return directory paths without a trailing `/`. To ask whether a directory may hold matches, see [Directory matching](./directory-matching.md).
-
-Spec: [GLOB_SPEC §9.2, §14.2](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+On macOS and Linux, `\` is an ordinary character that a file name may hold, so `*` matches it. To get the same answer on every platform, change `\` to `/` in paths before you match them.
 
 ## Options
 
-There are exactly two options. Every syntax feature (braces, `**`, classes, `!`) is always on.
+There are two options, and every part of the syntax is always on.
 
-| Option           | JS                | Rust               | Default | What it changes                              |
-| ---------------- | ----------------- | ------------------ | ------- | -------------------------------------------- |
-| dot              | `dot`             | `dot`              | `true`  | May wildcards match a leading `.` in a name? |
-| case-insensitive | `caseInsensitive` | `case_insensitive` | `false` | Fold ASCII `A-Z` / `a-z` when comparing      |
+| Option                                          | Default | What it does                                       |
+| ----------------------------------------------- | ------- | -------------------------------------------------- |
+| `dot`                                           | `true`  | Lets wildcards match a `.` at the start of a name. |
+| `caseInsensitive` (in Rust, `case_insensitive`) | `false` | Makes upper and lower case ASCII letters match.    |
 
-```js
+::: code-group
+
+```js [JavaScript]
 import { compileMatcher } from "@globstar/core";
 
 const m = compileMatcher("src/**/*.ts", { dot: false, caseInsensitive: true });
 m.match("SRC/lib/a.TS"); // true
+m.match("src/.cache/a.ts"); // false
 ```
 
-```rust
+```rust [Rust]
 use globstar::{CompileOptions, Glob};
 
 let opts = CompileOptions::default().dot(false).case_insensitive(true);
 let glob = Glob::new_with("src/**/*.ts", opts)?;
+assert!(glob.is_match(b"SRC/lib/a.TS"));
+assert!(!glob.is_match(b"src/.cache/a.ts"));
 ```
+
+:::
 
 ### `dot`
 
-When `dot` is `false`, a name that starts with `.` is hidden from wildcards. You must write the dot yourself to match it. The exact rules are in [Dot protection, precisely](#dot-protection-precisely).
-
-The matcher default is `dot: true`. The matcher only compares strings, and "hidden files" is a file system habit, not part of the pattern language. The file system walkers (`@globstar/walk`, `globstar-walk`) default to `dot: false`, like bash and picomatch.
+With `dot: false`, names that start with `.` are hidden from wildcards: write the dot yourself to match one.
 
 | Pattern       | Path              | Options      | Match? |
-| ------------- | ----------------- | ------------ | ------ |
-| `*`           | `.env`            |              | yes    |
-| `*`           | `.env`            | `dot: false` | no     |
-| `.*`          | `.env`            | `dot: false` | yes    |
-| `*.txt`       | `.txt`            | `dot: false` | no     |
-| `**/*`        | `a/.b`            | `dot: false` | no     |
-| `src/**/*.ts` | `src/.cache/a.ts` | `dot: false` | no     |
+| ------------- | ----------------- | ------------ | :----: |
+| `*`           | `.env`            |              |   ✓    |
+| `*`           | `.env`            | `dot: false` |   ✗    |
+| `.*`          | `.env`            | `dot: false` |   ✓    |
+| `*.txt`       | `.txt`            | `dot: false` |   ✗    |
+| `src/**/*.ts` | `src/.cache/a.ts` | `dot: false` |   ✗    |
+| `**/.env`     | `app/.env`        | `dot: false` |   ✓    |
 
-Spec: [GLOB_SPEC §3.1](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+The matcher's default is `true`, because to text a `.` is a character like any other. The walkers default to `false`, like shells.
 
 ### `caseInsensitive`
 
-When `caseInsensitive` (Rust: `case_insensitive`) is `true`, ASCII letters match their other case. Only `A-Z` and `a-z` fold. Other bytes, such as `É` and `é`, must be equal. The default is `false` for the matcher and the walkers.
+With `caseInsensitive: true`, the ASCII letters `A`–`Z` and `a`–`z` match in either case. Other characters, such as `É` and `é`, must be the same.
 
 | Pattern     | Path        | Options                 | Match? |
-| ----------- | ----------- | ----------------------- | ------ |
-| `*.ts`      | `MAIN.TS`   |                         | no     |
-| `*.ts`      | `MAIN.TS`   | `caseInsensitive: true` | yes    |
-| `README.md` | `readme.md` | `caseInsensitive: true` | yes    |
-| `[A-Z]*.md` | `readme.md` | `caseInsensitive: true` | yes    |
-| `café.txt`  | `CAFÉ.txt`  | `caseInsensitive: true` | no     |
-| `café.txt`  | `CAFé.txt`  | `caseInsensitive: true` | yes    |
+| ----------- | ----------- | ----------------------- | :----: |
+| `*.ts`      | `MAIN.TS`   |                         |   ✗    |
+| `*.ts`      | `MAIN.TS`   | `caseInsensitive: true` |   ✓    |
+| `[A-Z]*.md` | `readme.md` | `caseInsensitive: true` |   ✓    |
+| `café.txt`  | `CAFÉ.txt`  | `caseInsensitive: true` |   ✗    |
+| `café.txt`  | `CAFé.txt`  | `caseInsensitive: true` |   ✓    |
 
-The option changes only how bytes are compared, never how the pattern is read. `[a-A]` is still an `InvalidRange` error with the option on, because `a` comes after `A` in byte order. If you need full Unicode case folding, normalize both the pattern and the path yourself (for example, lowercase both) before you match.
+For full Unicode case folding, lowercase both the pattern and the path yourself before you match.
 
-Spec: [GLOB_SPEC §13](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+## Edge cases
 
-### No other options
+### Several `/` in a row
 
-There is no switch to turn off braces or `**`, and none for Unicode case folding. Escapes cover the first need: `\{a,b\}` matches the literal `{a,b}`. For Unicode case, normalize the strings before matching.
+Each `/` in a pattern matches exactly one `/`. Paths with `//` are not cleaned up.
 
-Spec: [GLOB_SPEC §3.3](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+| Pattern       | Path           | Match? |
+| ------------- | -------------- | :----: |
+| `src/*.ts`    | `src//main.ts` |   ✗    |
+| `a//b`        | `a//b`         |   ✓    |
+| `src/**/*.ts` | `src//main.ts` |   ✓    |
 
-## Dot protection, precisely
+The exception is a `/` next to a `**`, which takes a run of them; see [The `**` wildcard](./globstar.md#several-in-a-row).
 
-With `dot: false`, a `.` in the path is protected when it is the first byte of the path, or when the byte before it is a separator. In other words: a dot at the start of a name. A dot anywhere else is an ordinary byte.
+### A `/` at the end
 
-| In the pattern                                  | Can it match a protected `.`?                       |
-| ----------------------------------------------- | --------------------------------------------------- |
-| `*`                                             | No                                                  |
-| `?`                                             | No                                                  |
-| `[^x]` or `[!x]`                                | No                                                  |
-| a literal `.` (or `\.`)                         | Yes                                                 |
-| a class that lists `.`, such as `[.]`, `[a-z.]` | Yes                                                 |
-| `**`                                            | Not itself; each name it passes over obeys the rule |
+A `/` at the end of a path is part of it, like any other character.
+
+| Pattern  | Path   | Match? |
+| -------- | ------ | :----: |
+| `src`    | `src/` |   ✗    |
+| `src/`   | `src/` |   ✓    |
+| `src/`   | `src`  |   ✗    |
+| `src/**` | `src/` |   ✓    |
+| `src/**` | `src`  |   ✗    |
+
+To ask whether a folder can hold matches, use [directory matching](./directory-matching.md).
+
+### Which dots `dot: false` hides
+
+A `.` is hidden when it starts a name: it is the first character of the path, or it comes right after a separator. A `.` anywhere else is ordinary.
+
+| In the pattern                        | Can it match a hidden `.`?                          |
+| ------------------------------------- | --------------------------------------------------- |
+| `*`, `?`, `[!x]`, `[^x]`              | no                                                  |
+| a written `.` (or `\.`)               | yes                                                 |
+| a class that lists `.`, such as `[.]` | yes                                                 |
+| `**`                                  | no: it does not go into a name that starts with `.` |
 
 | Pattern       | Path              | Options      | Match? |
-| ------------- | ----------------- | ------------ | ------ |
-| `?env`        | `.env`            | `dot: false` | no     |
-| `[!x]env`     | `.env`            | `dot: false` | no     |
-| `[.]env`      | `.env`            | `dot: false` | yes    |
-| `src/**`      | `src/.git/config` | `dot: false` | no     |
-| `src/.git/**` | `src/.git/config` | `dot: false` | yes    |
-| `**/.env`     | `app/.env`        | `dot: false` | yes    |
-| `file?txt`    | `file.txt`        | `dot: false` | yes    |
-| `*`           | `..`              | `dot: false` | no     |
-| `.*`          | `..`              | `dot: false` | yes    |
+| ------------- | ----------------- | ------------ | :----: |
+| `?env`        | `.env`            | `dot: false` |   ✗    |
+| `[.]env`      | `.env`            | `dot: false` |   ✓    |
+| `src/**`      | `src/.git/config` | `dot: false` |   ✗    |
+| `src/.git/**` | `src/.git/config` | `dot: false` |   ✓    |
+| `file?txt`    | `file.txt`        | `dot: false` |   ✓    |
+| `*`           | `..`              | `dot: false` |   ✗    |
+| `.*`          | `..`              | `dot: false` |   ✓    |
 
-`file?txt` matches because that `.` is not at the start of a name. On Windows a dot right after `\` is protected too, since `\` is a separator there. The names `.` and `..` are plain bytes: with `dot: false`, `*` matches neither, but `.*` matches both, because the literal `.` takes the first dot and `*` may take the rest.
+On Windows, a `.` right after `\` is hidden too, since `\` is a separator there.
 
-Spec: [GLOB_SPEC §12](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+### Bytes, not characters
 
-## Multi-byte characters
-
-Matching works on bytes. A pattern and a JS path are compared as UTF-8 bytes; a Rust path is a `&[u8]`, so even names that are not valid UTF-8 work. `?` matches exactly one byte, not one character. A non-ASCII character takes two to four bytes, so one `?` cannot match it. `*` has no such problem.
+Paths are matched as UTF-8 bytes. `?` takes one byte, and a character outside ASCII takes two to four, so one `?` does not match it. `*` has no such problem. A Rust path is a `&[u8]`, so names that are not valid UTF-8 work too.
 
 | Pattern  | Path      | Match? |
-| -------- | --------- | ------ |
-| `?.txt`  | `é.txt`   | no     |
-| `??.txt` | `é.txt`   | yes    |
-| `?.md`   | `日.md`   | no     |
-| `???.md` | `日.md`   | yes    |
-| `*.md`   | `日本.md` | yes    |
+| -------- | --------- | :----: |
+| `?.txt`  | `é.txt`   |   ✗    |
+| `??.txt` | `é.txt`   |   ✓    |
+| `???.md` | `日.md`   |   ✓    |
+| `*.md`   | `日本.md` |   ✓    |
 
-Spec: [GLOB_SPEC §14.3](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+### A leading `!` and the options
 
-## Leading `!` and the options
+The options apply to the rest of the pattern first, and then `!` turns the answer around. So with `dot: false`, `!*` matches `.env`: `*` does not match it, and `!` turns that around.
 
-A leading `!` flips the result of the rest of the pattern. It is always on; no option turns it off. The options apply to the rest of the pattern first, and then `!` flips that answer. To match a name that really starts with `!`, escape it: `\!important.md`.
+| Pattern | Path   | Options                 | Match? |
+| ------- | ------ | ----------------------- | :----: |
+| `!*`    | `.env` |                         |   ✗    |
+| `!*`    | `.env` | `dot: false`            |   ✓    |
+| `!*.TS` | `a.ts` | `caseInsensitive: true` |   ✗    |
 
-| Pattern      | Path        | Options                 | Match? |
-| ------------ | ----------- | ----------------------- | ------ |
-| `!*.test.ts` | `a.test.ts` |                         | no     |
-| `!*.test.ts` | `a.ts`      |                         | yes    |
-| `!*`         | `.env`      |                         | no     |
-| `!*`         | `.env`      | `dot: false`            | yes    |
-| `!*.TS`      | `a.ts`      | `caseInsensitive: true` | no     |
+---
 
-::: warning `dot: false` makes `!` patterns match dotfiles
-With `dot: false`, `*` cannot match `.env`, so `!*` does match it. A `!` pattern flips the hidden names too. For how `!` works inside a list of patterns, see [Multiple patterns](./multi-pattern.md).
-:::
-
-Spec: [GLOB_SPEC §11.4](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
+The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §2 (bytes and separators), §3 (options), §12 (dots), §13 (case) and §14 (matching a path).
