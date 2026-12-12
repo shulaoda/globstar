@@ -746,7 +746,7 @@ await check("a seed finds a name only as listed", async () => {
 
 if (process.platform === "win32") {
   await check("a drive-root or verbatim cwd gives paths Win32 opens", async () => {
-    const root = tmpTree("win-join", ["src/a.ts"]);
+    const root = fs.realpathSync.native(tmpTree("win-join", ["src/a.ts"]));
     const drive = path.parse(root).root;
     const below = path.relative(drive, root).split(path.sep).join("/");
     for (const out of [
