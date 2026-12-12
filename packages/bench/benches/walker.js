@@ -97,23 +97,31 @@ const PATTERNS_HUGE = [
   "src/**/*.spec.ts",
   "**/*.md",
 ];
-
-const opts = (root) => ({ cwd: root, dot: true, onlyFiles: true });
-const ownOpts = (root) => ({ cwd: root, dot: true });
+// The two sets above leave no folder to skip; these do.
+const SETS = {
+  "multi-small": [PATTERNS_SMALL, []],
+  "multi-huge": [PATTERNS_HUGE, []],
+  rooted: [["src/**/*.ts", "tests/**/*.ts"], []],
+  ignore: [
+    ["**/*.ts", "**/*.js"],
+    ["**/node_modules/**", "dist/**"],
+  ],
+};
 
 // Each walker must find what globstar's matcher picks from the tree's own
 // list before it is timed, or the bench stops.
 for (const shape of TREES) {
   const { root, paths } = buildTree(shape);
-  const sets = { "multi-small": PATTERNS_SMALL, "multi-huge": PATTERNS_HUGE };
-  for (const [label, patterns] of Object.entries(sets)) {
+  for (const [label, [patterns, ignore]] of Object.entries(SETS)) {
     const matcher = compileMatcher(patterns);
-    const want = paths.filter((p) => matcher.match(p)).length;
+    const skip = ignore.map((p) => compileMatcher(p));
+    const want = paths.filter((p) => matcher.match(p) && !skip.some((m) => m.match(p))).length;
+    const opts = { cwd: root, dot: true, onlyFiles: true, ignore };
     const walkers = {
-      globstar: () => glob(patterns, ownOpts(root)),
-      "fast-glob": () => fastGlob(patterns, opts(root)),
-      globby: () => globby(patterns, opts(root)),
-      tinyglobby: () => tinyGlob(patterns, opts(root)),
+      globstar: () => glob(patterns, { cwd: root, dot: true, ignore }),
+      "fast-glob": () => fastGlob(patterns, opts),
+      globby: () => globby(patterns, opts),
+      tinyglobby: () => tinyGlob(patterns, opts),
     };
     for (const [name, walk] of Object.entries(walkers)) {
       const got = (await walk()).length;

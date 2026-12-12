@@ -1,6 +1,7 @@
 //! Multi-pattern walks against globwalk and `ignore::WalkBuilder` on
 //! two tree scales (about 120 and 25K files) with a 4- and a
-//! 10-pattern set. `wax::walk` takes one pattern, so it is left out.
+//! 10-pattern set, which leave no folder to skip, a rooted set and an
+//! ignore list. `wax::walk` takes one pattern, so it is left out.
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use globstar::Glob;
@@ -66,6 +67,18 @@ const PATTERNS_HUGE: &[&str] = &[
     "**/*.md",
 ];
 
+/// `(label, patterns, ignore)`.
+const SETS: &[(&str, &[&str], &[&str])] = &[
+    ("multi-small", PATTERNS_SMALL, &[]),
+    ("multi-huge", PATTERNS_HUGE, &[]),
+    ("rooted", &["src/**/*.ts", "tests/**/*.ts"], &[]),
+    (
+        "ignore",
+        &["**/*.ts", "**/*.js"],
+        &["**/node_modules/**", "dist/**"],
+    ),
+];
+
 /// The tree's files, made again unless `.built` lists them and they are all
 /// there (the OS may clean a temp folder), three of them under dot folders
 /// so that a walker's `dot` shows.
@@ -118,20 +131,37 @@ fn build_tree(shape: &TreeShape) -> (PathBuf, Vec<String>) {
 
 /// Each walker must find what globstar's matcher picks from the tree's own
 /// list before it is timed, or the bench stops.
-fn bench_combo(c: &mut Criterion, scale: &TreeShape, label: &str, patterns: &[&str]) {
+fn bench_combo(
+    c: &mut Criterion,
+    scale: &TreeShape,
+    label: &str,
+    patterns: &[&str],
+    ignore: &[&str],
+) {
     let (root, paths) = build_tree(scale);
     let glob = Glob::union(patterns).unwrap();
-    let want = paths.iter().filter(|p| glob.is_match(p.as_bytes())).count();
+    let skip: Vec<Glob> = ignore.iter().map(|p| Glob::new(p).unwrap()).collect();
+    let want = paths
+        .iter()
+        .filter(|p| glob.is_match(p.as_bytes()) && !skip.iter().any(|g| g.is_match(p.as_bytes())))
+        .count();
+    // globwalk and the ignore crate take an ignore entry as a `!` pattern.
+    let all: Vec<String> = patterns
+        .iter()
+        .map(|p| p.to_string())
+        .chain(ignore.iter().map(|p| format!("!{p}")))
+        .collect();
     let globstar_walk = || {
         let opts = WalkOptions {
             dot: true,
+            ignore: black_box(ignore).iter().map(|p| p.to_string()).collect(),
             ..WalkOptions::new(&root)
         };
         let w = Walk::from_patterns(black_box(patterns), opts).unwrap();
         w.filter(|r| r.is_ok()).count()
     };
     let globwalk = || {
-        globwalk::GlobWalkerBuilder::from_patterns(&root, black_box(patterns))
+        globwalk::GlobWalkerBuilder::from_patterns(&root, black_box(&all))
             .build()
             .unwrap()
             .filter_map(|e| e.ok())
@@ -139,7 +169,7 @@ fn bench_combo(c: &mut Criterion, scale: &TreeShape, label: &str, patterns: &[&s
     };
     let ignore = || {
         let mut ob = OverrideBuilder::new(&root);
-        for p in patterns {
+        for p in &all {
             ob.add(black_box(p)).unwrap();
         }
         let ov = ob.build().unwrap();
@@ -167,8 +197,9 @@ fn bench_combo(c: &mut Criterion, scale: &TreeShape, label: &str, patterns: &[&s
 
 fn run(c: &mut Criterion) {
     for shape in TREE_SCALES {
-        bench_combo(c, shape, "multi-small", PATTERNS_SMALL);
-        bench_combo(c, shape, "multi-huge", PATTERNS_HUGE);
+        for &(label, patterns, ignore) in SETS {
+            bench_combo(c, shape, label, patterns, ignore);
+        }
     }
 }
 

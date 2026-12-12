@@ -49,12 +49,9 @@ const BASE_ENV = Object.fromEntries(
 const SINGLE_PATTERNS = PATTERNS.map(([label]) => label);
 const MULTI_SETS = PATTERN_SETS.map(([label]) => label);
 
-const WALKER_LABELS = [
-  "small_multi-small",
-  "small_multi-huge",
-  "large_multi-small",
-  "large_multi-huge",
-];
+const WALKER_LABELS = ["small", "large"].flatMap((scale) =>
+  ["multi-small", "multi-huge", "rooted", "ignore"].map((set) => `${scale}_${set}`),
+);
 
 let failed = false;
 
@@ -568,8 +565,14 @@ and globwalk and ignore do not, though the trees hold none.
 | \`small\` | ~120 | 1 area × 5 modules × 1 sub; 5 tests; 5 pkgs × 5 files; 10 dist chunks |
 | \`large\` | ~25,000 | 5 areas × 50 modules × 10 subs; 200 tests; 200 pkgs × 30 files; 500 dist chunks |
 
-Two pattern sets per scale: \`multi-small\` (4 patterns) and
-\`multi-huge\` (10 patterns).
+Four pattern sets per scale. \`multi-small\` (4 extensions anywhere) and
+\`multi-huge\` (10 patterns, three of them anywhere) leave no folder to
+skip, so every walker reads the whole tree; \`rooted\`
+(\`src/**/*.ts\`, \`tests/**/*.ts\`) lets a walker start in the two
+folders, and \`ignore\` (\`**/*.ts\`, \`**/*.js\` without
+\`**/node_modules/**\` and \`dist/**\`) lets it pass over the two folders
+the ignore list covers. The ignore list goes to each walker's own option,
+or as \`!\` patterns to globwalk and ignore, which take it that way.
 `);
 
 sections.push(`## Single-pattern matcher
