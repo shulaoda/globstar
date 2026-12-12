@@ -3,26 +3,23 @@ layout: home
 
 hero:
   name: globstar
-  text: One glob dialect for Rust and JavaScript
-  tagline: A Rust crate and a JavaScript package that match byte for byte, with a directory verdict for walkers.
+  text: Glob patterns for Rust and JavaScript
+  tagline: Find files and match paths with one set of rules. The Rust crate and the npm package give the same answer for every path.
   actions:
     - theme: brand
       text: Get started
       link: /guide/getting-started
     - theme: alt
-      text: Playground
+      text: Try it in the playground
       link: /playground
-    - theme: alt
-      text: Pattern syntax
-      link: /guide/syntax
 
 features:
-  - title: One dialect, two implementations
-    details: The Rust crate is the canonical implementation. A shared corpus and a differential fuzzer hold the JavaScript package to the same answers.
-  - title: Directory verdicts
-    details: match_dir tells a walker whether a directory matches, whether anything below it may, and whether everything below it does. static_prefixes says where a walk can start.
-  - title: No dependencies
-    details: Pure string matching in both languages, with no filesystem access. The playground on this site runs the published package in the browser.
-  - title: Specified
-    details: Every rule is written down in GLOB_SPEC, and a behavior counts as stable once the shared corpus has a row for it that both implementations pass.
+  - title: Same answer in both languages
+    details: Write a pattern once. The Rust crate and the JavaScript package agree on every path, so a tool that uses both never gets two different lists of files.
+  - title: Finds files without reading everything
+    details: The walker starts where your pattern starts and skips folders that cannot hold a match. <code>src/**/*.ts</code> begins in <code>src</code> and never reads the rest of the project.
+  - title: Rules you can predict
+    details: <code>*</code> stays inside one folder, <code>**</code> crosses folders, and every rule is written down. A pattern that cannot work stops with an error that points at the problem.
+  - title: Safe with any pattern
+    details: No dependencies and no backtracking. Matching takes at most the path's length times the pattern's, so no pattern can make it hang.
 ---

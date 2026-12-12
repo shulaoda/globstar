@@ -7,3 +7,57 @@
 .vp-doc table code {
   white-space: nowrap;
 }
+
+/* The home hero holds code where the theme expects a logo: below the
+   text, and beside it once the page is wide enough for both. */
+.VPHero.has-image .image {
+  order: 2;
+  margin: 40px 0 0;
+}
+
+.VPHero.has-image .image-container {
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+  transform: none;
+}
+
+.VPHero.has-image .image-bg {
+  display: none;
+}
+
+.hero-code {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.hero-code div[class*="language-"] {
+  margin-bottom: 0;
+}
+
+@media (min-width: 960px) and (max-width: 1279px) {
+  .VPHero.has-image .container {
+    flex-direction: column;
+  }
+
+  .VPHero.has-image .main {
+    width: auto;
+  }
+
+  .VPHero.has-image .image-container {
+    margin: 0;
+  }
+}
+
+@media (min-width: 1280px) {
+  .VPHero.has-image .image {
+    flex: 1;
+    min-width: 0;
+    margin: 0 0 0 48px;
+  }
+
+  .VPHero.has-image .main {
+    flex-shrink: 1;
+  }
+}
