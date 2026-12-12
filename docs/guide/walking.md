@@ -194,6 +194,8 @@ A `!` pattern leaves out any folder it matches, with everything inside. `!**/*.l
 
 The fixed start of a pattern, such as `src` in `src/**/*.ts`, is opened as written. Disks on macOS and Windows ignore case by default, so `SRC/*.ts` opens the folder `src` there, and the paths you get back say `SRC`. That also lets a pattern get past an exclude spelled in another case: `.GIT/config` reaches `.git/config` past `!**/.git/**`. If your exclude list must hold against patterns written by others, walk with `caseInsensitive: true`.
 
+The Rust walker opens the start of a pattern that ends in `/` as well, since it returns folders. So it can return one file under two spellings: with `caseInsensitive: true`, `["b/x/", "B/X/f"]` returns `B/X/f` and `b/x/f` on such a disk, while JavaScript returns `B/X/f` only.
+
 On a disk that respects case (Linux), `caseInsensitive: true` does not help the start of a pattern find a folder: `SRC/*.ts` finds nothing when the folder is `src`. Write the start in the folder's case, or as a class: `[Ss][Rr][Cc]/*.ts`.
 
 ---

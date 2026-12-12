@@ -2,7 +2,7 @@
 
 **Status.** This document defines the filesystem walker of globstar, built on the matcher of [GLOB_SPEC.md](./GLOB_SPEC.md). It is normative. The pattern language, matching and directory matching are defined there. This document defines what the walker adds: its inputs, the preprocessing of patterns, the traversal, the output and the errors.
 
-**Packages.** The walker is the JS package `@globstar/walk`. The Rust crate `globstar-walk` follows the same rules for the preprocessing (§4), the base directory (§5), the per-entry rule (§6.1) and seeding (§7). Its interface is its own: an iterator that yields the directories that match as well as the files, and that yields an I/O error in place and walks on.
+**Packages.** The walker is the JS package `@globstar/walk`. The Rust crate `globstar-walk` follows the same rules for the preprocessing (§4), the base directory (§5), the per-entry rule (§6.1) and seeding (§7). Its interface is its own: an iterator that yields the directories that match as well as the files, and that yields an I/O error in place and walks on. Since it yields directories, it keeps the patterns that end in `/` in its positive set (§4.4) and seeds from their prefixes as well, so where a seed and a walk from `cwd` see different things (**Case** in §7, §9.4) it can return what the JS walker does not: a file under a second spelling, or an `Io` error.
 
 **Conventions.** Every sentence states what the walker does. Paragraphs headed *Remark* are informative.
 
