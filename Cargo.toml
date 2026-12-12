@@ -9,13 +9,13 @@ members = [
 ]
 
 [workspace.package]
-version = "0.0.7"
+version = "0.0.8"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/shulaoda/globstar"
 
 [workspace.dependencies]
-globstar = { path = "crates/globstar", version = "0.0.7" }
+globstar = { path = "crates/globstar", version = "0.0.8" }
 
 [profile.release]
 lto = "thin"
