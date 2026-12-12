@@ -29,7 +29,41 @@ fn slowness() -> f64 {
     })
 }
 
+fn cpu_probe() -> Duration {
+    let start = Instant::now();
+    let mut h: u32 = 0;
+    for i in 0..5_000_000u32 {
+        h = (h ^ i).wrapping_mul(0x9e37_79b1).wrapping_add(h >> 7);
+    }
+    let mut a: Vec<u32> = (0..50_000u32)
+        .map(|i| i.wrapping_mul(0x9e37_79b1) % 1_000_003)
+        .collect();
+    a.sort_unstable();
+    std::hint::black_box((h, a));
+    start.elapsed()
+}
+
+fn alloc_probe() -> Duration {
+    let start = Instant::now();
+    let mut v: Vec<String> = (0..100_000u32)
+        .map(|i| format!("{}/[{:04x}]x", i % 7, i.wrapping_mul(2_654_435_761) >> 16))
+        .collect();
+    v.sort();
+    let m: std::collections::HashMap<&str, usize> =
+        v.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect();
+    std::hint::black_box(m.len());
+    start.elapsed()
+}
+
 fn within(took: Duration, bound_ms: u64, what: &str) {
+    let (c, a) = (cpu_probe(), alloc_probe());
+    eprintln!(
+        "TIMING {what}: took {:.0} ms, bound {bound_ms} x{:.2}, fresh cpu {:.0} ms, fresh alloc {:.0} ms",
+        took.as_secs_f64() * 1000.0,
+        slowness(),
+        c.as_secs_f64() * 1000.0,
+        a.as_secs_f64() * 1000.0
+    );
     let bound = bound_ms as f64 * slowness();
     assert!(
         took.as_secs_f64() * 1000.0 < bound,

@@ -63,6 +63,8 @@ jobs:
         with:
           node-version: 26
       - run: pnpm install --frozen-lockfile
+      - run: for i in 1 2 3; do cargo test -p globstar --test glob -- --nocapture 2>&1 | grep TIMING; echo ROUND; done; true
+        shell: bash
       - run: cargo test --workspace
       # Every `packages/*/tests/*.mjs` is a suite, run as its own process,
       # one at a time (some time themselves).
