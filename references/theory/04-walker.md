@@ -138,5 +138,6 @@ The walk reads each directory it enters once per route to it, and makes one `sta
 | `Links`, `Link`, `link_to_descend`, `opens_as_another`, `listed`, `win32_rewrites`, `nothing_there`, `gone` | `crates/globstar-walk/src/lib.rs` |
 | `WalkOptions`, `DirEntry`, `WalkError`                                                            | `options.rs`, `entry.rs`, `error.rs`   |
 | `glob`, `globSync`, `prepare`, `initFromPrefixes`, `processDirents`                               | `packages/globstar-walk/src/walk.js`   |
-| `normalizePattern`, `splitBangs`, `compileUnion`, `checkLength`, `listing`, `readEachEntry` | `packages/globstar-walk/src/walk.js`  |
+| `compileUnion`, `checkLength`, `listing`, `readEachEntry`                                         | `packages/globstar-walk/src/walk.js`   |
+| `normalizeOptions`, `normalizePattern`, `splitBangs`                                              | `packages/globstar-walk/src/options.js` |
 | `linkToDescend`, `realpath`, `opensAsAnother`, `listed`, `win32Rewrites`, `withSep`               | `packages/globstar-walk/src/walk.js`   |

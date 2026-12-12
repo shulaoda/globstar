@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { compileMatcher, DirMatch, GlobError, MAX_PATTERN_LEN } from "@globstar/core";
 import { WalkError } from "./error.js";
-import { normalizeOptions, typeName } from "./options.js";
+import { normalizeOptions, normalizePattern, splitBangs, typeName } from "./options.js";
 
 const WINDOWS = process.platform === "win32";
 
@@ -297,35 +297,6 @@ function nothingThere(err, seen, dir, name) {
       return !listed(seen, dir, name);
     default:
       return false;
-  }
-}
-
-function normalizePattern(raw) {
-  let i = 0;
-  while (i < raw.length && raw.charCodeAt(i) === 0x2f) i++;
-  const s = raw.slice(i);
-  const trailingSlash = s.endsWith("/") || s.endsWith("/.");
-  const segs = s.split("/").filter((seg) => seg !== "" && seg !== ".");
-  if (segs.length === 0) return raw === "" ? "" : null;
-  return segs.join("/") + (trailingSlash ? "/" : "");
-}
-
-function splitBangs(raw) {
-  let rest = normalizePattern(raw);
-  if (rest === null) return null;
-  let bangs = 0;
-  for (;;) {
-    let run = 0;
-    while (run < rest.length && rest.charCodeAt(run) === 0x21) run++;
-    if (run === 0) return { bangs, body: rest };
-    bangs += run;
-    rest = rest.slice(run);
-    if (rest === "") return { bangs, body: "" };
-    const left = rest.startsWith(".") ? rest.slice(1) : rest;
-    if (left === "" || left.startsWith("/")) {
-      rest = left.slice(1);
-      if (rest === "") return null;
-    }
   }
 }
 
