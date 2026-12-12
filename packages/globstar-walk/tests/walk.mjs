@@ -210,9 +210,11 @@ await check("bangs exposed by normalization count too", async () => {
 await check("bangs split in one pass", async () => {
   const root = tmpTree("bangpass", ["x"]);
   for (const p of ["!/".repeat(32000) + "x", "!./".repeat(21000) + "x"]) {
-    const start = performance.now();
-    assert.deepEqual(rel(root, globSync(p, { cwd: root })), ["x"]);
-    assert.ok(performance.now() - start < 500, `${p.length} B took too long to split`);
+    for (const run of [globSync, glob]) {
+      const start = performance.now();
+      assert.deepEqual(rel(root, await run(p, { cwd: root })), ["x"]);
+      assert.ok(performance.now() - start < 500, `${p.length} B took too long to split`);
+    }
   }
 });
 
@@ -292,17 +294,20 @@ await check("invalid member of a pattern list is named", async () => {
 
 await check("WalkError.toJSON is readable", async () => {
   const missing = path.join(os.tmpdir(), "glob-walk-js-definitely-missing");
-  let err = null;
-  try {
-    globSync(["*"], { cwd: missing });
-  } catch (e) {
-    err = e;
+  for (const run of [globSync, glob]) {
+    let err = null;
+    try {
+      await run(["*"], { cwd: missing });
+    } catch (e) {
+      err = e;
+    }
+    const json = JSON.parse(JSON.stringify(err));
+    assert.equal(json.name, "WalkError");
+    assert.equal(json.kind, "Io");
+    assert.equal(json.path, missing);
+    assert.equal(typeof json.message, "string");
+    assert.equal(json.cause, undefined, "raw Node cause must not leak into JSON");
   }
-  const json = JSON.parse(JSON.stringify(err));
-  assert.equal(json.name, "WalkError");
-  assert.equal(json.kind, "Io");
-  assert.equal(typeof json.message, "string");
-  assert.equal(json.cause, undefined, "raw Node cause must not leak into JSON");
 });
 
 await check("walk basics still hold", async () => {
@@ -315,11 +320,22 @@ await check("walk basics still hold", async () => {
     [".hidden/h.ts", "src/a.test.ts", "src/a.ts"],
     "dot=true",
   );
+  const file = path.join(root, "src", "a.ts");
+  await throwsBoth(["*"], { cwd: file }, (e) => isIo(e) && e.path === file, "a file as cwd");
   if (!symlinksOk) return "no symlinks here";
   const cyc = tmpTree("cycle", ["real/x.txt"]);
   fs.symlinkSync(path.join(cyc, "real"), path.join(cyc, "real", "back"));
-  const got = rel(cyc, globSync(["**/*.txt"], { cwd: cyc }));
-  assert.deepEqual(got, ["real/back/x.txt", "real/x.txt"].sort(), "cycle terminates");
+  await expectBoth(cyc, ["**/*.txt"], {}, ["real/back/x.txt", "real/x.txt"], "cycle terminates");
+});
+
+await check("followSymlinks: false neither enters a link nor yields one", async () => {
+  if (!symlinksOk) return "no symlinks here";
+  const root = tmpTree("nofollow", ["real/a.txt"], { link: "real", "flink.txt": "real/a.txt" });
+  const off = { followSymlinks: false };
+  await expectBoth(root, ["link/*.txt"], off, [], "seed through a folder link");
+  await expectBoth(root, ["flink.txt"], off, [], "seed at a file link");
+  await expectBoth(root, ["**/*.txt"], off, ["real/a.txt"], "root walk");
+  await expectBoth(root, ["link/*.txt"], {}, ["link/a.txt"], "followed");
 });
 
 await check("a seed with an empty segment is dropped", async () => {
@@ -414,11 +430,8 @@ await check("a seed through a symlink knows its cycle", async () => {
     ["a/link/link/**/*.txt", "*/link/link/**/*.txt"],
     ["a/link/link/x.txt", "*/link/link/x.txt"],
   ]) {
-    assert.deepEqual(
-      rel(root, globSync([seeded], { cwd: root })),
-      rel(root, globSync([rootWalk], { cwd: root })),
-      seeded,
-    );
+    const want = rel(root, globSync([rootWalk], { cwd: root }));
+    await expectBoth(root, [seeded], {}, want, seeded);
   }
   await expectBoth(root, ["a/link/**/*.txt"], {}, ["a/link/x.txt"], "one level");
 });
@@ -444,9 +457,11 @@ await check("cwd resolves `..` as text", async () => {
   const root = tmpTree("cwddotdot", ["top.txt", "real/inner/in.txt", "real/r.txt"], {
     jump: "real/inner",
   });
-  const out = globSync(["*.txt"], { cwd: path.join(root, "jump", "..") });
-  assert.deepEqual(rel(root, out), ["top.txt"]);
-  assert.ok(!out[0].includes(".."), out[0]);
+  for (const run of [globSync, glob]) {
+    const out = await run(["*.txt"], { cwd: path.join(root, "jump", "..") });
+    assert.deepEqual(rel(root, out), ["top.txt"]);
+    assert.ok(!out[0].includes(".."), out[0]);
+  }
 });
 
 await check("an empty cwd is the current folder", async () => {
@@ -454,7 +469,9 @@ await check("an empty cwd is the current folder", async () => {
   const before = process.cwd();
   process.chdir(root);
   try {
-    assert.deepEqual(rel(process.cwd(), globSync(["*.txt"], { cwd: "" })), ["here.txt"]);
+    for (const run of [globSync, glob]) {
+      assert.deepEqual(rel(process.cwd(), await run(["*.txt"], { cwd: "" })), ["here.txt"]);
+    }
   } finally {
     process.chdir(before);
   }

@@ -499,6 +499,18 @@ fn walker_reads_a_name_that_is_not_utf8_under_no_other_name() {
     }
 }
 
+// A file as the base is one Io error that names it, as a missing base is.
+#[test]
+fn walker_file_base_is_an_io_error() {
+    let t = TmpTree::new("file_base", &["a.txt"]);
+    let file = t.root().join("a.txt");
+    let got: Vec<_> = Walk::new("*", file.as_path()).unwrap().collect();
+    assert!(
+        matches!(got.as_slice(), [Err(WalkError::Io { path, .. })] if *path == file),
+        "{got:?}"
+    );
+}
+
 // A link back to its ancestor is walked once more, then caught.
 #[test]
 fn walker_follow_links_on_breaks_cycles() {
