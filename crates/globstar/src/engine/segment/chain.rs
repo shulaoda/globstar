@@ -676,9 +676,7 @@ struct Key {
 #[derive(Debug)]
 enum SegKeys {
     Lit(Key),
-    /// Keys to look up, and a literal of two bytes or more that they do not
-    /// read: a segment a crowded key hits is searched for it.
-    Strings(Vec<(Kind, Key)>, Option<Box<[u8]>>),
+    Strings(Vec<(Kind, Key)>),
     Infix(Box<[u8]>),
 }
 
@@ -840,47 +838,44 @@ fn keys_of(w: &Wild, ci: bool, k: &mut KeyScratch) -> Option<SegKeys> {
         }
         WildKind::Generic(_) => return None,
     }
-    // A literal the segment holds that its keys do not read, if any: the
-    // other end, or the longest run of bytes outside the piece they read.
-    let literal = |read: Option<Kind>| -> Option<Box<[u8]>> {
-        let run = match &w.kind {
-            WildKind::Affix(affix) => {
-                let (p, s) = affix.parts();
-                if read == Some(Kind::Suffix) { p } else { s }.to_vec()
-            }
-            WildKind::Suffixes(set) if read == Some(Kind::Suffix) => set.prefix().to_vec(),
-            WildKind::Pieces(p) => match read {
-                Some(Kind::Prefix) => longest_literal(p, 1..p.count()),
-                Some(Kind::Suffix) => longest_literal(p, 0..p.count() - 1),
-                _ => longest_literal(p, 0..p.count()),
-            },
-            _ => Vec::new(),
-        };
-        (!run.is_empty()).then(|| {
-            run.into_iter()
-                .take(MAX_INFIX)
-                .map(|b| fold(b, ci))
-                .collect()
-        })
-    };
     if !exact.is_empty() {
-        return Some(SegKeys::Strings(
-            exact.iter().map(|&k| (Kind::Exact, k)).collect(),
-            None,
-        ));
+        return Some(strings(Kind::Exact, exact));
     }
     let shortest = |keys: &[Key]| keys.iter().map(|k| k.len).min().unwrap_or(0);
-    let (kind, keys) = match (shortest(suffixes), shortest(prefixes)) {
-        (0, 0) => return literal(None).map(SegKeys::Infix),
-        (s, p) if p >= s => (Kind::Prefix, prefixes),
-        _ => (Kind::Suffix, suffixes),
+    match (shortest(suffixes), shortest(prefixes)) {
+        (0, 0) => infix_of(w, None, ci).map(SegKeys::Infix),
+        (s, p) if p >= s => Some(strings(Kind::Prefix, prefixes)),
+        _ => Some(strings(Kind::Suffix, suffixes)),
+    }
+}
+
+fn strings(kind: Kind, keys: &[Key]) -> SegKeys {
+    SegKeys::Strings(keys.iter().map(|&k| (kind, k)).collect())
+}
+
+/// A literal the segment holds, by its first 16 bytes, folded under `ci`:
+/// with no key, its longest run of bytes; else one the keys of kind `read`
+/// do not read, the other end or the longest run outside the piece they
+/// read. An exact key reads every byte.
+fn infix_of(w: &Wild, read: Option<Kind>, ci: bool) -> Option<Box<[u8]>> {
+    let run = match (&w.kind, read) {
+        (_, Some(Kind::Exact)) => return None,
+        (WildKind::Affix(affix), _) => {
+            let (p, s) = affix.parts();
+            if read == Some(Kind::Suffix) { p } else { s }.to_vec()
+        }
+        (WildKind::Suffixes(set), Some(Kind::Suffix)) => set.prefix().to_vec(),
+        (WildKind::Pieces(p), Some(Kind::Prefix)) => longest_literal(p, 1..p.count()),
+        (WildKind::Pieces(p), Some(Kind::Suffix)) => longest_literal(p, 0..p.count() - 1),
+        (WildKind::Pieces(p), None) => longest_literal(p, 0..p.count()),
+        _ => return None,
     };
-    // One byte is in most names, so it would not split a crowded key.
-    let alt = literal(Some(kind)).filter(|lit| lit.len() > 1);
-    Some(SegKeys::Strings(
-        keys.iter().map(|&k| (kind, k)).collect(),
-        alt,
-    ))
+    (!run.is_empty()).then(|| {
+        run.into_iter()
+            .take(MAX_INFIX)
+            .map(|b| fold(b, ci))
+            .collect()
+    })
 }
 
 fn piece_keys(p: &Pieces, back: bool, ci: bool, out: &mut Vec<Key>) -> bool {
@@ -967,7 +962,8 @@ impl ChainIndex {
         };
         let mut entries = Vec::new();
         let mut searched: [Vec<(Box<[u8]>, u32)>; 3] = Default::default();
-        let mut alts: Vec<Option<Box<[u8]>>> = vec![None; ids];
+        // The element and the kind of key that filed each chain.
+        let mut filed_by: Vec<Option<(u32, Kind)>> = vec![None; ids];
         let mut rest = Vec::new();
         if let Some(set) = literals {
             for path in set.iter() {
@@ -1003,11 +999,11 @@ impl ChainIndex {
                         index.file(role, Kind::Exact, *key, id, &mut entries);
                         filed = true;
                     }
-                    Some(SegKeys::Strings(strings, alt)) => {
+                    Some(SegKeys::Strings(strings)) => {
                         for &(kind, key) in strings.iter() {
                             index.file(role, kind, key, id, &mut entries);
                         }
-                        alts[id].clone_from(alt);
+                        filed_by[id] = Some((node, strings[0].0));
                         filed = true;
                     }
                     Some(SegKeys::Infix(lit)) => {
@@ -1035,23 +1031,39 @@ impl ChainIndex {
         // A key many chains share picks them all on each hit, so those of
         // them with a literal the key does not read are filed under the key
         // by that literal instead: a segment the key hits is searched for it.
+        let alt = |c: u32| {
+            let (node, kind) = filed_by[c as usize]?;
+            let Elem::Wild(w) = &elems[node as usize] else {
+                return None;
+            };
+            // One byte is in most names, so it would not split the key.
+            infix_of(w, Some(kind), ci).filter(|lit| lit.len() > 1)
+        };
         let mut tables = Tables::default();
         let mut crowds = Vec::new();
-        let mut kept = Vec::with_capacity(entries.len());
+        let mut gone = Vec::new();
         for group in entries.chunk_by(|a, b| a.0 == b.0) {
-            let alt = |&(_, c): &(u64, u32)| Some((alts[c as usize].clone()?, c));
-            let moved: Vec<_> = group.iter().filter_map(alt).collect();
-            if group.len() <= CROWDED || moved.is_empty() {
-                kept.extend_from_slice(group);
+            if group.len() <= CROWDED {
+                continue;
+            }
+            let moved: Vec<_> = group
+                .iter()
+                .filter_map(|&(_, c)| Some((alt(c)?, c)))
+                .collect();
+            if moved.is_empty() {
                 continue;
             }
             let key = group[0].0;
-            kept.extend(group.iter().filter(|&&(_, c)| alts[c as usize].is_none()));
+            gone.extend(moved.iter().map(|&(_, c)| (key, c)));
             // The role and the lookup, where `lookup_key` puts them.
             tables.crowded[(key >> 48) as usize] |= 1 << (key >> 40 & 0xff);
             crowds.push((key, Infixes::new(moved, ci)));
         }
-        let mut entries = kept;
+        if !gone.is_empty() {
+            // `gone` is in the entries' order.
+            let mut gone = gone.iter().peekable();
+            entries.retain(|e| gone.next_if_eq(&e).is_none());
+        }
         if index.id_bits > 6 {
             if rest.len() > MAX_CHAINS {
                 return None;

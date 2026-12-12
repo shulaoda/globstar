@@ -422,6 +422,8 @@ function shortest(keys) {
   return keys.length === 0 ? 0 : min;
 }
 
+const strings = (kind, keys) => ({ keys: keys.map((k) => [kind, k]), infix: null });
+
 function keysOf(w, ci) {
   const suffixes = [];
   const prefixes = [];
@@ -443,29 +445,28 @@ function keysOf(w, ci) {
     pieceKeys(w.matcher, false, ci, prefixes);
     if (fixed && whole) for (const s of suffixes) exact.push(s);
   } else return null;
-  const literal = (read) => {
-    let run = "";
-    if (w.kind === WK_AFFIX) run = read === K_SUFFIX ? w.prefixStr : w.suffixStr;
-    else if (w.kind === WK_SUFFIXES) run = read === K_SUFFIX ? w.prefixStr : "";
-    else {
-      const n = w.matcher.ends.length;
-      if (read === K_PREFIX) run = longestLiteral(w.matcher, 1, n);
-      else if (read === K_SUFFIX) run = longestLiteral(w.matcher, 0, n - 1);
-      else run = longestLiteral(w.matcher, 0, n);
-    }
-    return run === "" ? null : (ci ? asciiLower(run) : run).slice(0, MAX_INFIX);
-  };
-  if (exact.length > 0) return { keys: exact.map((k) => [K_EXACT, k]), infix: null };
+  if (exact.length > 0) return strings(K_EXACT, exact);
   const s = shortest(suffixes);
   const p = shortest(prefixes);
   if (s === 0 && p === 0) {
-    const infix = literal(null);
+    const infix = infixOf(w, null, ci);
     return infix === null ? null : { keys: null, infix };
   }
-  const kind = p >= s ? K_PREFIX : K_SUFFIX;
-  const keys = kind === K_PREFIX ? prefixes : suffixes;
-  const alt = literal(kind);
-  return { keys: keys.map((k) => [kind, k]), infix: alt !== null && alt.length > 1 ? alt : null };
+  return p >= s ? strings(K_PREFIX, prefixes) : strings(K_SUFFIX, suffixes);
+}
+
+function infixOf(w, read, ci) {
+  if (read === K_EXACT) return null;
+  let run = "";
+  if (w.kind === WK_AFFIX) run = read === K_SUFFIX ? w.prefixStr : w.suffixStr;
+  else if (w.kind === WK_SUFFIXES) run = read === K_SUFFIX ? w.prefixStr : "";
+  else {
+    const n = w.matcher.ends.length;
+    if (read === K_PREFIX) run = longestLiteral(w.matcher, 1, n);
+    else if (read === K_SUFFIX) run = longestLiteral(w.matcher, 0, n - 1);
+    else run = longestLiteral(w.matcher, 0, n);
+  }
+  return run === "" ? null : (ci ? asciiLower(run) : run).slice(0, MAX_INFIX);
 }
 
 function pieceKeys(p, back, ci, out) {
@@ -566,7 +567,7 @@ export function chainIndex(literals, chains, graph, ci) {
   };
   const nodeKeys = new Map();
   const searched = [[], [], []];
-  const alts = Array.from({ length: ids }, () => null);
+  const filedBy = new Int32Array(ids).fill(-1);
   for (let c = 0; c < chains.length; c++) {
     const id = c + firstChain;
     let filed = false;
@@ -579,7 +580,7 @@ export function chainIndex(literals, chains, graph, ci) {
       }
       if (k !== null && k.keys !== null) {
         for (const [kind, key] of k.keys) file(ix, role, kind, key, id, entries);
-        alts[id] = k.infix;
+        filedBy[id] = node;
         filed = true;
         break;
       }
@@ -593,26 +594,35 @@ export function chainIndex(literals, chains, graph, ci) {
   }
   entries.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   dedup(entries);
+  const alt = (c) => {
+    const node = filedBy[c];
+    if (node < 0 || elems[node].kind !== EL_WILD) return null;
+    const lit = infixOf(elems[node].wild, nodeKeys.get(node).keys[0][0], ci);
+    return lit !== null && lit.length > 1 ? lit : null;
+  };
   const crowds = new Map();
   const crowded = [0, 0, 0];
-  let kept = 0;
   for (let i = 0, j = 0; i < entries.length; i = j) {
     while (j < entries.length && entries[j][0] === entries[i][0]) j++;
+    if (j - i <= CROWDED) continue;
+    const key = entries[i][0];
     const moved = [];
     for (let k = i; k < j; k++) {
-      if (alts[entries[k][1]] !== null) moved.push([alts[entries[k][1]], entries[k][1]]);
+      const lit = alt(entries[k][1]);
+      if (lit === null) continue;
+      moved.push([lit, entries[k][1]]);
+      entries[k] = null;
     }
-    if (j - i <= CROWDED || moved.length === 0) {
-      for (let k = i; k < j; k++) entries[kept++] = entries[k];
-      continue;
-    }
-    for (let k = i; k < j; k++) if (alts[entries[k][1]] === null) entries[kept++] = entries[k];
-    const key = entries[i][0];
+    if (moved.length === 0) continue;
     const hi = Math.floor(key / 2 ** 32);
     crowded[hi >>> 16] |= 1 << ((hi >>> 8) & 0xff);
     crowds.set(key, infixesOf(moved, ci));
   }
-  entries.length = kept;
+  if (crowds.size > 0) {
+    let kept = 0;
+    for (const e of entries) if (e !== null) entries[kept++] = e;
+    entries.length = kept;
+  }
   if (many) {
     if (ix.rest.length > MAX_CHAINS) return null;
     const nfa = (1 << idBits) - 1;
