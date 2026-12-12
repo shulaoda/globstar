@@ -52,8 +52,6 @@ const MULTI_SETS = PATTERN_SETS.map(([label]) => label);
 const WALKER_LABELS = [
   "small_multi-small",
   "small_multi-huge",
-  "medium_multi-small",
-  "medium_multi-huge",
   "large_multi-small",
   "large_multi-huge",
 ];
@@ -521,6 +519,8 @@ through \`wax::any\`, picomatch and micromatch through their list form
 (their matcher tries the members in order and stops at the first hit).
 minimatch and the fast-glob crate have no list form, so their columns loop
 one single-pattern matcher per member the same way, as a caller would.
+micromatch's matcher is picomatch's: its column is picomatch 2.3.2, the
+version micromatch 4 depends on.
 
 wax compiles the whole set into one regex and matches it with a lazy DFA:
 its match cost is flat in the member count, and it pays for that at build
@@ -545,7 +545,7 @@ ${DIRS.join("\n")}
 
 ### Walker tree shapes
 
-Walker rows are labeled \`<scale>_<pattern-set>\`. Three temp-dir trees
+Walker rows are labeled \`<scale>_<pattern-set>\`. Two temp-dir trees
 are built once and kept between runs, with identical shape on both sides
 and three files under dot folders; a tree whose files are not all there
 is built again. Before timing, each walker must find what globstar's
@@ -561,7 +561,6 @@ and globwalk and ignore do not, though the trees hold none.
 | Scale | ~Files | Generator parameters (\`packages/bench/benches/walker.js\`) |
 |---|---|---|
 | \`small\` | ~120 | 1 area × 5 modules × 1 sub; 5 tests; 5 pkgs × 5 files; 10 dist chunks |
-| \`medium\` | ~3,700 | 3 areas × 20 modules × 5 subs; 50 tests; 50 pkgs × 20 files; 100 dist chunks |
 | \`large\` | ~25,000 | 5 areas × 50 modules × 10 subs; 200 tests; 200 pkgs × 30 files; 500 dist chunks |
 
 Two pattern sets per scale: \`multi-small\` (4 patterns) and

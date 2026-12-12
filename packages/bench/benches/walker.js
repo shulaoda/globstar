@@ -21,16 +21,6 @@ const TREES = [
     distChunks: 10,
   },
   {
-    name: "medium",
-    areas: 3,
-    modules: 20,
-    subs: 5,
-    tests: 50,
-    pkgs: 50,
-    filesPerPkg: 20,
-    distChunks: 100,
-  },
-  {
     name: "large",
     areas: 5,
     modules: 50,

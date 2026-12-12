@@ -1,5 +1,5 @@
 //! Multi-pattern walks against globwalk and `ignore::WalkBuilder` on
-//! three tree scales (about 120, 3.7K and 25K files) with a 4- and a
+//! two tree scales (about 120 and 25K files) with a 4- and a
 //! 10-pattern set. `wax::walk` takes one pattern, so it is left out.
 
 use criterion::{Criterion, criterion_group, criterion_main};
@@ -10,7 +10,7 @@ use std::fs;
 use std::hint::black_box;
 use std::path::PathBuf;
 
-const TREE_SCALES: &[&TreeShape] = &[&TREE_SMALL, &TREE_MEDIUM, &TREE_LARGE];
+const TREE_SCALES: &[&TreeShape] = &[&TREE_SMALL, &TREE_LARGE];
 
 struct TreeShape {
     name: &'static str,
@@ -38,17 +38,6 @@ const TREE_SMALL: TreeShape = TreeShape {
     pkgs: 5,
     files_per_pkg: 5,
     dist_chunks: 10,
-};
-
-const TREE_MEDIUM: TreeShape = TreeShape {
-    name: "medium",
-    areas: 3,
-    modules: 20,
-    subs: 5,
-    tests: 50,
-    pkgs: 50,
-    files_per_pkg: 20,
-    dist_chunks: 100,
 };
 
 const TREE_LARGE: TreeShape = TreeShape {
