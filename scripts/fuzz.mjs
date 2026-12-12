@@ -490,7 +490,7 @@ function makeGen(seed) {
   // segment for any; a path is an instance of one variant, at times with
   // one literal segment swapped.
   const LITERALS = ["a", "b", "c", "src", ".git", "A"];
-  const SEGMENTS = ["*", "*.ts", "?", "**", "a*", "[ab]", "{a,b}", "*x"];
+  const SEGMENTS = ["*", "*.ts", "?", "**", "a*", "[ab]", "{a,b}", "*x", "*a*"];
   const genSegment = () => (chance(0.6) ? pick(LITERALS) : pick(SEGMENTS));
   // At times an empty segment, as in `a//b` or a trailing `/`.
   const withEmpty = (segs) => {
@@ -524,7 +524,7 @@ function makeGen(seed) {
             .replace("{a,b}", pick(["a", "b", "c"]))
             .replace("[ab]", pick(["a", "b", "c"]))
             .replace("?", pick(["a", "q", ""]))
-            .replace("*", pick(["", "q", "qx"])),
+            .replace(/\*/g, () => pick(["", "q", "qx"])),
         );
       }
     }
@@ -533,8 +533,8 @@ function makeGen(seed) {
 
   // An ignore list: members of the shapes real lists hold, over few names
   // and extensions, so that many of them share a key of the chain index;
-  // `*/?/*` has no key at all. One list in seven may hold a member no
-  // chain walks.
+  // `*/?/*` has no key at all, and `*a*` in any segment is searched for.
+  // One list in seven may hold a member no chain walks.
   const NAMES = ["a", "b", "ab", "lib", "src", "tmp", "log", "bin", "A", "Lib", ".git", ".x", "é"];
   const EXTS = ["o", "a", "so", "log", "tmp", "ts", "tsx", "d", "so.1", "tar.gz", "O"];
   const name = () =>
@@ -568,6 +568,10 @@ function makeGen(seed) {
     () => `**/*${pick(["-", "_", "."])}*.${ext()}`,
     () => `*-[0-9]*.${ext()}`,
     () => `**/${name()}?${name()}`,
+    () => `**/*${name()}*/**`,
+    () => `*${name()}*/**`,
+    () => `${name()}*${name()}*`,
+    () => `**/${name()}*${name()}*/**`,
     () => "*.[oa]",
     () => `[._]${name()}[a-c]*`,
     () => "*/?/*",
