@@ -58,8 +58,9 @@ fn a_sparse_union_prunes_a_folder_whose_slash_alone_matches() {
 }
 
 // Past 64 chains the index alone picks them, and a key of more than 64
-// picks the NFA. With more than 64 chains without a key, or nodes past
-// four times the pattern's weight, the NFA serves alone.
+// picks the NFA. With more than 64 chains without a key, more keys than
+// the room, or nodes past four times the pattern's weight, the NFA serves
+// alone.
 #[test]
 fn a_union_of_many_wildcard_members_keeps_its_chains_while_indexed() {
     let keyed: Vec<String> = (0..5000).map(|i| format!("d{i}/*/n{i}.js")).collect();
@@ -67,6 +68,7 @@ fn a_union_of_many_wildcard_members_keeps_its_chains_while_indexed() {
     let keyless: Vec<String> = (0..100).map(|i| format!("*{i}*/**")).collect();
     let crowded: Vec<String> = (0..100).map(|i| format!("d{i}/q{i}/n.js")).collect();
     let product = vec!["{a/x,b/y}/".repeat(30) + "*.x"];
+    let roomy: Vec<String> = (0..1100).map(|i| format!("d{i}/[a-h][a-h]x{i}")).collect();
     let (deep, shallow) = ("a/x/".repeat(30) + "f.x", "b/y/".repeat(29) + "f.x");
     for (members, chains) in [
         (&keyed, "| chains 5000 |"),
@@ -74,6 +76,7 @@ fn a_union_of_many_wildcard_members_keeps_its_chains_while_indexed() {
         (&keyless, "| chains 0 |"),
         (&crowded, "chains 0 | literals 100 |"),
         (&product, "| chains 0 |"),
+        (&roomy, "| chains 0 |"),
     ] {
         let union = Glob::union(members).unwrap();
         assert!(union.shape().contains(chains), "{}", union.shape());
@@ -89,6 +92,8 @@ fn a_union_of_many_wildcard_members_keeps_its_chains_while_indexed() {
             "x17/",
             "d7/q7/n.js",
             "d7/q8/n.js",
+            "d7/abx7",
+            "d7/aix7",
             &deep,
             &shallow,
         ] {
@@ -122,7 +127,7 @@ fn a_union_past_the_key_room_answers_as_its_members() {
     let classes: Vec<String> = (0..1000).map(|i| format!("[a-z]{i:x}")).collect();
     let mut members: Vec<String> = (0..20).map(|i| format!("d{i}/**/*.x{i}")).collect();
     members.push(format!("big/{{{}}}", classes.join(",")));
-    // 64 chains share 2,000 names: more entries than the room, so no index.
+    // 64 chains share 2,000 names: past the weight budget, so no chains.
     let heads: Vec<String> = (0..64).map(|i| format!("{i:x}/")).collect();
     let names: Vec<String> = (0..2000).map(|i| format!("n{i}")).collect();
     let shared = format!("{{{}}}*{{{}}}", heads.join(","), names.join(","));

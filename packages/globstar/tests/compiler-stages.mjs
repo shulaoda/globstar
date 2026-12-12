@@ -142,6 +142,7 @@ console.log("✓ a union of many file names keeps its literal set");
   const keyless = Array.from({ length: 100 }, (_, i) => `*${i}*/**`);
   const crowded = Array.from({ length: 100 }, (_, i) => `d${i}/q${i}/n.js`);
   const product = ["{a/x,b/y}/".repeat(30) + "*.x"];
+  const roomy = Array.from({ length: 1100 }, (_, i) => `d${i}/[a-h][a-h]x${i}`);
   const paths = [
     "d7/x/n7.js",
     "d4999/q/n4999.js",
@@ -153,6 +154,8 @@ console.log("✓ a union of many file names keeps its literal set");
     "x17/",
     "d7/q7/n.js",
     "d7/q8/n.js",
+    "d7/abx7",
+    "d7/aix7",
     "a/x/".repeat(30) + "f.x",
     "b/y/".repeat(29) + "f.x",
   ];
@@ -162,6 +165,7 @@ console.log("✓ a union of many file names keeps its literal set");
     [keyless, "| chains 0 |"],
     [crowded, "chains 0 | literals 100 |"],
     [product, "| chains 0 |"],
+    [roomy, "| chains 0 |"],
   ]) {
     const engine = buildEngine(
       members.map((p) => parse(p)),
