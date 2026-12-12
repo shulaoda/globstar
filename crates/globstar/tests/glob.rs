@@ -1,40 +1,52 @@
 use globstar::{CompileOptions, Glob};
-use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::collections::HashMap;
+use std::time::Instant;
 
-/// The best time of the loop in `slowness`, in ms, in the debug test build
+/// The best time of the work in `slowness`, in ms, in the debug test build
 /// on the machine the bounds below were set on.
-const REFERENCE_UNIT_MS: f64 = 41.0;
+const REFERENCE_UNIT_MS: f64 = 52.0;
 
 /// How much slower than that machine this one runs the same debug code
-/// now, at least 1, so a bound holds on a slow or busy CI runner too.
+/// now, at least 1, so a bound holds on a slow or busy CI runner too. It
+/// is measured just before and just after each timed part, so that the
+/// tests running beside it slow it as they slowed the part, and it
+/// allocates as a compile does, since a runner can be slower at that than
+/// at arithmetic.
 fn slowness() -> f64 {
-    static SLOWNESS: OnceLock<f64> = OnceLock::new();
-    *SLOWNESS.get_or_init(|| {
-        let once = || {
-            let start = Instant::now();
-            let mut h: u32 = 0;
-            for i in 0..5_000_000u32 {
-                h = (h ^ i).wrapping_mul(0x9e37_79b1).wrapping_add(h >> 7);
-            }
-            let mut a: Vec<u32> = (0..50_000u32)
-                .map(|i| i.wrapping_mul(0x9e37_79b1) % 1_000_003)
-                .collect();
-            a.sort_unstable();
-            std::hint::black_box((h, a));
-            start.elapsed()
-        };
-        let best = (0..3).map(|_| once()).min().unwrap();
-        (best.as_secs_f64() * 1000.0 / REFERENCE_UNIT_MS).max(1.0)
-    })
+    let start = Instant::now();
+    let mut h: u32 = 0;
+    for i in 0..5_000_000u32 {
+        h = (h ^ i).wrapping_mul(0x9e37_79b1).wrapping_add(h >> 7);
+    }
+    let mut names: Vec<String> = (0..100_000u32)
+        .map(|i| format!("{}/[{:04x}]x", i % 7, i.wrapping_mul(0x9e37_79b1) >> 16))
+        .collect();
+    names.sort();
+    let index: HashMap<&str, usize> = names
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.as_str(), i))
+        .collect();
+    std::hint::black_box((h, index.len()));
+    (start.elapsed().as_secs_f64() * 1000.0 / REFERENCE_UNIT_MS).max(1.0)
 }
 
-fn within(took: Duration, bound_ms: u64, what: &str) {
-    let bound = bound_ms as f64 * slowness();
+/// A timed part: the slowness just before it, and when it began.
+struct Timed(f64, Instant);
+
+fn timed() -> Timed {
+    Timed(slowness(), Instant::now())
+}
+
+/// The part begun at `start` took less than `bound_ms` on the reference
+/// machine, scaled by the larger slowness of the two around it.
+fn within(start: Timed, bound_ms: u64, what: &str) {
+    let took = start.1.elapsed();
+    let slowness = start.0.max(slowness());
+    let bound = bound_ms as f64 * slowness;
     assert!(
         took.as_secs_f64() * 1000.0 < bound,
-        "{what}: {took:?}, bound {bound:.0} ms at machine slowness {:.1}",
-        slowness()
+        "{what}: {took:?}, bound {bound:.0} ms at machine slowness {slowness:.1}"
     );
 }
 
@@ -106,11 +118,11 @@ fn huge_segments_match_without_kept_closures() {
 fn wide_graphs_step_by_what_is_active() {
     let g = Glob::new(&("{a/,b/}".repeat(9000) + "x")).unwrap();
     let path = "a/".repeat(100) + "x";
-    let start = Instant::now();
+    let start = timed();
     for _ in 0..100 {
         assert!(!g.is_match(path.as_bytes()));
     }
-    within(start.elapsed(), 2000, "100 misses");
+    within(start, 2000, "100 misses");
 }
 
 // Braces with a `**/` side by side chain their globstars: a few edges per
@@ -119,11 +131,11 @@ fn wide_graphs_step_by_what_is_active() {
 fn side_by_side_globstar_braces_stay_linear() {
     let path = "a/".repeat(16) + "x";
     for unit in ["{**,a}/", "{**,*}/"] {
-        let start = Instant::now();
+        let start = timed();
         let g = Glob::new(&(unit.repeat(8192) + "x")).unwrap();
         assert!(g.is_match(path.as_bytes()), "{unit}");
         assert!(g.match_dir(path.as_bytes()).matches(), "{unit}");
-        within(start.elapsed(), 2000, unit);
+        within(start, 2000, unit);
     }
 }
 
@@ -136,10 +148,10 @@ fn edges_that_multiply_stay_linear() {
         ("{,/**/a}".repeat(800) + "/x", "/a".repeat(400) + "/x"),
         ("{a/,}".repeat(800) + "x", "a/".repeat(800) + "x"),
     ] {
-        let start = Instant::now();
+        let start = timed();
         let g = Glob::new(&pattern).unwrap();
-        within(start.elapsed(), 1000, "compile");
-        let start = Instant::now();
+        within(start, 1000, "compile");
+        let start = timed();
         assert!(g.is_match(path.as_bytes()), "{}", &pattern[..8]);
         let dir = &path[..path.rfind('/').unwrap()];
         assert!(
@@ -147,7 +159,7 @@ fn edges_that_multiply_stay_linear() {
             "{}",
             &pattern[..8]
         );
-        within(start.elapsed(), 2000, "match and match_dir");
+        within(start, 2000, "match and match_dir");
     }
 }
 
@@ -158,10 +170,10 @@ fn match_dir_stays_cheap_on_long_wildcard_chains() {
     let union = Glob::union(["**".to_string(), format!("**/{}x", "*/".repeat(16_000))]).unwrap();
     let chain = Glob::new(&format!("**/{}*", "*/".repeat(32_000))).unwrap();
     let deep = "a/".repeat(32_000) + "a";
-    let start = Instant::now();
+    let start = timed();
     let shallow = union.match_dir(b"a");
     let long = chain.match_dir(deep.as_bytes());
-    within(start.elapsed(), 2000, "match_dir");
+    within(start, 2000, "match_dir");
     assert!(shallow.matches() && shallow.may_match_below());
     assert!(long.matches() && long.may_match_below());
 }
@@ -171,7 +183,7 @@ fn match_dir_stays_cheap_on_long_wildcard_chains() {
 // all-below proof.
 #[test]
 fn wildcard_lengths_cost_one_pass() {
-    let start = Instant::now();
+    let start = timed();
     assert!(Glob::new(&"{?,}".repeat(16_000)).unwrap().is_match(b"abc"));
     let cut = format!(
         "{{x/,y/*,zz}}{}/d/{}*{{/**,*}}",
@@ -183,7 +195,7 @@ fn wildcard_lengths_cost_one_pass() {
     for _ in 0..100 {
         assert!(g.match_dir(dir.as_bytes()).matches_all_below());
     }
-    within(start.elapsed(), 2000, "compile and match_dir");
+    within(start, 2000, "compile and match_dir");
 }
 
 // A suffix product is counted before it is built: one that a class
@@ -327,10 +339,10 @@ fn prefix_expansion_stays_within_the_budget() {
 fn a_long_class_costs_one_lookup_per_byte() {
     let glob = Glob::new(&format!("*[{}]", "b".repeat(30_000))).unwrap();
     let path = "a".repeat(65_000);
-    let start = Instant::now();
+    let start = timed();
     assert!(!glob.is_match(path.as_bytes()));
     assert!(glob.is_match(format!("{path}b").as_bytes()));
-    within(start.elapsed(), 300, "two matches");
+    within(start, 300, "two matches");
 }
 
 // Under `dot=false` the second globstar's dot check reads the middle once,
@@ -339,10 +351,10 @@ fn a_long_class_costs_one_lookup_per_byte() {
 fn a_block_between_globstars_reads_the_middle_once() {
     let glob = Glob::new_with("**/x/**/y", CompileOptions::default().dot(false)).unwrap();
     let middle = "x/".repeat(32_000);
-    let start = Instant::now();
+    let start = timed();
     assert!(!glob.is_match(format!("{middle}.h/y").as_bytes()));
     assert!(glob.is_match(format!("{middle}y").as_bytes()));
-    within(start.elapsed(), 300, "two matches");
+    within(start, 300, "two matches");
 }
 
 // Long members alike in every segment yet never the same are left apart,
@@ -367,9 +379,9 @@ fn a_union_of_long_members_alike_in_every_segment_compiles_fast() {
             "b/m03/n04".into(),
         ),
     ] {
-        let start = Instant::now();
+        let start = timed();
         let union = Glob::union(&members).unwrap();
-        within(start.elapsed(), 300, "union");
+        within(start, 300, "union");
         assert!(union.is_match(hit.as_bytes()) && !union.is_match(miss.as_bytes()));
     }
 }
@@ -377,9 +389,9 @@ fn a_union_of_long_members_alike_in_every_segment_compiles_fast() {
 #[test]
 fn long_shared_prefixes_build_in_linear_time() {
     let (x, y) = ("a/".repeat(32_000) + "x", "a/".repeat(32_000) + "y");
-    let start = Instant::now();
+    let start = timed();
     let union = Glob::union([&x, &y]).unwrap();
-    within(start.elapsed(), 2000, "union");
+    within(start, 2000, "union");
     assert!(union.is_match(x.as_bytes()) && union.is_match(y.as_bytes()));
     assert!(!union.is_match(("a/".repeat(32_000) + "z").as_bytes()));
 }
@@ -397,9 +409,9 @@ fn members_apart_only_in_a_class_or_brace_compile_fast() {
         (list(&|i| format!("{}/{{{i:04x},q}}x", side(i))), "b/qx"),
         (list(&|i| format!("**/[{i:04x}].log")), "x/3.log"),
     ] {
-        let start = Instant::now();
+        let start = timed();
         let union = Glob::union(&members).unwrap();
-        within(start.elapsed(), 1000, hit);
+        within(start, 1000, hit);
         assert!(union.is_match(hit.as_bytes()) && !union.is_match(b"b/zzx"));
     }
 }
@@ -433,9 +445,9 @@ fn groups_holding_huge_braces_compile_quickly() {
             ["/aAy", "/z3y/q", "/a"],
         ),
     ] {
-        let start = Instant::now();
+        let start = timed();
         let union = Glob::union(&members).unwrap();
-        within(start.elapsed(), 500, &format!("{} members", members.len()));
+        within(start, 500, &format!("{} members", members.len()));
         for hit in hits {
             assert!(union.is_match(hit.as_bytes()), "{hit}");
         }
@@ -453,9 +465,9 @@ fn a_run_after_a_long_list_reads_it_once() {
     let names: Vec<String> = (0..6000).map(|i| format!("{i:x}")).collect();
     let run = "[x]a".repeat(5000);
     let pattern = format!("{{{}}}{run}{{{}}}", heads.join(","), names.join(","));
-    let start = Instant::now();
+    let start = timed();
     let glob = Glob::new(&pattern).unwrap();
-    within(start.elapsed(), 300, "compile");
+    within(start, 300, "compile");
     let path = format!("p3/{}176f", "xa".repeat(5000));
     assert!(glob.is_match(path.as_bytes()));
 }
@@ -470,9 +482,9 @@ fn a_long_infix_is_searched_for_its_start() {
     for ci in [false, true] {
         let opts = CompileOptions::default().case_insensitive(ci);
         let union = Glob::union_with(&members, opts).unwrap();
-        let start = Instant::now();
+        let start = timed();
         assert!(!union.is_match(far.as_bytes()));
-        within(start.elapsed(), 500, &format!("ci={ci}"));
+        within(start, 500, &format!("ci={ci}"));
         assert!(union.is_match(format!("x3/{lit}q3").as_bytes()));
         assert!(!union.is_match(format!("x3/{}q3", &lit[1..]).as_bytes()));
     }
