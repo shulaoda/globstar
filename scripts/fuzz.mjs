@@ -444,6 +444,13 @@ function makeGen(seed) {
     if (chance(0.3)) s = pick(["!", "!!", "/", ""]) + s;
     return s;
   };
+  const compiles = (p) => {
+    try {
+      return compileMatcher(p) !== null;
+    } catch {
+      return false;
+    }
+  };
   const stripBang = (s) => {
     const t = s.replace(/^!+/, "");
     return t.length ? t : "a";
@@ -699,9 +706,16 @@ function makeGen(seed) {
       const pat = genPattern(10 * scale);
       return { cmd, dot, ci, pat, input: chance(0.5) ? nearMiss(fill(stripBang(pat))) : input };
     }
+    // One bad member fails the whole list, so in four lists of five a member
+    // is drawn again until it compiles alone.
     const k = randint(2, 10);
+    const valid = chance(0.8);
     const patterns = [];
-    for (let i = 0; i < k; i++) patterns.push(stripBang(genPattern(6 * scale)));
+    for (let i = 0; i < k; i++) {
+      let p = stripBang(genPattern(6 * scale));
+      while (valid && !compiles(p)) p = stripBang(genPattern(6 * scale));
+      patterns.push(p);
+    }
     return { cmd, dot, ci, input, patterns };
   };
   return () => {
