@@ -137,6 +137,7 @@ function prepare(patterns, optsInput) {
 
 function initFromPrefixes(ctx) {
   const listings = new Map();
+  const trail = [];
   for (const bytes of ctx.matcher.staticPrefixes()) {
     let frame = { absolute: ctx.cwd, relative: "", links: [] };
     const prefix = Buffer.from(bytes).toString();
@@ -148,8 +149,17 @@ function initFromPrefixes(ctx) {
     if (parts.some((p) => p === "" || p === ".." || p === ".")) continue;
     for (let i = 0; i < parts.length && frame !== undefined; i++) {
       const name = parts[i];
-      if (opensAsAnother(name) && !listed(listings, frame.absolute, name)) break;
       const abs = withSep(frame.absolute) + name;
+      const last = i === parts.length - 1;
+      if (!last) {
+        if (i < trail.length && trail[i][0] === abs) {
+          frame = trail[i][1];
+          continue;
+        }
+        trail.length = i;
+        trail.push([abs, undefined]);
+      }
+      if (opensAsAnother(name) && !listed(listings, frame.absolute, name)) break;
       let entry;
       try {
         entry = fs.lstatSync(abs);
@@ -158,10 +168,10 @@ function initFromPrefixes(ctx) {
         throw new WalkError("Io", { path: abs, cause });
       }
       entry.name = name;
-      const last = i === parts.length - 1;
       const below = [];
       processDirents(ctx, [entry], frame, last ? ctx.seedResults : [], below);
       if (last) ctx.seedFrames.push(...below);
+      else trail[i][1] = below[0];
       frame = below[0];
     }
   }

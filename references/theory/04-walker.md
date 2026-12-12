@@ -39,6 +39,8 @@ for each prefix p of matcher.static_prefixes():
     if a segment is "", "." or "..":  drop p          (no listing yields these)
     frame ← the base
     for each segment, in order:
+        if it is not the last and the previous prefix judged the same path:
+            go on from the frame it gave, or drop p if none
         if the segment's spelling could open another entry and it is not in the
            listing of frame as written:  drop p         (§3.1)
         lstat(frame / segment)
@@ -50,6 +52,8 @@ for each prefix p of matcher.static_prefixes():
         else if it gave no child frame:  drop p
         else frame ← that child frame
 ```
+
+A prefix reuses only what the previous one judged. The prefixes come shorter first and in byte order within a length (GLOB_SPEC §17), so ones that share folders mostly follow each other. A table of every folder judged would save more `lstat`s, but its memory grows with the folders, while the previous prefix's folders are one path.
 
 The Rust walker seeds on the first `next()`, so the seeds see the tree the walk sees. Seed results are yielded before any directory is read.
 
@@ -123,7 +127,7 @@ A child's absolute path is its parent's with one separator and the name (`join`,
 
 ## 9. Complexity
 
-The walk reads each directory it enters once per route to it, and makes one `stat` per link met with `follow_links`, one `lstat` per seed segment, and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most four times per directory (`ignore` without and with the `/`, `match_dir`, and in Rust the directory patterns with the `/`) and once or twice per file. Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
+The walk reads each directory it enters once per route to it, and makes one `stat` per link met with `follow_links`, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most four times per directory (`ignore` without and with the `/`, `match_dir`, and in Rust the directory patterns with the `/`) and once or twice per file. Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
 
 ## 10. Source map
 

@@ -646,6 +646,31 @@ fn walker_seed_surfaces_permission_error() {
     );
 }
 
+// A folder on the way to the previous seed is not judged again, so its
+// EACCES is one Io error, not one per seed.
+#[cfg(unix)]
+#[test]
+fn walker_seed_reports_a_shared_folder_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = TmpTree::new("eacces_head", &["locked/sub/a.txt", "locked/sub/b.txt"]);
+    let locked = t.root().join("locked");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+
+    // Root reads anything.
+    if fs::read_dir(&locked).is_ok() {
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        return;
+    }
+
+    let patterns = ["locked/sub/a.txt", "locked/sub/b.txt"];
+    let results: Vec<_> = Walk::from_patterns(patterns, t.root()).unwrap().collect();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        matches!(results.as_slice(), [Err(WalkError::Io { path, .. })] if path.ends_with("locked/sub")),
+        "the shared folder must fail once: {results:?}"
+    );
+}
+
 // WALKER_SPEC §4.3: same path, same depth; a bare `.` matches nothing.
 #[test]
 fn walker_normalizes_dot_and_doubleslash_patterns() {

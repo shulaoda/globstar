@@ -131,7 +131,7 @@ struct Reading {
     mark: usize,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Frame {
     absolute: PathBuf,
     /// From `base`, with `/`; empty for `base` itself.
@@ -329,6 +329,12 @@ impl Walk {
             return;
         };
         let mut listings = Listings::new();
+        // The folders on the way to the previous prefix, each with the
+        // frame it gave or none. Prefixes come sorted, so ones that share
+        // folders mostly follow each other, and a prefix goes on from the
+        // folders it shares with the one before instead of judging them
+        // again.
+        let mut trail: Vec<(PathBuf, Option<Frame>)> = Vec::new();
         for prefix in rules.matcher.static_prefixes() {
             let mut frame = Frame {
                 absolute: self.base.clone(),
@@ -354,10 +360,22 @@ impl Walk {
                 continue;
             }
             for (i, name) in parts.iter().enumerate() {
+                let last = i + 1 == parts.len();
+                let path = join(&frame.absolute, name.as_ref());
+                if !last {
+                    if trail.get(i).is_some_and(|(at, _)| *at == path) {
+                        match &trail[i].1 {
+                            Some(known) => frame = known.clone(),
+                            None => break,
+                        }
+                        continue;
+                    }
+                    trail.truncate(i);
+                    trail.push((path.clone(), None));
+                }
                 if opens_as_another(name) && !listed(&mut listings, &frame.absolute, name) {
                     break;
                 }
-                let path = join(&frame.absolute, name.as_ref());
                 let meta = match fs::symlink_metadata(&path) {
                     Ok(m) => m,
                     Err(e) if nothing_there(&e, &mut listings, &frame.absolute, name) => break,
@@ -374,13 +392,16 @@ impl Walk {
                 };
                 let mut below = Vec::new();
                 let item = rules.judge(&frame, listed, &mut self.rel, &mut below);
-                if i + 1 == parts.len() {
+                if last {
                     self.ready.extend(item.map(Ok));
                     self.stack.extend(below);
                     break;
                 }
                 match below.pop() {
-                    Some(child) => frame = child,
+                    Some(child) => {
+                        trail[i].1 = Some(child.clone());
+                        frame = child;
+                    }
                     None => break,
                 }
             }
