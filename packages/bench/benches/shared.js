@@ -101,6 +101,13 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   const inputs = rows.map(([, input]) => input);
   assertAgree(libs, inputs, PATHS);
   assertMisses(libs, inputs, MISS);
+  // `--lib=<name>` times that library alone, so that the timed call meets
+  // one library's matchers only, as in a program that uses it.
+  const lib = process.argv.find((a) => a.startsWith("--lib="))?.slice(6);
+  if (lib !== undefined) {
+    if (!libs.some(([name]) => name === lib)) throw new Error(`no library ${lib}`);
+    libs = libs.filter(([name]) => name === lib);
+  }
 
   if (process.argv.includes("--peak")) {
     console.log(`===== PEAK MEMORY (median of ${PEAK_TRIALS}, B/build) =====\n`);
@@ -152,16 +159,18 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
     });
   }
 
-  console.log("\n===== PHASE 3: DIRECTORY (precompiled) =====\n");
   const [dirName, dirBuild, dirCall] = dirLib;
-  for (const [label, input] of rows) {
-    const m = dirBuild(input);
-    group(`dir: ${label}`, () => {
-      bench(dirName, function* () {
-        let i = 0;
-        yield () => do_not_optimize(dirCall(m, DIRS[i++ % DIRS.length]));
+  if (lib === undefined || lib === dirName) {
+    console.log("\n===== PHASE 3: DIRECTORY (precompiled) =====\n");
+    for (const [label, input] of rows) {
+      const m = dirBuild(input);
+      group(`dir: ${label}`, () => {
+        bench(dirName, function* () {
+          let i = 0;
+          yield () => do_not_optimize(dirCall(m, DIRS[i++ % DIRS.length]));
+        });
       });
-    });
+    }
   }
   await run({ format: "mitata" });
 

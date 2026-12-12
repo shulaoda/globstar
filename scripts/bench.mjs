@@ -210,36 +210,45 @@ if (!SKIP_RUST) {
 }
 
 if (!SKIP_JS) {
-  const jsSingleRaw = step("js matcher single", "node", [
-    "--expose-gc",
-    "packages/bench/benches/matcher_single.js",
-  ]);
-  js.matcherSingle = parseMitata(jsSingleRaw);
-  js.singleMem = parseTable(jsSingleRaw, "Pattern  ");
+  // A process per library, so that no two share V8's feedback at the timed
+  // call; their groups and table rows are merged.
+  const perLib = (name, bench, hint, flags = [], args = []) => {
+    const times = {};
+    const table = {};
+    for (const lib of ["globstar", "picomatch", "minimatch", "micromatch"]) {
+      const raw = step(`${name} (${lib})`, "node", [
+        "--expose-gc",
+        ...flags,
+        bench,
+        `--lib=${lib}`,
+        ...args,
+      ]);
+      for (const [group, row] of Object.entries(parseMitata(raw)))
+        Object.assign((times[group] ??= {}), row);
+      for (const [label, row] of Object.entries(parseTable(raw, hint)))
+        Object.assign((table[label] ??= {}), row);
+    }
+    return { times, table };
+  };
+  const single = "packages/bench/benches/matcher_single.js";
+  const multi = "packages/bench/benches/matcher_multi.js";
+  ({ times: js.matcherSingle, table: js.singleMem } = perLib(
+    "js matcher single",
+    single,
+    "Pattern  ",
+  ));
+  ({ times: js.matcherMulti, table: js.multiMem } = perLib(
+    "js matcher multi",
+    multi,
+    "Pattern set",
+  ));
 
-  const jsMultiRaw = step("js matcher multi", "node", [
-    "--expose-gc",
-    "packages/bench/benches/matcher_multi.js",
-  ]);
-  js.matcherMulti = parseMitata(jsMultiRaw);
-  js.multiMem = parseTable(jsMultiRaw, "Pattern set");
-
-  // Peak memory in a process of its own, whose young generation holds a
+  // Peak memory in processes of their own, whose young generation holds a
   // whole build so that no GC runs inside one; the timings above run
   // with V8's defaults.
-  const peak = (name, bench, hint) =>
-    parseTable(
-      step(name, "node", [
-        "--expose-gc",
-        "--min-semi-space-size=64",
-        "--max-semi-space-size=64",
-        bench,
-        "--peak",
-      ]),
-      hint,
-    );
-  js.singlePeak = peak("js single peak", "packages/bench/benches/matcher_single.js", "Pattern  ");
-  js.multiPeak = peak("js multi peak", "packages/bench/benches/matcher_multi.js", "Pattern set");
+  const peakFlags = ["--min-semi-space-size=64", "--max-semi-space-size=64"];
+  js.singlePeak = perLib("js single peak", single, "Pattern  ", peakFlags, ["--peak"]).table;
+  js.multiPeak = perLib("js multi peak", multi, "Pattern set", peakFlags, ["--peak"]).table;
 
   js.walker = parseMitata(
     step("js walker", "node", ["--expose-gc", "packages/bench/benches/walker.js"]),
@@ -369,10 +378,16 @@ shortest rows between builds.
 > default), and each bench checks before timing that all of them give
 > the same answer on every row.
 
+> **One JS library per process.** The JS matcher benches run once per
+> library, so the timed call meets one library's matchers only and V8
+> may inline them, as in a program that uses that library.
+
 > **Build cells** time building a matcher for the pattern, and nothing
 > else: what a library does before its first match. On the JS side each
-> iteration gets a pattern not seen before, of the row's shape (a short
-> literal tag added), since V8 caches a RegExp by its source.
+> iteration gets patterns not seen before, since V8 caches a RegExp by
+> its source: one short literal tag, the same in every member of a set,
+> after the last literal byte outside a class, so that the matcher built
+> has the row's shape.
 
 > **Build + first non-match cells** time that build plus the matcher's
 > first call: the regex-based libraries compile their regex (V8 does it
