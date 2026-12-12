@@ -1,4 +1,42 @@
 use globstar::{CompileOptions, Glob};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+/// The best time of the loop in `slowness`, in ms, in the debug test build
+/// on the machine the bounds below were set on.
+const REFERENCE_UNIT_MS: f64 = 41.0;
+
+/// How much slower than that machine this one runs the same debug code
+/// now, at least 1, so a bound holds on a slow or busy CI runner too.
+fn slowness() -> f64 {
+    static SLOWNESS: OnceLock<f64> = OnceLock::new();
+    *SLOWNESS.get_or_init(|| {
+        let once = || {
+            let start = Instant::now();
+            let mut h: u32 = 0;
+            for i in 0..5_000_000u32 {
+                h = (h ^ i).wrapping_mul(0x9e37_79b1).wrapping_add(h >> 7);
+            }
+            let mut a: Vec<u32> = (0..50_000u32)
+                .map(|i| i.wrapping_mul(0x9e37_79b1) % 1_000_003)
+                .collect();
+            a.sort_unstable();
+            std::hint::black_box((h, a));
+            start.elapsed()
+        };
+        let best = (0..3).map(|_| once()).min().unwrap();
+        (best.as_secs_f64() * 1000.0 / REFERENCE_UNIT_MS).max(1.0)
+    })
+}
+
+fn within(took: Duration, bound_ms: u64, what: &str) {
+    let bound = bound_ms as f64 * slowness();
+    assert!(
+        took.as_secs_f64() * 1000.0 < bound,
+        "{what}: {took:?}, bound {bound:.0} ms at machine slowness {:.1}",
+        slowness()
+    );
+}
 
 #[test]
 fn large_shapes_stay_on_segment_engine() {
@@ -68,11 +106,11 @@ fn huge_segments_match_without_kept_closures() {
 fn wide_graphs_step_by_what_is_active() {
     let g = Glob::new(&("{a/,b/}".repeat(9000) + "x")).unwrap();
     let path = "a/".repeat(100) + "x";
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     for _ in 0..100 {
         assert!(!g.is_match(path.as_bytes()));
     }
-    assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
+    within(start.elapsed(), 2000, "100 misses");
 }
 
 // Braces with a `**/` side by side chain their globstars: a few edges per
@@ -81,12 +119,11 @@ fn wide_graphs_step_by_what_is_active() {
 fn side_by_side_globstar_braces_stay_linear() {
     let path = "a/".repeat(16) + "x";
     for unit in ["{**,a}/", "{**,*}/"] {
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         let g = Glob::new(&(unit.repeat(8192) + "x")).unwrap();
         assert!(g.is_match(path.as_bytes()), "{unit}");
         assert!(g.match_dir(path.as_bytes()).matches(), "{unit}");
-        let took = start.elapsed();
-        assert!(took.as_secs() < 2, "{unit}: {took:?}");
+        within(start.elapsed(), 2000, unit);
     }
 }
 
@@ -99,10 +136,10 @@ fn edges_that_multiply_stay_linear() {
         ("{,/**/a}".repeat(800) + "/x", "/a".repeat(400) + "/x"),
         ("{a/,}".repeat(800) + "x", "a/".repeat(800) + "x"),
     ] {
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         let g = Glob::new(&pattern).unwrap();
-        assert!(start.elapsed().as_secs() < 1, "{:?}", start.elapsed());
-        let start = std::time::Instant::now();
+        within(start.elapsed(), 1000, "compile");
+        let start = Instant::now();
         assert!(g.is_match(path.as_bytes()), "{}", &pattern[..8]);
         let dir = &path[..path.rfind('/').unwrap()];
         assert!(
@@ -110,7 +147,7 @@ fn edges_that_multiply_stay_linear() {
             "{}",
             &pattern[..8]
         );
-        assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
+        within(start.elapsed(), 2000, "match and match_dir");
     }
 }
 
@@ -121,10 +158,10 @@ fn match_dir_stays_cheap_on_long_wildcard_chains() {
     let union = Glob::union(["**".to_string(), format!("**/{}x", "*/".repeat(16_000))]).unwrap();
     let chain = Glob::new(&format!("**/{}*", "*/".repeat(32_000))).unwrap();
     let deep = "a/".repeat(32_000) + "a";
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     let shallow = union.match_dir(b"a");
     let long = chain.match_dir(deep.as_bytes());
-    assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
+    within(start.elapsed(), 2000, "match_dir");
     assert!(shallow.matches() && shallow.may_match_below());
     assert!(long.matches() && long.may_match_below());
 }
@@ -134,7 +171,7 @@ fn match_dir_stays_cheap_on_long_wildcard_chains() {
 // all-below proof.
 #[test]
 fn wildcard_lengths_cost_one_pass() {
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     assert!(Glob::new(&"{?,}".repeat(16_000)).unwrap().is_match(b"abc"));
     let cut = format!(
         "{{x/,y/*,zz}}{}/d/{}*{{/**,*}}",
@@ -146,7 +183,7 @@ fn wildcard_lengths_cost_one_pass() {
     for _ in 0..100 {
         assert!(g.match_dir(dir.as_bytes()).matches_all_below());
     }
-    assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
+    within(start.elapsed(), 2000, "compile and match_dir");
 }
 
 // A suffix product is counted before it is built: one that a class
@@ -160,7 +197,7 @@ fn a_refused_suffix_product_is_not_built() {
     let first = vec![format!("*[ab]{brace}{brace}{tail}"); 100].join("/");
     let least = |pattern: &str| {
         let once = || {
-            let start = std::time::Instant::now();
+            let start = Instant::now();
             Glob::new(pattern).unwrap();
             start.elapsed()
         };
@@ -279,10 +316,10 @@ fn prefix_expansion_stays_within_the_budget() {
 fn a_long_class_costs_one_lookup_per_byte() {
     let glob = Glob::new(&format!("*[{}]", "b".repeat(30_000))).unwrap();
     let path = "a".repeat(65_000);
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     assert!(!glob.is_match(path.as_bytes()));
     assert!(glob.is_match(format!("{path}b").as_bytes()));
-    assert!(start.elapsed().as_millis() < 300, "{:?}", start.elapsed());
+    within(start.elapsed(), 300, "two matches");
 }
 
 // Under `dot=false` the second globstar's dot check reads the middle once,
@@ -291,10 +328,10 @@ fn a_long_class_costs_one_lookup_per_byte() {
 fn a_block_between_globstars_reads_the_middle_once() {
     let glob = Glob::new_with("**/x/**/y", CompileOptions::default().dot(false)).unwrap();
     let middle = "x/".repeat(32_000);
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     assert!(!glob.is_match(format!("{middle}.h/y").as_bytes()));
     assert!(glob.is_match(format!("{middle}y").as_bytes()));
-    assert!(start.elapsed().as_millis() < 300, "{:?}", start.elapsed());
+    within(start.elapsed(), 300, "two matches");
 }
 
 // Long members alike in every segment yet never the same are left apart,
@@ -319,11 +356,21 @@ fn a_union_of_long_members_alike_in_every_segment_compiles_fast() {
             "b/m03/n04".into(),
         ),
     ] {
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         let union = Glob::union(&members).unwrap();
-        assert!(start.elapsed().as_millis() < 300, "{:?}", start.elapsed());
+        within(start.elapsed(), 300, "union");
         assert!(union.is_match(hit.as_bytes()) && !union.is_match(miss.as_bytes()));
     }
+}
+
+#[test]
+fn long_shared_prefixes_build_in_linear_time() {
+    let (x, y) = ("a/".repeat(32_000) + "x", "a/".repeat(32_000) + "y");
+    let start = Instant::now();
+    let union = Glob::union([&x, &y]).unwrap();
+    within(start.elapsed(), 2000, "union");
+    assert!(union.is_match(x.as_bytes()) && union.is_match(y.as_bytes()));
+    assert!(!union.is_match(("a/".repeat(32_000) + "z").as_bytes()));
 }
 
 // The graph walk finds a union's groups by all they hold, not by comparing
@@ -339,10 +386,9 @@ fn members_apart_only_in_a_class_or_brace_compile_fast() {
         (list(&|i| format!("{}/{{{i:04x},q}}x", side(i))), "b/qx"),
         (list(&|i| format!("**/[{i:04x}].log")), "x/3.log"),
     ] {
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         let union = Glob::union(&members).unwrap();
-        let elapsed = start.elapsed();
-        assert!(elapsed.as_millis() < 1000, "{hit}: {elapsed:?}");
+        within(start.elapsed(), 1000, hit);
         assert!(union.is_match(hit.as_bytes()) && !union.is_match(b"b/zzx"));
     }
 }
@@ -376,14 +422,9 @@ fn groups_holding_huge_braces_compile_quickly() {
             ["/aAy", "/z3y/q", "/a"],
         ),
     ] {
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         let union = Glob::union(&members).unwrap();
-        let took = start.elapsed();
-        assert!(
-            took.as_millis() < 500,
-            "{} members: {took:?}",
-            members.len()
-        );
+        within(start.elapsed(), 500, &format!("{} members", members.len()));
         for hit in hits {
             assert!(union.is_match(hit.as_bytes()), "{hit}");
         }
@@ -401,9 +442,9 @@ fn a_run_after_a_long_list_reads_it_once() {
     let names: Vec<String> = (0..6000).map(|i| format!("{i:x}")).collect();
     let run = "[x]a".repeat(5000);
     let pattern = format!("{{{}}}{run}{{{}}}", heads.join(","), names.join(","));
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     let glob = Glob::new(&pattern).unwrap();
-    assert!(start.elapsed().as_millis() < 300, "{:?}", start.elapsed());
+    within(start.elapsed(), 300, "compile");
     let path = format!("p3/{}176f", "xa".repeat(5000));
     assert!(glob.is_match(path.as_bytes()));
 }
@@ -418,10 +459,9 @@ fn a_long_infix_is_searched_for_its_start() {
     for ci in [false, true] {
         let opts = CompileOptions::default().case_insensitive(ci);
         let union = Glob::union_with(&members, opts).unwrap();
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         assert!(!union.is_match(far.as_bytes()));
-        let took = start.elapsed();
-        assert!(took.as_millis() < 500, "ci={ci}: {took:?}");
+        within(start.elapsed(), 500, &format!("ci={ci}"));
         assert!(union.is_match(format!("x3/{lit}q3").as_bytes()));
         assert!(!union.is_match(format!("x3/{}q3", &lit[1..]).as_bytes()));
     }

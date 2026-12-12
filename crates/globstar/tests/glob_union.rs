@@ -207,16 +207,6 @@ fn members_spelled_differently_match_as_one() {
     assert!(folded.shape().contains("literals 2"), "{}", folded.shape());
 }
 
-#[test]
-fn long_shared_prefixes_build_in_linear_time() {
-    let (x, y) = ("a/".repeat(32_000) + "x", "a/".repeat(32_000) + "y");
-    let start = std::time::Instant::now();
-    let union = Glob::union([&x, &y]).unwrap();
-    assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
-    assert!(union.is_match(x.as_bytes()) && union.is_match(y.as_bytes()));
-    assert!(!union.is_match(("a/".repeat(32_000) + "z").as_bytes()));
-}
-
 // Members apart in one literal merge however deep they lie: 200 names under
 // a 17-segment prefix are one set chain, not 200 chains.
 #[test]
