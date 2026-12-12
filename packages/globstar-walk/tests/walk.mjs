@@ -459,6 +459,23 @@ await check("an empty cwd is the current folder", async () => {
   }
 });
 
+if (process.platform !== "win32") {
+  await check("a relative cwd with the current folder gone is an Io error", async () => {
+    const root = tmpTree("cwdgone", []);
+    const before = process.cwd();
+    process.chdir(root);
+    fs.rmdirSync(root);
+    try {
+      for (const cwd of [".", ""]) {
+        const gone = (e) => isIo(e) && e.path === cwd && e.cause?.code === "ENOENT";
+        await throwsBoth(["*"], { cwd }, gone, JSON.stringify(cwd));
+      }
+    } finally {
+      process.chdir(before);
+    }
+  });
+}
+
 await check("an error names the pattern as written", async () => {
   await throwsBoth(
     ["src/**", "!src/[z-a]"],

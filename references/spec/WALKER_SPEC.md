@@ -158,7 +158,7 @@ When a matcher does not compile, the walker raises `InvalidPattern` (§9.2), nam
 
 ## 5. The Base Directory
 
-The walker resolves `cwd` to an absolute path when the operation starts, by text alone. The empty string is the process's working directory. `.` and `..` segments are removed without consulting the filesystem, so `jump/..` is the directory that holds `jump`, even when `jump` is a link. No link is resolved.
+The walker resolves `cwd` to an absolute path when the operation starts, by text alone. The empty string is the process's working directory. `.` and `..` segments are removed without consulting the filesystem, so `jump/..` is the directory that holds `jump`, even when `jump` is a link. No link is resolved. When the process has no working directory, as when that directory was removed, a relative `cwd` cannot be resolved, and the walker raises `Io` with `cwd` as given (§9.3).
 
 The resolved `cwd` is then validated. It has to exist and to be a directory. Otherwise the walker raises `Io` with `cwd` as the path (§9.3). A mistyped `cwd` therefore fails at the start rather than producing an empty result.
 

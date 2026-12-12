@@ -108,12 +108,13 @@ function prepare(patterns, optsInput) {
   for (const n of negatives) ignorePatterns.push(n);
   const ignore = compileUnion(ignorePatterns, matcherOpts);
 
-  const cwd = path.resolve(opts.cwd);
+  let cwd;
   let cwdStat;
   try {
+    cwd = path.resolve(opts.cwd);
     cwdStat = fs.statSync(cwd);
   } catch (cause) {
-    throw new WalkError("Io", { path: cwd, cause });
+    throw new WalkError("Io", { path: cwd ?? opts.cwd, cause });
   }
   if (!cwdStat.isDirectory()) {
     throw new WalkError("Io", {

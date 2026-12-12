@@ -899,6 +899,26 @@ fn walker_base_resolves_dot_dot_as_text() {
     assert_eq!(got, set(&["r.txt"]));
 }
 
+// With the current folder gone, a relative base cannot be made absolute:
+// construction fails with one Io error that names the base as given.
+#[cfg(unix)]
+#[test]
+fn walker_relative_base_without_a_current_folder_is_an_io_error() {
+    let _guard = CWD_LOCK.lock().expect("cwd lock poisoned");
+    let t = TmpTree::new("cwd_gone", &[]);
+    let orig = std::env::current_dir().expect("save cwd");
+    std::env::set_current_dir(t.root()).expect("chdir into tmp");
+    fs::remove_dir(t.root()).expect("remove the current folder");
+    let results = [".", ""].map(|base| Walk::new("*", base).map(|_| ()));
+    std::env::set_current_dir(&orig).expect("restore cwd");
+    for (base, result) in [".", ""].into_iter().zip(results) {
+        assert!(
+            matches!(&result, Err(WalkError::Io { path, .. }) if path.as_os_str() == base),
+            "{base:?}: {result:?}"
+        );
+    }
+}
+
 #[test]
 fn walker_empty_base_is_the_current_folder() {
     let _guard = CWD_LOCK.lock().expect("cwd lock poisoned");
