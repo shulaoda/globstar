@@ -15,7 +15,10 @@
 // Half the union and prefix cases are variants of one member, and their
 // paths instances of a member with one segment swapped, which is where
 // factoring merges. One union case in ten is an ignore list of 20 to 400
-// members, which is where the chain index picks.
+// members, which is where the chain index picks. One case in fifty is from
+// the stress lane, past the caps and budgets: a brace that crosses `/`
+// repeated until the pieces glue, a tail behind `**/` too long to check
+// below a directory, and lists where one key holds more than 64 members.
 //
 //   node scripts/fuzz.mjs                         # 50k mixed cases, seed 1
 //   node scripts/fuzz.mjs --seed 99 --count 200000
@@ -27,6 +30,7 @@
 //   node scripts/fuzz.mjs --mode ud               # union match_dir
 //   node scripts/fuzz.mjs --mode s                # static_prefixes
 //   node scripts/fuzz.mjs --mode big              # ignore lists only (u, un, ud)
+//   node scripts/fuzz.mjs --mode x                # the stress lane alone
 //   node scripts/fuzz.mjs --seeds 1-20 --count 50000   # a seed sweep (nightly)
 
 import { spawnSync } from "node:child_process";
@@ -54,7 +58,7 @@ const int = (name, value) => {
 const COUNT = int("--count", argVal("--count", "50000"));
 if (COUNT === 0) usage("--count 0 tests nothing");
 const MODE = argVal("--mode", "all");
-if (!["all", "m", "n", "d", "u", "un", "ud", "s", "big"].includes(MODE))
+if (!["all", "m", "n", "d", "u", "un", "ud", "s", "big", "x"].includes(MODE))
   usage(`unknown --mode ${MODE}`);
 const MAX_SAMPLES = int("--max-samples", argVal("--max-samples", "30"));
 const SEEDS = (() => {
@@ -609,9 +613,52 @@ function makeGen(seed) {
     return c;
   };
 
+  const CROSS = [
+    "{a,b,/}",
+    "{/,a,}",
+    "{x/,y*,}",
+    "{?,/,}",
+    "{a*,b/}",
+    "{,/}",
+    "{a/,}",
+    "{a/,b?/,*}",
+  ];
+  const stress = () => {
+    const dot = chance(0.5);
+    const ci = chance(0.5);
+    const kind = randint(0, 3);
+    if (kind === 0) {
+      const pat = genPattern(3) + pick(CROSS).repeat(randint(26, 48)) + genPattern(3);
+      const cmd = pick(["m", "m", "n", "d", "s"]);
+      const sample = Array.from({ length: 4 }, () => fill(stripBang(pat)));
+      if (cmd === "s") return { cmd, dot, ci, patterns: [stripBang(pat)], sample };
+      return { cmd, dot, ci, pat, input: chance(0.5) ? genPath(12) : sample[0] };
+    }
+    if (kind === 1) {
+      const tail = Array.from({ length: randint(60, 130) }, () =>
+        pick(["a", "*", "?", "a*", "[ab]"]),
+      );
+      const pat = pick(["", "a/"]) + "**/" + tail.join("/");
+      const input = Array.from({ length: randint(1, 160) }, () => pick(["a", "b", "ab"])).join("/");
+      return { cmd: pick(["d", "d", "m"]), dot, ci, pat, input };
+    }
+    const e = ext();
+    const nm = pick(NAMES);
+    const skewed = [
+      () => `${name()}/${name()}*/**/*.${e}`,
+      () => `${name()}*/${name()}/*.${e}`,
+      () => `${nm}/${name()}/*${name()}`,
+    ];
+    const patterns = Array.from({ length: randint(90, 300) }, () =>
+      chance(0.8) ? pick(skewed)() : pick(MEMBERS)(),
+    );
+    return { cmd: pick(["u", "un", "ud"]), dot, ci, input: listPath(patterns), patterns };
+  };
+
   // Union members are stripped of `!`: Rust rejects a negated member and
   // JS accepts it, so raw equality cannot compare them.
   const gen = () => {
+    if (MODE === "x" || (MODE === "all" && chance(0.02))) return stress();
     const cmd =
       MODE === "big"
         ? pick(["u", "un", "ud"])
