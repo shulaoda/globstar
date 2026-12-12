@@ -66,13 +66,7 @@ fn bench_build(c: &mut Criterion, label: &str, pattern: &str) {
         b.iter(|| black_box(strict_globset(black_box(pattern))));
     });
     group.bench_function("wax", |b| {
-        b.iter(|| {
-            black_box(
-                wax::Glob::new(black_box(pattern))
-                    .expect("wax parse")
-                    .into_owned(),
-            )
-        });
+        b.iter(|| black_box(wax::Glob::new(black_box(pattern)).expect("wax parse")));
     });
     group.finish();
 }
@@ -90,9 +84,7 @@ fn bench_compile(c: &mut Criterion, label: &str, pattern: &str) {
     });
     group.bench_function("wax", |b| {
         b.iter(|| {
-            let g = wax::Glob::new(black_box(pattern))
-                .expect("wax parse")
-                .into_owned();
+            let g = wax::Glob::new(black_box(pattern)).expect("wax parse");
             black_box(g.is_match(first))
         });
     });
@@ -102,7 +94,7 @@ fn bench_compile(c: &mut Criterion, label: &str, pattern: &str) {
 fn bench_match(c: &mut Criterion, label: &str, pattern: &str) {
     let public = build_public(pattern);
     let gs = strict_globset(pattern);
-    let wax_g = wax::Glob::new(pattern).expect("wax parse").into_owned();
+    let wax_g = wax::Glob::new(pattern).expect("wax parse");
 
     let mut group = c.benchmark_group(format!("match_{label}"));
     group.bench_function("globstar", |b| {

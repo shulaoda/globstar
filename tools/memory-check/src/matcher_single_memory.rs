@@ -30,7 +30,6 @@ fn main() {
             .unwrap()
             .compile_matcher()
     };
-    let build_wax = |pattern: &str| wax::Glob::new(pattern).unwrap().into_owned();
 
     let unit = if peak {
         "peak B/build"
@@ -62,7 +61,7 @@ fn main() {
         let wax = cell(kept_and_peak(
             TRIALS,
             &PATHS,
-            || build_wax(pattern),
+            || wax::Glob::new(pattern).unwrap(),
             |g, p| g.is_match(p),
         ));
         println!("{label:<20}   {globstar:>10}   {globset:>10}   {wax:>10}");
