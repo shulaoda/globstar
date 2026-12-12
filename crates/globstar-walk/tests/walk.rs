@@ -679,6 +679,41 @@ fn walker_lists_a_folder_it_cannot_enter() {
     }
 }
 
+// A folder whose read fails mid-walk is one Io error, yielded in place,
+// and the walk goes on to the folders after it (WALKER_SPEC §9.3).
+#[cfg(unix)]
+#[test]
+fn walker_yields_a_failed_folder_read_and_goes_on() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = TmpTree::new("eacces_mid", &["a/1.txt", "m/locked/x.txt", "z/2.txt"]);
+    let locked = t.root().join("m/locked");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+
+    // Root reads anything.
+    if fs::read_dir(&locked).is_ok() {
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        return;
+    }
+
+    let results: Vec<_> = Walk::new("**/*.txt", t.root()).unwrap().collect();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    let (files, errors): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
+    let files: BTreeSet<_> = files
+        .into_iter()
+        .map(|r| {
+            let path = r.unwrap().into_path();
+            let rel = path.strip_prefix(t.root()).unwrap().to_string_lossy();
+            rel.into_owned()
+        })
+        .collect();
+    assert_eq!(files, set(&["a/1.txt", "z/2.txt"]));
+    assert!(
+        matches!(errors.as_slice(), [Err(WalkError::Io { path, source })]
+            if *path == locked && source.kind() == std::io::ErrorKind::PermissionDenied),
+        "one Io error for the locked folder: {errors:?}"
+    );
+}
+
 // A folder on the way to the previous seed is not judged again, so its
 // EACCES is one Io error, not one per seed.
 #[cfg(unix)]

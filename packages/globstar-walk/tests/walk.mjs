@@ -621,6 +621,18 @@ if (process.platform !== "win32" && process.getuid?.() !== 0) {
     }
   });
 
+  await check("a folder read that fails mid-walk is an Io error", async () => {
+    const root = tmpTree("eacces-mid", ["a/1.txt", "m/locked/x.txt", "z/2.txt"]);
+    const locked = path.join(root, "m", "locked");
+    fs.chmodSync(locked, 0o000);
+    try {
+      const failed = (e) => isIo(e) && e.path === locked && e.cause?.code === "EACCES";
+      await throwsBoth("**/*.txt", { cwd: root }, failed, "**/*.txt");
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
+  });
+
   await check("a seed under a folder the ignore set covers is not read", async () => {
     const root = tmpTree("covered-seed", ["node_modules/p/i.js", "a.js"]);
     const locked = path.join(root, "node_modules");
