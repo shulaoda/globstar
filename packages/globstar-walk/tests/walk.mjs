@@ -800,9 +800,17 @@ await check("seeds reach what a root walk lists", async () => {
     ["nul"],
     ["con.txt"],
     ["secret-keys./*.pem"],
-    ["SECRET~1/*.pem"],
   ]) {
     await expectBoth(root, patterns, { ignore: ["secret-keys"] }, [], String(patterns));
+  }
+});
+
+await check("an 8.3 short name reaches nothing, ignored or not", async () => {
+  if (process.platform !== "win32") return "Windows only";
+  const root = tmpTree("win-short", ["secret-keys/key.pem"]);
+  if (!fs.existsSync(path.join(root, "SECRET~1"))) return "this disk makes no 8.3 names";
+  for (const ignore of [["secret-keys"], []]) {
+    await expectBoth(root, ["SECRET~1/*.pem"], { ignore }, [], `ignore ${ignore.join()}`);
   }
 });
 

@@ -1222,8 +1222,8 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
             "{patterns:?}"
         );
     }
-    // A drive is never below base; a name Win32 rewrites or an 8.3 short
-    // name reaches no folder a root walk lists.
+    // A drive is never below base; a name Win32 rewrites reaches no
+    // folder a root walk lists.
     let drive = format!("{}/src/*.ts", base.display().to_string().replace('\\', "/"));
     for patterns in [
         &[drive.as_str()][..],
@@ -1233,9 +1233,29 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
         &["nul"],
         &["con.txt"],
         &["secret-keys./*.pem"],
-        &["SECRET~1/*.pem"],
     ] {
         assert!(walk(patterns, &["secret-keys"]).is_empty(), "{patterns:?}");
+    }
+}
+
+// An 8.3 short name opens its folder, but a root walk lists the long name
+// only, so a seed through the short one finds nothing, ignored or not. A
+// disk that makes no short names has nothing to test.
+#[cfg(windows)]
+#[test]
+fn windows_a_short_name_reaches_nothing() {
+    let t = TmpTree::new("win-short", &["secret-keys/key.pem"]);
+    if !t.root().join("SECRET~1").exists() {
+        return;
+    }
+    for ignore in [&["secret-keys"][..], &[]] {
+        let mut opts = WalkOptions::new(t.root());
+        opts.ignore = ignore.iter().map(|s| s.to_string()).collect();
+        assert_eq!(
+            t.walk_with(&["SECRET~1/*.pem"], opts),
+            set(&[]),
+            "{ignore:?}"
+        );
     }
 }
 
