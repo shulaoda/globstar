@@ -3,7 +3,10 @@ import { GCProfiler } from "node:v8";
 import { bench, run, group, summary, do_not_optimize } from "mitata";
 
 const N_TRIAL = 1000;
-const MEMBERS_PER_TRIAL = 50_000;
+// The builds a memory trial keeps hold their compiled regex code at once,
+// and V8's code space ran out at 50,000 members (500 picomatch builds of
+// infix-dirs-100, ~100 MB of code), far below the heap limit.
+const MEMBERS_PER_TRIAL = 20_000;
 const TRIALS = 5;
 const PEAK_TRIALS = 9;
 
