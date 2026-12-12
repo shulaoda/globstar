@@ -4,6 +4,8 @@
 // `difftest` harness (the `fuzz` profile: release speed with
 // `debug_assert!` and overflow checks on); every token must agree. A
 // divergence reproduces from its seed. About 5% of the cases are long.
+// Half the single-pattern paths are an instance of the pattern, its `?`
+// runs filled byte for byte, at times with one character added or dropped.
 // Three properties hold besides, checked on the JS side (Rust agrees with
 // it token for token): a union answers what its members do together,
 // every path a pattern matches lies under one of its static prefixes, and
@@ -96,6 +98,8 @@ const PAT_TOKENS = [
   "/",
   "*",
   "?",
+  "??",
+  "???",
   "**",
   "**/",
   "/**",
@@ -439,18 +443,37 @@ function makeGen(seed) {
       odd && chance(0.02) ? pick(ODD_MEMBERS)() : pick(MEMBERS)(),
     );
   };
-  // An instance of a list member: its wildcards filled, a class at its
-  // first byte, a brace at one of its branches.
+  // An instance of a pattern: its wildcards filled, a run of `?` with as
+  // many bytes, a class at its first byte (a negated one at `.` or `q`), a
+  // brace at one of its branches. A lone surrogate counts as U+FFFD.
   const fill = (pattern) =>
-    pattern.replace(/\*\*\/?|[*?]|\[[^\]]*\]|\{[^}]*\}/g, (token) => {
+    pattern.replace(/\*\*\/?|\*|\?+|\[[^\]]*\]|\{[^}]*\}/g, (token) => {
       if (token === "**/")
         return Array.from({ length: randint(0, 3) }, () => name() + "/").join("");
       if (token === "**") return Array.from({ length: randint(1, 3) }, name).join("/");
       if (token === "*") return pick(["", "q", "qx", "0", "a-1b", "x.y", ".h"]);
-      if (token === "?") return pick(["a", "-", "Q"]);
-      if (token[0] === "[") return token[1];
+      if (token[0] === "?") {
+        let out = "";
+        for (let left = token.length; left > 0;) {
+          const c = pick(["a", "-", "Q", ".", "é", "中", "\uD800", "🎉"]);
+          const n = ENC.encode(c).length;
+          if (n > left) continue;
+          out += c;
+          left -= n;
+        }
+        return out;
+      }
+      if (token[0] === "[")
+        return token[1] === "!" || token[1] === "^" ? pick([".", "q"]) : token[1];
       return fill(pick(token.slice(1, -1).split(",")));
     });
+  // At times one character added or dropped, so that the path just misses.
+  const nearMiss = (path) => {
+    if (path.length === 0 || !chance(0.3)) return path;
+    const k = randint(0, path.length - 1);
+    if (chance(0.5)) return path.slice(0, k) + path.slice(k + 1);
+    return path.slice(0, k) + pick(["a", ".", "/", "A"]) + path.slice(k);
+  };
   // A path for a list: an instance of one member or names at random, at
   // times with one segment changed, added, dropped or made the last, or
   // in upper case.
@@ -518,7 +541,10 @@ function makeGen(seed) {
     }
     const input = genPath(8 * scale);
     if (cmd === "d" && chance(0.5)) return { cmd, dot, ci, pat: genSegments(), input };
-    if (!UNION.has(cmd)) return { cmd, dot, ci, pat: genPattern(10 * scale), input };
+    if (!UNION.has(cmd)) {
+      const pat = genPattern(10 * scale);
+      return { cmd, dot, ci, pat, input: chance(0.5) ? nearMiss(fill(stripBang(pat))) : input };
+    }
     const k = randint(2, 10);
     const patterns = [];
     for (let i = 0; i < k; i++) patterns.push(stripBang(genPattern(6 * scale)));
