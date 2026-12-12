@@ -3,8 +3,9 @@ import fastGlob from "fast-glob";
 import { globby } from "globby";
 import { glob as tinyGlob } from "tinyglobby";
 import { glob } from "@globstar/walk";
+import { compileMatcher } from "@globstar/core";
 
-import { mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -42,43 +43,55 @@ const TREES = [
 ];
 const AREAS = ["cli", "server", "client", "core", "shared"];
 
+// The tree's files, made again unless `.built` lists them and they are all
+// there (the OS may clean a temp folder), three of them under dot folders so
+// that a walker's `dot` shows.
 function buildTree(shape) {
-  const root = join(tmpdir(), `glob-bench-tree-multi-js-${shape.name}`);
-  if (existsSync(join(root, ".built"))) return root;
-  rmSync(root, { recursive: true, force: true });
-  mkdirSync(root, { recursive: true });
-  const touch = (rel) => {
-    const p = join(root, rel);
-    mkdirSync(join(p, ".."), { recursive: true });
-    writeFileSync(p, "");
-  };
+  const paths = [];
   for (let a = 0; a < shape.areas; a++) {
     const area = AREAS[a % AREAS.length];
     for (let m = 0; m < shape.modules; m++) {
       for (const ext of ["ts", "rs", "js", "md"]) {
-        touch(`src/${area}/module_${m}.${ext}`);
+        paths.push(`src/${area}/module_${m}.${ext}`);
         for (let s = 0; s < shape.subs; s++) {
-          touch(`src/${area}/sub${s}/file_${m}.${ext}`);
+          paths.push(`src/${area}/sub${s}/file_${m}.${ext}`);
         }
       }
     }
   }
   for (let i = 0; i < shape.tests; i++) {
-    touch(`tests/unit/test_${i}.ts`);
-    touch(`tests/integration/test_${i}.ts`);
+    paths.push(`tests/unit/test_${i}.ts`);
+    paths.push(`tests/integration/test_${i}.ts`);
   }
   for (let pkg = 0; pkg < shape.pkgs; pkg++) {
     for (let f = 0; f < shape.filesPerPkg; f++) {
-      touch(`node_modules/pkg${pkg}/src/file${f}.ts`);
-      touch(`node_modules/pkg${pkg}/dist/bundle${f}.js`);
+      paths.push(`node_modules/pkg${pkg}/src/file${f}.ts`);
+      paths.push(`node_modules/pkg${pkg}/dist/bundle${f}.js`);
     }
   }
   for (let i = 0; i < shape.distChunks; i++) {
-    touch(`dist/chunk_${i}.js`);
-    touch(`dist/chunk_${i}.js.map`);
+    paths.push(`dist/chunk_${i}.js`);
+    paths.push(`dist/chunk_${i}.js.map`);
   }
-  writeFileSync(join(root, ".built"), "");
-  return root;
+  paths.push(".cache/build.js", ".cache/notes.md", "src/.local/state.ts");
+
+  const root = join(tmpdir(), `glob-bench-tree-multi-js-${shape.name}`);
+  const sentinel = join(root, ".built");
+  const listed = paths.join("\n");
+  const whole =
+    existsSync(sentinel) &&
+    readFileSync(sentinel, "utf8") === listed &&
+    paths.every((p) => existsSync(join(root, p)));
+  if (!whole) {
+    rmSync(root, { recursive: true, force: true });
+    for (const rel of paths) {
+      const p = join(root, rel);
+      mkdirSync(join(p, ".."), { recursive: true });
+      writeFileSync(p, "");
+    }
+    writeFileSync(sentinel, listed);
+  }
+  return { root, paths };
 }
 
 const PATTERNS_SMALL = ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx"];
@@ -98,17 +111,33 @@ const PATTERNS_HUGE = [
 const opts = (root) => ({ cwd: root, dot: true, onlyFiles: true });
 const ownOpts = (root) => ({ cwd: root, dot: true });
 
-const trees = TREES.map((s) => ({ name: s.name, root: buildTree(s) }));
-
-for (const { name, root } of trees) {
+// Each walker must find what globstar's matcher picks from the tree's own
+// list before it is timed, or the bench stops.
+for (const shape of TREES) {
+  const { root, paths } = buildTree(shape);
   const sets = { "multi-small": PATTERNS_SMALL, "multi-huge": PATTERNS_HUGE };
   for (const [label, patterns] of Object.entries(sets)) {
-    group(`walk_${name}_${label}`, () => {
+    const matcher = compileMatcher(patterns);
+    const want = paths.filter((p) => matcher.match(p)).length;
+    const walkers = {
+      globstar: () => glob(patterns, ownOpts(root)),
+      "fast-glob": () => fastGlob(patterns, opts(root)),
+      globby: () => globby(patterns, opts(root)),
+      tinyglobby: () => tinyGlob(patterns, opts(root)),
+    };
+    for (const [name, walk] of Object.entries(walkers)) {
+      const got = (await walk()).length;
+      if (got !== want) {
+        throw new Error(
+          `${name} finds ${got} files on the ${shape.name} tree, ${label}, not ${want}`,
+        );
+      }
+    }
+    group(`walk_${shape.name}_${label}`, () => {
       summary(() => {
-        bench("globstar", async () => do_not_optimize(await glob(patterns, ownOpts(root))));
-        bench("fast-glob", async () => do_not_optimize(await fastGlob(patterns, opts(root))));
-        bench("globby", async () => do_not_optimize(await globby(patterns, opts(root))));
-        bench("tinyglobby", async () => do_not_optimize(await tinyGlob(patterns, opts(root))));
+        for (const [name, walk] of Object.entries(walkers)) {
+          bench(name, async () => do_not_optimize(await walk()));
+        }
       });
     });
   }
