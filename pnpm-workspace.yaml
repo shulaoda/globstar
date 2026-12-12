@@ -8,10 +8,3 @@ catalog:
   vite-plus: 1.10.0
 overrides:
   vite@*: "catalog:"
-peerDependencyRules:
-  allowedVersions:
-    # VitePress 1 asks for Vite 5; the docs build on the one above.
-    "@vitejs/plugin-vue>vite": "8"
-allowBuilds:
-  # Only checks the binary, which its own package already carries.
-  esbuild: false
