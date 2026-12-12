@@ -522,6 +522,10 @@ one single-pattern matcher per member the same way, as a caller would.
 micromatch's matcher is picomatch's: its column is picomatch 2.3.2, the
 version micromatch 4 depends on.
 
+Three libraries are left out. Node's \`path.matchesGlob\` and \`fs.glob\`
+take no \`dot\` option, so they cannot answer with \`dot: true\` (\`.env\`
+is a bench path); the Rust \`glob\` crate has no braces and no set form.
+
 wax compiles the whole set into one regex and matches it with a lazy DFA:
 its match cost is flat in the member count, and it pays for that at build
 and in memory, many times globstar's on these sets. globstar matches a
