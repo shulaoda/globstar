@@ -58,7 +58,8 @@ There are two options, and every part of the syntax is always on.
 ```js [JavaScript]
 import { compileMatcher } from "@globstar/core";
 
-const m = compileMatcher("src/**/*.ts", { dot: false, caseInsensitive: true });
+const opts = { dot: false, caseInsensitive: true };
+const m = compileMatcher("src/**/*.ts", opts);
 m.match("SRC/lib/a.TS"); // true
 m.match("src/.cache/a.ts"); // false
 ```

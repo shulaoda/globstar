@@ -8,6 +8,15 @@
   white-space: nowrap;
 }
 
+/* On a phone the code columns keep their width, so a cell of prose
+   would shrink to a word a line: keep it readable, and let the table
+   scroll instead. The config marks such cells. */
+@media (max-width: 640px) {
+  .vp-doc td.prose {
+    min-width: 11em;
+  }
+}
+
 /* The ✓ and ✗ of the example tables. */
 .vp-doc .mark-yes {
   color: var(--vp-c-green-1);

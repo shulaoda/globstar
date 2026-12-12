@@ -69,19 +69,26 @@ export default defineConfig({
     footer: { message: "Released under the MIT License." },
   },
 
-  // A cell that holds only ✓ or ✗ gets a class, so the answers in the
-  // example tables can be told apart at a glance.
+  // Table cells get classes: one that holds only ✓ or ✗ is a mark, told
+  // apart by color, and one that holds a phrase of prose keeps a width on
+  // phones, where the code columns beside it do not wrap.
   markdown: {
     config(md) {
-      md.core.ruler.push("verdict-marks", (state) => {
-        for (const token of state.tokens) {
-          const text = token.type === "inline" ? token.children : null;
-          if (text?.length !== 1 || text[0].type !== "text") continue;
-          const mark = text[0].content.trim();
-          if (mark !== "✓" && mark !== "✗") continue;
-          text[0].type = "html_inline";
-          text[0].content = `<span class="${mark === "✓" ? "mark-yes" : "mark-no"}">${mark}</span>`;
-        }
+      md.core.ruler.push("table-cells", (state) => {
+        state.tokens.forEach((token, i) => {
+          const inline = state.tokens[i + 1];
+          if (token.type !== "td_open" || inline?.type !== "inline") return;
+          const parts = inline.children ?? [];
+          const mark =
+            parts.length === 1 && parts[0].type === "text" ? parts[0].content.trim() : "";
+          if (mark === "✓" || mark === "✗") {
+            parts[0].type = "html_inline";
+            parts[0].content = `<span class="${mark === "✓" ? "mark-yes" : "mark-no"}">${mark}</span>`;
+            return;
+          }
+          const prose = parts.filter((p) => p.type === "text").map((p) => p.content);
+          if (prose.join("").length > 24) token.attrJoin("class", "prose");
+        });
       });
     },
   },

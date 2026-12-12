@@ -45,7 +45,8 @@ A `!` pattern means something different in a walker and in the matcher. This is 
 ```js
 import { glob } from "@globstar/walk";
 
-await glob(["src/**", "!**/*.test.ts"]); // the files in src, without the tests
+// the files in src, without the tests
+await glob(["src/**", "!**/*.test.ts"]);
 ```
 
 **In the matcher**, a list is always "any of these", and a `!` pattern on its own matches everything except what it names. So in a list it adds paths instead of taking them away:
@@ -107,9 +108,12 @@ The walkers do exactly this, and one thing more: a folder that `exclude` matches
 `staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there:
 
 ```js
-compileMatcher(["src/**/*.ts", "docs/**/*.md"]).staticPrefixes(); // ["src", "docs"]
-compileMatcher(["src/**/*.ts", "**/*.md"]).staticPrefixes(); // [""], the top folder
+const m = compileMatcher(["src/*.ts", "docs/*.md"]);
+m.staticPrefixes(); // ["src", "docs"]
+compileMatcher(["src/*.ts", "**/*.md"]).staticPrefixes(); // [""]
 ```
+
+The empty start `""` is the top folder: `**/*.md` can match anywhere.
 
 [Directory matching](./directory-matching.md) explains both.
 
