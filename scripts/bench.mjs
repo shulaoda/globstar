@@ -664,10 +664,11 @@ its match cost is flat in the member count, and it pays for that at build
 and in memory, many times globstar's on these sets. globstar matches a
 set through its chains or its NFA, whose cost grows with the members, so
 on the widest mixed set (\`ignore-list-40\`) wax's match is the faster
-one, and on \`infix-dirs-100\`, where every member is a pass of its own,
-globset's and wax's are faster by two orders of magnitude. Its \`file-list-100\` match is a length check: the regex crate
-rejects a path shorter or longer than any match can be, and no bench
-path is as long as a member (15–20 bytes).
+one, and on \`infix-dirs-100\`, whose hundred numbers globstar finds by
+one search of each segment, wax's is a little faster and globset's a
+little slower. Its \`file-list-100\` match is a length check: the regex
+crate rejects a path shorter or longer than any match can be, and no
+bench path is as long as a member (15–20 bytes).
 
 ### Match input — ${PATHS.length} paths (identical on both runtimes)
 
