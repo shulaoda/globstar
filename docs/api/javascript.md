@@ -1,35 +1,55 @@
 # JavaScript API
 
-`@globstar/core` exports two factory functions, the `DirMatch` helpers, and the `GlobError` class. It has no runtime dependencies, no filesystem access and no `node:` imports, so it runs in Node 20+ (it needs `String.prototype.isWellFormed`; the package asks for Node 22), Deno, Bun and browsers. Types ship with the package.
+Two packages, both with types included. `@globstar/core` has no dependencies, and `@globstar/walk` depends on `@globstar/core` alone:
+
+- [`@globstar/core`](#globstar-core): the matcher. It never touches the disk and has no Node imports, so it runs in Node, Deno, Bun and browsers.
+- [`@globstar/walk`](#globstar-walk): the walker, for Node. It finds files on disk with the matcher.
+
+Both need Node 22 or newer.
+
+## `@globstar/core` {#globstar-core}
 
 ```js
 import { globstar, compileMatcher, DirMatch, GlobError } from "@globstar/core";
 ```
 
-## `globstar(patterns, options?)`
+### `globstar(patterns, options?)`
 
-Compiles one pattern or an array of patterns into a predicate `(path: string) => boolean`. An array combines with OR; a negated member contributes its complement (see [Multi-pattern matchers](../guide/multi-pattern.md)). Throws `GlobError` when a pattern does not compile and `TypeError` when a pattern is not a string.
+Compiles a pattern, or a list of patterns, into a function that tests a path.
+
+```ts
+function globstar(
+  patterns: string | Iterable<string>,
+  options?: GlobstarOptions,
+): (path: string) => boolean;
+```
 
 ```js
 const isSource = globstar("src/**/*.ts");
 isSource("src/a.ts"); // true
 
-paths.filter(globstar(["src/**", "lib/**"]));
+["src/a.ts", "README.md"].filter(globstar("src/**")); // ["src/a.ts"]
 ```
 
-## `compileMatcher(patterns, options?)`
+A list matches a path when any of its patterns does; see [Several patterns](../guide/multi-pattern.md) for what a `!` pattern does in a list. Throws a [`GlobError`](#globerror) when a pattern does not compile, and a `TypeError` when a pattern is not a string.
 
-Same inputs, returns a `Matcher` with the walker-facing surface:
+### `compileMatcher(patterns, options?)`
 
-| Member             | Returns         | Meaning                                                                                                                                                            |
-| ------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `match(path)`      | `boolean`       | Whole-path match. The same predicate `globstar()` returns.                                                                                                         |
-| `matchDir(path)`   | `DirMatchValue` | What the directory means for the pattern set. See [Directory matching](../guide/directory-matching.md).                                                            |
-| `staticPrefixes()` | `Uint8Array[]`  | Literal prefixes every match starts with: each expansion's literal head up to its last whole segment, in the pattern's case. An empty `Uint8Array` means the root. |
+Takes the same arguments and returns a `Matcher`, which can also answer questions about folders.
 
-`match` and `matchDir` throw `TypeError` on non-string input. The prefixes are bytes because paths are matched as bytes; decode with `new TextDecoder().decode(prefix)` when you need a string. Past a size bound, a head is a shorter prefix that still holds.
+```ts
+function compileMatcher(patterns: string | Iterable<string>, options?: GlobstarOptions): Matcher;
+```
 
-## Options
+| Method             | Returns                         | What it does                                                                                   |
+| ------------------ | ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `match(path)`      | `boolean`                       | Whether the whole path matches. The same test `globstar()` returns.                            |
+| `matchDir(path)`   | a [`DirMatch`](#dirmatch) value | What the patterns mean for a folder. See [Directory matching](../guide/directory-matching.md). |
+| `staticPrefixes()` | `Uint8Array[]`                  | The fixed start of each pattern, where a walk can begin. An empty one means the top folder.    |
+
+`match` and `matchDir` throw a `TypeError` when the path is not a string. The prefixes are bytes, because paths are matched as bytes; turn one into a string with `new TextDecoder().decode(prefix)`.
+
+### Options
 
 ```ts
 interface GlobstarOptions {
@@ -38,78 +58,126 @@ interface GlobstarOptions {
 }
 ```
 
-- `dot`: when `false`, wildcards (`*`, `?`, negated classes, `**`) cannot match a leading `.` in a segment. The matcher defaults to `true`; the walker `@globstar/walk` defaults to `false`.
-- `caseInsensitive`: ASCII-only case folding. Non-ASCII bytes compare exactly.
+| Option            | Default | What it does                                                                            |
+| ----------------- | ------- | --------------------------------------------------------------------------------------- |
+| `dot`             | `true`  | When `false`, `*`, `?`, `[!…]` and `**` do not match a `.` at the start of a name.      |
+| `caseInsensitive` | `false` | When `true`, the ASCII letters match in either case. Other characters must be the same. |
 
-These are the only two options. The dialect has no toggles for `**` behavior, brace expansion or extglobs; see [How a path is matched](../guide/matching.md). A key set to `undefined` keeps its default. An unknown key (`nocase`), or a value that is not a boolean (`"false"`), throws a `TypeError` instead of being read loosely, and only the object's own keys count.
+See [Matching paths](../guide/matching.md#options). An option set to `undefined` keeps its default. An unknown option (`nocase`) or a value that is not a boolean (`"false"`) throws a `TypeError`, so a typo never goes unnoticed.
 
-## `DirMatch`
+### `DirMatch`
 
-An object holding the six verdicts as numbers and the helpers that read them.
+The answers `matchDir` gives, and helpers that read them.
 
-```ts
-DirMatch.Pruned; // 1   nothing at or below the directory matches
-DirMatch.Match; // 0    the directory matches; nothing below can
-DirMatch.Descend; // 2  something below may match
-DirMatch.DescendAndMatch; // 3
-DirMatch.DescendAll; // 4   everything below matches
-DirMatch.DescendAllAndMatch; // 5
-```
+| Value                         | Number | Matches | May match below | Matches all below |
+| ----------------------------- | :----: | :-----: | :-------------: | :---------------: |
+| `DirMatch.Match`              |   0    |    ✓    |        ✗        |         ✗         |
+| `DirMatch.Pruned`             |   1    |    ✗    |        ✗        |         ✗         |
+| `DirMatch.Descend`            |   2    |    ✗    |        ✓        |         ✗         |
+| `DirMatch.DescendAndMatch`    |   3    |    ✓    |        ✓        |         ✗         |
+| `DirMatch.DescendAll`         |   4    |    ✗    |        ✓        |         ✓         |
+| `DirMatch.DescendAllAndMatch` |   5    |    ✓    |        ✓        |         ✓         |
 
-| Helper                             | Returns   | Meaning                                                                            |
-| ---------------------------------- | --------- | ---------------------------------------------------------------------------------- |
-| `DirMatch.matches(d)`              | `boolean` | The directory's own path matches.                                                  |
-| `DirMatch.mayMatchBelow(d)`        | `boolean` | Some path below may match. `false` is a guarantee that none does.                  |
-| `DirMatch.matchesAllBelow(d)`      | `boolean` | Every path below matches. `true` is a guarantee; always `false` with `dot: false`. |
-| `DirMatch.from(matches, may, all)` | verdict   | Builds a verdict from the three facts; `all` implies `may`.                        |
-
-The numeric constants are also exported by name: `MATCH`, `PRUNED`, `DESCEND`, `DESCEND_AND_MATCH`, `DESCEND_ALL`, `DESCEND_ALL_AND_MATCH`.
+| Helper                             | Returns   | What it says                                                                  |
+| ---------------------------------- | --------- | ----------------------------------------------------------------------------- |
+| `DirMatch.matches(d)`              | `boolean` | The folder's own path matches.                                                |
+| `DirMatch.mayMatchBelow(d)`        | `boolean` | Something inside may match. `false` is certain.                               |
+| `DirMatch.matchesAllBelow(d)`      | `boolean` | Everything inside matches. `true` is certain; never `true` with `dot: false`. |
+| `DirMatch.from(matches, may, all)` | a value   | The value with these three facts.                                             |
 
 ```js
-const m = compileMatcher(["**/node_modules/**", "**/*.log"]);
-const d = m.matchDir("node_modules");
-if (DirMatch.matchesAllBelow(d)) {
-  // every file below is excluded: skip the directory
-}
+const exclude = compileMatcher(["**/node_modules/**", "**/*.log"]);
+DirMatch.matchesAllBelow(exclude.matchDir("node_modules")); // true
 ```
 
-## `GlobError`
+Everything inside `node_modules` is left out, so a walker can skip the folder without reading it.
 
-Thrown by both factories when a pattern fails to compile. `kind` names the failure; the other fields depend on the kind.
+The numbers are also exported as `MATCH`, `PRUNED`, `DESCEND`, `DESCEND_AND_MATCH`, `DESCEND_ALL` and `DESCEND_ALL_AND_MATCH`.
 
-```ts
-class GlobError extends Error {
-  readonly name: "GlobError";
-  readonly kind: string; // "UnterminatedClass", "InvalidRange", ...
-  readonly at?: number; // byte offset of the offending construct
-  readonly len?: number; // pattern length, for TooLong
-  readonly max?: number; // the limit that was hit
-  readonly low?: number; // range bounds, for InvalidRange
-  readonly high?: number;
-}
-```
+### `GlobError`
+
+Thrown when a pattern does not compile.
+
+| Field     | Type     | Set for                                                     |
+| --------- | -------- | ----------------------------------------------------------- |
+| `kind`    | `string` | every error: `"UnterminatedClass"`, `"InvalidRange"`, …     |
+| `message` | `string` | every error                                                 |
+| `at`      | `number` | the byte where the problem starts                           |
+| `len`     | `number` | `TooLong`: the pattern's length in bytes                    |
+| `max`     | `number` | `TooLong` and `BraceNestingTooDeep`: the limit              |
+| `low`     | `number` | `InvalidRange`: the first end of the range, as a byte value |
+| `high`    | `number` | `InvalidRange`: the second end                              |
+| `index`   | `number` | an error in a list: which pattern, counting from 0          |
 
 ```js
 try {
   globstar("src/[a");
 } catch (e) {
-  if (e instanceof GlobError) console.error(e.kind, e.message);
-  // UnterminatedClass unterminated character class at byte 4: ...
+  if (!(e instanceof GlobError)) throw e;
+  e.kind; // "UnterminatedClass"
+  e.at; // 4
 }
 ```
 
-The full list of kinds, with an example for each, is in [Errors and limits](../guide/errors.md). An error from one member of a pattern list also has `index`, the member's position. `JSON.stringify(err)` keeps the message. The limits `MAX_PATTERN_LEN` and `MAX_BRACE_NESTING` are exported, and a pattern list may be any iterable of strings (an array, a `Set`, …).
+`JSON.stringify(err)` keeps the kind, the message and the fields. [Errors and limits](../guide/errors.md) lists every kind with an example. The limits are exported as `MAX_PATTERN_LEN` (65,536) and `MAX_BRACE_NESTING` (32).
 
-## Walker
-
-The filesystem walker is a separate package, `@globstar/walk`, built on `compileMatcher`. It seeds the walk from `staticPrefixes()`, prunes with `matchDir`, breaks symlink cycles, and splits `!`-patterns into its ignore set.
-
-- Options: `cwd`, `dot`, `caseInsensitive`, `followSymlinks`, `ignore`, checked like the matcher's. `globSync` throws; `glob` rejects its Promise. An `ignore` entry may not start with `!`.
-- A folder that links reach by several routes is walked once per route, as in every walker that follows links. Walk a tree that others control, such as a cloned repository or an unpacked archive, with `followSymlinks: false`.
-- A pattern's literal head is opened as written. On a case-insensitive file system (macOS and Windows by default) it reaches names spelled in another case, past an `ignore` entry for the listed spelling (`.GIT/config` past `**/.git/**`). When the ignore list must hold against patterns from others, walk such a file system with `caseInsensitive: true`.
+## `@globstar/walk` {#globstar-walk}
 
 ```js
-import { glob } from "@globstar/walk";
-
-const files = await glob(["src/**", "!src/generated/**"]);
+import { glob, globSync, WalkError } from "@globstar/walk";
 ```
+
+### `glob(patterns, options?)` and `globSync(patterns, options?)`
+
+Find the files under a folder that the patterns match.
+
+```ts
+function glob(patterns: string | Iterable<string>, options?: GlobOptions): Promise<string[]>;
+function globSync(patterns: string | Iterable<string>, options?: GlobOptions): string[];
+```
+
+```js
+const files = await glob(["src/**/*.ts", "!**/*.test.ts"], { cwd: "app" });
+```
+
+- The result holds files only, as absolute paths, in the order the disk gives them.
+- A pattern that starts with `!` leaves files out; a folder it matches is left out with everything inside it.
+- `glob` reads several folders at once. `globSync` reads one at a time and blocks.
+- An error rejects the promise (`glob`) or throws (`globSync`), and there is no partial result.
+
+[Finding files](../guide/walking.md) explains all of this with examples.
+
+### Options
+
+| Option            | Type                 | Default | What it does                                                                           |
+| ----------------- | -------------------- | ------- | -------------------------------------------------------------------------------------- |
+| `cwd`             | `string`             | `"."`   | The folder to walk. Patterns are relative to it.                                       |
+| `dot`             | `boolean`            | `false` | Lets wildcards match names that start with `.`.                                        |
+| `caseInsensitive` | `boolean`            | `false` | Makes the ASCII letters match in either case.                                          |
+| `followSymlinks`  | `boolean`            | `true`  | Follows symbolic links. `false` skips them. Use `false` on folders you do not control. |
+| `ignore`          | `string \| string[]` | `[]`    | More patterns to leave out, the same as `!` patterns. An entry cannot start with `!`.  |
+
+Options are checked as in the matcher: an unknown option or a value of the wrong type is a `TypeError`.
+
+### `WalkError`
+
+Thrown by `globSync`, and the reason `glob` rejects.
+
+| Field     | Set for            | What it holds                                                                                                                    |
+| --------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`    | every error        | `"InvalidPattern"` or `"Io"`                                                                                                     |
+| `pattern` | `"InvalidPattern"` | the pattern as you wrote it                                                                                                      |
+| `reason`  | `"InvalidPattern"` | what is wrong with it                                                                                                            |
+| `path`    | `"Io"`             | the folder that could not be read                                                                                                |
+| `cause`   | both kinds         | the `GlobError` behind an `"InvalidPattern"` (none for an `ignore` entry that starts with `!`), or Node's error behind an `"Io"` |
+
+```js
+try {
+  await glob("src/**", { cwd: "missing" });
+} catch (e) {
+  if (!(e instanceof WalkError)) throw e;
+  e.kind; // "Io"
+}
+```
+
+`JSON.stringify(err)` keeps the kind, the message and the fields, without `cause`.

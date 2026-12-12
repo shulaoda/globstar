@@ -1,12 +1,19 @@
 # Rust API
 
-The `globstar` crate exposes one type for a compiled pattern or pattern set, `Glob`, with its options, the `DirMatch` verdict and the `GlobError` enum. Paths are `&[u8]`: the pattern's UTF-8 bytes are what match, and a path is matched byte by byte with no decoding step. The crate is `#![forbid(unsafe_code)]` and has no dependencies.
+Two crates, both free of `unsafe` code. `globstar` has no dependencies, and `globstar-walk` depends on `globstar` alone:
+
+- [`globstar`](#globstar): the matcher. It compares paths as bytes and never touches the disk.
+- [`globstar-walk`](#globstar-walk): the walker. It finds files and folders on disk with the matcher.
+
+## `globstar` {#globstar}
 
 ```rust
 use globstar::{CompileOptions, DirMatch, Glob, GlobError, Matcher};
 ```
 
-## `Glob`
+### `Glob`
+
+A compiled pattern, or list of patterns.
 
 ```rust
 impl Glob {
@@ -23,7 +30,13 @@ impl Glob {
 }
 ```
 
-`Glob` is `Debug + Clone + Send + Sync`; compile once and share it across threads (its `Debug` shows the engine and the negation, not the compiled tables). A union is an ordinary `Glob`, not a separate set type. `union` rejects a negated member (an odd number of leading `!`; `!!x` is just `x`) with `GlobError::NegatedInUnion`, an empty iterator with `GlobError::EmptyPatternSet`, and a member that does not compile with `GlobError::InMember`, which names it by index; a pattern given twice counts once.
+| Method                | What it does                                                                                             |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `new`, `new_with`     | Compile one pattern.                                                                                     |
+| `union`, `union_with` | Compile a list: a path matches when any pattern does. See [Several patterns](../guide/multi-pattern.md). |
+| `is_match`            | Whether the whole path matches.                                                                          |
+| `match_dir`           | What the patterns mean for a folder. See [Directory matching](../guide/directory-matching.md).           |
+| `static_prefixes`     | The fixed start of each pattern, where a walk can begin. An empty one means the top folder.              |
 
 ```rust
 let glob = Glob::new("src/**/*.rs")?;
@@ -34,60 +47,59 @@ assert!(set.is_match(b"docs/guide/intro.md"));
 assert_eq!(set.static_prefixes(), vec![b"src".to_vec(), b"docs".to_vec()]);
 ```
 
-## `CompileOptions`
+- Paths are bytes, so names that are not valid UTF-8 work. From a `Path`, use `path.as_os_str().as_encoded_bytes()`.
+- `Glob` is `Debug`, `Clone`, `Send` and `Sync`: compile once and share it between threads.
+- `union` returns `NegatedInUnion` for a pattern that starts with `!`, `EmptyPatternSet` for an empty list, and `InMember` when one pattern does not compile. A pattern given twice counts once.
+
+### `CompileOptions`
 
 ```rust
-#[non_exhaustive]
-pub struct CompileOptions {
-    pub dot: bool, // default true
-    pub case_insensitive: bool, // default false
-}
-
-impl CompileOptions {
-    pub fn dot(self, v: bool) -> Self;
-    pub fn case_insensitive(self, v: bool) -> Self;
-}
+let opts = CompileOptions::default().dot(false).case_insensitive(true);
+let glob = Glob::new_with("*.MD", opts)?;
+assert!(glob.is_match(b"readme.md"));
+assert!(!glob.is_match(b".notes.md"));
 ```
 
-```rust
-let opts = CompileOptions::default().dot(false);
-let glob = Glob::new_with("*", opts)?;
-assert!(!glob.is_match(b".env"));
-```
+| Option             | Default | What it does                                                                       |
+| ------------------ | ------- | ---------------------------------------------------------------------------------- |
+| `dot`              | `true`  | When `false`, `*`, `?`, `[!…]` and `**` do not match a `.` at the start of a name. |
+| `case_insensitive` | `false` | When `true`, the ASCII letters match in either case. Other bytes must be the same. |
 
-`dot: false` stops every wildcard from matching a leading `.`; the `globstar-walk` crate defaults to it. `case_insensitive` folds ASCII letters only. These are the only two options the dialect has.
+The struct is `#[non_exhaustive]`: build it from `default()` with the two setters. See [Matching paths](../guide/matching.md#options).
 
-## `DirMatch`
+### `DirMatch`
+
+The answer `match_dir` gives: three facts about a folder in one enum.
 
 ```rust
 pub enum DirMatch {
-    Match,              // the directory matches; nothing below it can
-    Pruned,             // neither the directory nor anything below matches
-    Descend,            // the directory does not match; something below may
-    DescendAndMatch,    // the directory matches, and something below may
-    DescendAll,         // the directory does not match; everything below does
-    DescendAllAndMatch, // the directory matches, and so does everything below
-}
-
-impl DirMatch {
-    pub fn new(matches: bool, may_below: bool, all_below: bool) -> Self;
-    pub fn matches(self) -> bool;
-    pub fn may_match_below(self) -> bool;
-    pub fn matches_all_below(self) -> bool;
+    Match,              // the folder matches; nothing inside can
+    Pruned,             // neither the folder nor anything inside matches
+    Descend,            // the folder does not match; something inside may
+    DescendAndMatch,    // the folder matches, and something inside may
+    DescendAll,         // the folder does not match; everything inside does
+    DescendAllAndMatch, // the folder matches, and so does everything inside
 }
 ```
 
-The names read from the pattern's side; a walker reads the three facts according to the role the pattern plays. A pattern that selects files walks into a directory while `may_match_below()` holds. A pattern that excludes files skips a directory whole once `matches_all_below()` holds, and needs no more tests below it once `may_match_below()` is `false`. See [Directory matching](../guide/directory-matching.md).
+| Method                       | What it says                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| `matches()`                  | The folder's own path matches.                                                |
+| `may_match_below()`          | Something inside may match. `false` is certain.                               |
+| `matches_all_below()`        | Everything inside matches. `true` is certain; never `true` with `dot: false`. |
+| `DirMatch::new(m, may, all)` | The value with these three facts.                                             |
+
+Read the facts, not the names: a pattern that picks files and a pattern that leaves files out read them differently.
 
 ```rust
 let exclude = Glob::union(["**/node_modules/**", "**/*.log"])?;
-// Everything below is excluded: skip the directory whole.
-assert!(exclude.match_dir(b"/p/node_modules").matches_all_below());
-// The directory matches, the files in it don't: keep it.
-assert!(!exclude.match_dir(b"/p/foo.log").matches_all_below());
+// Everything inside is left out: skip the folder.
+assert!(exclude.match_dir(b"node_modules").matches_all_below());
+// The folder's name ends in .log, but its files need not.
+assert!(!exclude.match_dir(b"app.log").matches_all_below());
 ```
 
-## `Matcher`
+### `Matcher`
 
 ```rust
 pub trait Matcher {
@@ -97,9 +109,9 @@ pub trait Matcher {
 }
 ```
 
-The matching surface as a trait, implemented by `Glob` (`globstar-walk` uses `Glob` directly). It is object-safe, so a caller can hold `Box<dyn Matcher>` when it mixes matcher sources.
+The three questions as a trait, implemented by `Glob`. It is object safe, so you can hold a `Box<dyn Matcher>` when matchers come from more than one source.
 
-## `GlobError`
+### `GlobError`
 
 ```rust
 #[non_exhaustive]
@@ -118,21 +130,95 @@ pub enum GlobError {
 }
 ```
 
-`GlobError` implements `Display` and `std::error::Error` (`InMember`'s `source()` is the error inside; `root()` reads through it). The enum is `#[non_exhaustive]`: match it with a `_` arm. The limits are public constants in `globstar::error`: `MAX_PATTERN_LEN` (64 KiB) and `MAX_BRACE_NESTING` (32). What each variant means, with an example, is in [Errors and limits](../guide/errors.md).
+`at` counts bytes. `GlobError` implements `Display` and `std::error::Error`; for `InMember`, `source()` is the error inside, and `root()` reads through to it. The enum is `#[non_exhaustive]`, so a `match` needs a `_` arm. [Errors and limits](../guide/errors.md) explains each kind. The limits are `globstar::error::MAX_PATTERN_LEN` (65,536) and `MAX_BRACE_NESTING` (32).
 
 ```rust
 match Glob::new("src/[a") {
-    Err(GlobError::UnterminatedClass { at }) => eprintln!("class opened at byte {at} never closes"),
+    Err(GlobError::UnterminatedClass { at }) => {
+        eprintln!("the `[` at byte {at} never closes")
+    }
     Err(e) => eprintln!("{e}"),
     Ok(_) => unreachable!(),
 }
 ```
 
-## Walker
+## `globstar-walk` {#globstar-walk}
 
-The filesystem walker is the `globstar-walk` crate: an iterator over matched entries that seeds from `static_prefixes`, prunes with `match_dir`, and takes a separate ignore set. Its behavior is governed by its own crate documentation.
+```rust
+use globstar_walk::{DirEntry, Walk, WalkError, WalkOptions};
+```
 
-- Options: the JS walker's under Rust names, `base` for `cwd` and `follow_links` for `followSymlinks`.
-- It yields matching folders as well as files (the JS walker yields files only), never FIFOs, sockets or devices. A pattern or ignore entry that ends in `/` matches folders only; an ignore entry that ends in `/` or `/**` prunes the folder before it is read.
-- A folder that links reach by several routes is walked once per route, as in every walker that follows links. Walk a tree that others control, such as a cloned repository or an unpacked archive, with `follow_links: false`.
-- A pattern's literal head is opened as written. On a case-insensitive file system (macOS and Windows by default) it reaches names spelled in another case, past an ignore entry for the listed spelling (`.GIT/config` past `**/.git/**`). When the ignore list must hold against patterns from others, walk such a file system with `case_insensitive: true`.
+### `Walk`
+
+An iterator over the files and folders under a folder that the patterns match.
+
+```rust
+impl Walk {
+    pub fn new(pattern: &str, opts: impl Into<WalkOptions>) -> Result<Walk, WalkError>;
+    pub fn from_patterns<I, S>(patterns: I, opts: impl Into<WalkOptions>) -> Result<Walk, WalkError>
+    where I: IntoIterator<Item = S>, S: AsRef<str>;
+    pub fn base(&self) -> &Path;
+}
+
+impl Iterator for Walk {
+    type Item = Result<DirEntry, WalkError>;
+}
+```
+
+```rust
+for entry in Walk::from_patterns(["src/**/*.ts", "!**/*.test.ts"], "app")? {
+    let entry = entry?;
+    if !entry.is_dir() {
+        println!("{}", entry.path().display());
+    }
+}
+```
+
+- `opts` is a `WalkOptions`, or anything that turns into a folder path (`&str`, `String`, `&Path`, `PathBuf`), which walks that folder with the default options.
+- A pattern that starts with `!` leaves entries out; a folder it matches is left out with everything inside it.
+- Each item is a matching file or folder, with an absolute path under `base()`. The order is depth first, a folder's files before its subfolders.
+- A read error is one `Err` item, and the walk goes on after it. A bad pattern is an error from `new` or `from_patterns`.
+
+[Finding files](../guide/walking.md) explains all of this with examples.
+
+### `WalkOptions`
+
+```rust
+let opts = WalkOptions { dot: true, ..WalkOptions::new("app") };
+```
+
+| Field              | Type          | Default | What it does                                                                           |
+| ------------------ | ------------- | ------- | -------------------------------------------------------------------------------------- |
+| `base`             | `PathBuf`     | `.`     | The folder to walk. Patterns are relative to it.                                       |
+| `dot`              | `bool`        | `false` | Lets wildcards match names that start with `.`.                                        |
+| `case_insensitive` | `bool`        | `false` | Makes the ASCII letters match in either case.                                          |
+| `follow_links`     | `bool`        | `true`  | Follows symbolic links. `false` skips them. Use `false` on folders you do not control. |
+| `ignore`           | `Vec<String>` | empty   | More patterns to leave out, the same as `!` patterns. An entry cannot start with `!`.  |
+
+### `DirEntry`
+
+| Method        | Returns                | What it gives                                                     |
+| ------------- | ---------------------- | ----------------------------------------------------------------- |
+| `path()`      | `&Path`                | the absolute path                                                 |
+| `into_path()` | `PathBuf`              | the same, owned                                                   |
+| `file_name()` | `&OsStr`               | the last part of the path                                         |
+| `is_dir()`    | `bool`                 | whether the walk took it for a folder: a folder, or a link to one |
+| `file_type()` | `FileType`             | the type the listing gave, links not followed                     |
+| `depth()`     | `usize`                | how deep it is: the children of `base` are depth 1                |
+| `metadata()`  | `io::Result<Metadata>` | its metadata, links not followed                                  |
+
+### `WalkError`
+
+```rust
+#[non_exhaustive]
+pub enum WalkError {
+    InvalidPattern {
+        pattern: String,
+        reason: String,
+        source: Option<GlobError>,
+    },
+    Io { path: PathBuf, source: io::Error },
+}
+```
+
+`InvalidPattern` names the pattern as you wrote it and says what is wrong. `Io` names the folder that could not be read. Both implement `Display` and `std::error::Error`, with `source()` giving the error behind them.
