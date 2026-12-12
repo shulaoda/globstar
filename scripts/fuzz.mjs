@@ -4,9 +4,10 @@
 // `difftest` harness (the `fuzz` profile: release speed with
 // `debug_assert!` and overflow checks on); every token must agree. A
 // divergence reproduces from its seed. About 5% of the cases are long.
-// Two properties hold besides, checked on the JS side (Rust agrees with
-// it token for token): a union answers what its members do together, and
-// every path a pattern matches lies under one of its static prefixes.
+// Three properties hold besides, checked on the JS side (Rust agrees with
+// it token for token): a union answers what its members do together,
+// every path a pattern matches lies under one of its static prefixes, and
+// a directory's verdict holds for the directory and the paths below it.
 // Half the union and prefix cases are variants of one member, and their
 // paths instances of a member with one segment swapped, which is where
 // factoring merges. One union case in ten is an ignore list of 20 to 400
@@ -228,6 +229,10 @@ const DIR_TOKEN = [
   "descend-all-match",
 ];
 
+// Paths of one or more non-empty segments (GLOB_SPEC §15.5): a covered
+// directory matches each of them below it.
+const TAILS = ["q", "Q", ".h", ".", "..", "x.ts", "é", "a/b", ".git/x/y", "a/../b"];
+
 const UNION = new Set(["u", "un", "ud"]);
 const NFA = new Set(["n", "un"]);
 const DIR = new Set(["d", "ud"]);
@@ -248,28 +253,44 @@ function jsResult(c) {
 }
 
 // A matched path lies under a static prefix (theory 03, Proposition 2);
-// a union's answer is its members' together.
+// a union's answer is its members' together; a directory matches as its
+// path does, is pruned only above no match and covered only above
+// matches (GLOB_SPEC §15.2, §15.5).
 function propertyFailure(c) {
   if (c.sample === undefined && !UNION.has(c.cmd)) return null;
   const opts = { dot: c.dot, caseInsensitive: c.ci };
   let union;
   let members;
   try {
-    union = compileMatcher(c.patterns, { ...opts, __engine: NFA.has(c.cmd) ? "nfa" : undefined });
-    members = c.patterns.map((p) => compileMatcher(p, opts));
+    union = compileMatcher(c.patterns ?? c.pat, {
+      ...opts,
+      __engine: NFA.has(c.cmd) ? "nfa" : undefined,
+    });
+    members = (c.patterns ?? [c.pat]).map((p) => compileMatcher(p, opts));
   } catch {
     return null;
   }
-  const paths = c.cmd === "s" ? c.sample : [c.input];
-  for (const path of paths) {
-    const any = members.some((m) => m.match(path));
-    if ((c.cmd === "u" || c.cmd === "un") && union.match(path) !== any)
-      return `union ${!any} on ${JSON.stringify(path)}`;
-    if (c.cmd === "ud" && DirMatch.matches(union.matchDir(path)) !== any) {
-      return `union matchDir exact ${!any} on ${JSON.stringify(path)}`;
+  const hit = (path) => members.some((m) => m.match(path));
+  if ((c.cmd === "u" || c.cmd === "un") && union.match(c.input) !== hit(c.input)) {
+    return `union ${!hit(c.input)} on ${JSON.stringify(c.input)}`;
+  }
+  if (c.cmd === "s") {
+    const path = c.sample.find((p) => hit(p) && !underPrefix(union.staticPrefixes(), p, c.ci));
+    if (path !== undefined) return `${JSON.stringify(path)} under no static prefix`;
+  }
+  if (DIR.has(c.cmd)) {
+    const dir = c.input;
+    const v = union.matchDir(dir);
+    const said = `matchDir ${DIR_TOKEN[v]} on ${JSON.stringify(dir)}`;
+    if (DirMatch.matches(v) !== hit(dir)) return `${said}, whose match is ${hit(dir)}`;
+    const under = dir === "" ? "" : dir + "/";
+    if (!DirMatch.mayMatchBelow(v)) {
+      const path = c.sample.find((p) => p.length > under.length && p.startsWith(under) && hit(p));
+      if (path !== undefined) return `${said}, yet ${JSON.stringify(path)} matches`;
     }
-    if (c.cmd === "s" && any && !underPrefix(union.staticPrefixes(), path, c.ci)) {
-      return `${JSON.stringify(path)} under no static prefix`;
+    if (DirMatch.matchesAllBelow(v)) {
+      const tail = TAILS.find((t) => !hit(under + t));
+      if (tail !== undefined) return `${said}, yet ${JSON.stringify(under + tail)} does not match`;
     }
   }
   return null;
@@ -327,9 +348,15 @@ function makeGen(seed) {
   const LITERALS = ["a", "b", "c", "src", ".git", "A"];
   const SEGMENTS = ["*", "*.ts", "?", "**", "a*", "[ab]", "{a,b}", "*x"];
   const genSegment = () => (chance(0.6) ? pick(LITERALS) : pick(SEGMENTS));
+  // At times an empty segment, as in `a//b` or a trailing `/`.
+  const withEmpty = (segs) => {
+    if (chance(0.3)) segs.splice(randint(1, segs.length), 0, "");
+    return segs;
+  };
   const genVariants = () => {
     const base = Array.from({ length: randint(2, 5) }, genSegment);
     if (!base.some((s) => SEGMENTS.includes(s))) base[randint(0, base.length - 1)] = "*";
+    withEmpty(base);
     const lits = base.flatMap((s, i) => (LITERALS.includes(s) ? [i] : []));
     const few = LITERALS.slice(0, randint(2, 3));
     return Array.from({ length: randint(2, 12) }, () => {
@@ -341,6 +368,7 @@ function makeGen(seed) {
       return v;
     });
   };
+  const genSegments = () => withEmpty(Array.from({ length: randint(1, 5) }, genSegment)).join("/");
   const instance = (segs) => {
     const out = [];
     for (const s of segs) {
@@ -379,6 +407,8 @@ function makeGen(seed) {
     () => `${name()}/**/*.${ext()}`,
     () => `*.{${ext()},${ext()},${ext()}}`,
     () => `${name()}/**`,
+    () => `${name()}/`,
+    () => `**/${name()}/`,
     () => `**/${name()}/**`,
     () => `${name()}/**/${name()}/**`,
     () => `**/${name()}/${name()}/**`,
@@ -442,9 +472,21 @@ function makeGen(seed) {
     return chance(0.1) ? path.toUpperCase() : path;
   };
 
+  // A directory case gets paths filled in from its patterns, and half the
+  // time its directory is one of them cut at a `/`, so that some of those
+  // paths lie below it.
+  const withSample = (c) => {
+    const patterns = (c.patterns ?? [c.pat]).map(stripBang);
+    c.sample = Array.from({ length: 4 }, () => fill(pick(patterns)));
+    const path = pick(c.sample);
+    const cuts = [...path.matchAll(/\//g)].map((m) => m.index);
+    if (cuts.length > 0 && chance(0.5)) c.input = path.slice(0, pick(cuts));
+    return c;
+  };
+
   // Union members are stripped of `!`: Rust rejects a negated member and
   // JS accepts it, so raw equality cannot compare them.
-  return () => {
+  const gen = () => {
     const cmd =
       MODE === "big"
         ? pick(["u", "un", "ud"])
@@ -475,11 +517,16 @@ function makeGen(seed) {
       return { cmd, dot, ci, input, patterns: variants.map((v) => v.join("/")) };
     }
     const input = genPath(8 * scale);
+    if (cmd === "d" && chance(0.5)) return { cmd, dot, ci, pat: genSegments(), input };
     if (!UNION.has(cmd)) return { cmd, dot, ci, pat: genPattern(10 * scale), input };
     const k = randint(2, 10);
     const patterns = [];
     for (let i = 0; i < k; i++) patterns.push(stripBang(genPattern(6 * scale)));
     return { cmd, dot, ci, input, patterns };
+  };
+  return () => {
+    const c = gen();
+    return DIR.has(c.cmd) ? withSample(c) : c;
   };
 }
 
@@ -565,5 +612,5 @@ if (totalDiff + totalFailed > 0) {
 }
 
 console.log(
-  `\n✓ JS and Rust agree on all ${totalN} generated cases, and both properties hold (${dt}s)`,
+  `\n✓ JS and Rust agree on all ${totalN} generated cases, and the three properties hold (${dt}s)`,
 );
