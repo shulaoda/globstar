@@ -769,6 +769,16 @@ await check("a drive-root or verbatim cwd gives paths Win32 opens", async () => 
   }
 });
 
+await check("a junction is a link: followed or not, its cycle caught", async () => {
+  if (process.platform !== "win32") return "Windows only";
+  const root = tmpTree("junction", ["a/x.txt"]);
+  fs.symlinkSync(root, path.join(root, "a", "up"), "junction");
+  await expectBoth(root, ["**/*.txt"], {}, ["a/up/a/x.txt", "a/x.txt"], "followed");
+  await expectBoth(root, ["**/*.txt"], { followSymlinks: false }, ["a/x.txt"], "not followed");
+  const seeds = ["a/up/a/up/a/x.txt", "a/up/a/x.txt"];
+  await expectBoth(root, seeds, {}, ["a/up/a/x.txt"], "seeds");
+});
+
 await check("seeds reach what a root walk lists", async () => {
   if (process.platform !== "win32") return "Windows only";
   const root = tmpTree("win-seeds", ["src/a.ts", "src/sub/b.ts", "secret-keys/key.pem"]);

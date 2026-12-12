@@ -61,6 +61,26 @@ impl Drop for TmpTree {
     }
 }
 
+/// A link at `link` to `target`, or false where the system makes none
+/// (Windows without the privilege), where the test returns. Windows types
+/// a link as it makes it: a folder link when the target is a folder now.
+fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> bool {
+    let (target, link) = (target.as_ref(), link.as_ref());
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let made = if link.parent().unwrap().join(target).is_dir() {
+        std::os::windows::fs::symlink_dir(target, link)
+    } else {
+        std::os::windows::fs::symlink_file(target, link)
+    };
+    match made {
+        Ok(()) => true,
+        Err(e) if cfg!(windows) && e.raw_os_error() == Some(1314) => false,
+        Err(e) => panic!("link {link:?} -> {target:?}: {e}"),
+    }
+}
+
 fn set(items: &[&str]) -> BTreeSet<String> {
     items.iter().map(|s| s.to_string()).collect()
 }
@@ -388,12 +408,12 @@ fn dir_entry_metadata_succeeds_for_regular_file() {
 
 // `is_dir` says what the walk took the entry for; `file_type` keeps the
 // link.
-#[cfg(unix)]
 #[test]
 fn walker_is_dir_follows_the_link() {
-    use std::os::unix::fs::symlink;
     let t = TmpTree::new("is_dir", &["real/a.txt"]);
-    symlink(t.root().join("real"), t.root().join("link")).expect("create dir symlink");
+    if !symlink(t.root().join("real"), t.root().join("link")) {
+        return;
+    }
 
     let mut dirs = BTreeSet::new();
     let mut files = BTreeSet::new();
@@ -404,7 +424,7 @@ fn walker_is_dir_follows_the_link() {
             .strip_prefix(t.root())
             .expect("strip root prefix")
             .to_string_lossy()
-            .into_owned();
+            .replace('\\', "/");
         if entry.is_dir() {
             assert!(
                 entry.file_type().is_dir() || entry.file_type().is_symlink(),
@@ -480,12 +500,12 @@ fn walker_reads_a_name_that_is_not_utf8_under_no_other_name() {
 }
 
 // A link back to its ancestor is walked once more, then caught.
-#[cfg(unix)]
 #[test]
 fn walker_follow_links_on_breaks_cycles() {
-    use std::os::unix::fs::symlink;
     let t = TmpTree::new("follow_cycle", &["a.txt"]);
-    symlink(t.root(), t.root().join("loop")).expect("create dir-cycle symlink");
+    if !symlink(t.root(), t.root().join("loop")) {
+        return;
+    }
 
     let opts = WalkOptions {
         follow_links: true,
@@ -521,12 +541,13 @@ fn walker_c2_dotdot_stays_in_base() {
 // A root walk with `follow_links = false` never reaches a path through a
 // link, so a seed is not reached through one either.
 #[test]
-#[cfg(unix)]
 fn walker_seed_symlink_follow_false() {
-    use std::os::unix::fs::symlink;
     let t = TmpTree::new("seed-symlink", &["real/a.txt"]);
-    symlink(t.root().join("real"), t.root().join("link")).unwrap();
-    symlink(t.root().join("real/a.txt"), t.root().join("flink.txt")).unwrap();
+    if !symlink(t.root().join("real"), t.root().join("link"))
+        || !symlink(t.root().join("real/a.txt"), t.root().join("flink.txt"))
+    {
+        return;
+    }
 
     let opts = |follow: bool| WalkOptions {
         base: t.root().to_path_buf(),
@@ -602,12 +623,12 @@ fn walker_slash_bang_routes_to_ignore() {
 }
 
 // A seed is `lstat`-ed, so a broken link is an entry either way.
-#[cfg(unix)]
 #[test]
 fn walker_seed_emits_broken_symlink_like_walk() {
     let t = TmpTree::new("broken_seed", &["links/"]);
-    std::os::unix::fs::symlink("/nonexistent-target-xyz", t.root().join("links/broken.txt"))
-        .unwrap();
+    if !symlink("/nonexistent-target-xyz", t.root().join("links/broken.txt")) {
+        return;
+    }
 
     let via_walk = t.walk(&["links/*.txt"]);
     let via_seed = t.walk(&["links/broken.txt"]);
@@ -786,11 +807,12 @@ fn walker_seed_order_is_forward() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn walker_seed_emits_looping_symlink_like_walk() {
     let t = TmpTree::new("loop_seed", &["links/"]);
-    std::os::unix::fs::symlink("loop.txt", t.root().join("links/loop.txt")).unwrap();
+    if !symlink("loop.txt", t.root().join("links/loop.txt")) {
+        return;
+    }
 
     let expected = set(&["links/loop.txt"]);
     let via_walk = t.walk(&["links/*.txt"]);
@@ -827,11 +849,12 @@ fn walker_seed_with_an_empty_segment_is_dropped() {
 
 // A looping link, a name too long, a name with a NUL: a root walk lists
 // nothing there, so a seed there is silent too.
-#[cfg(unix)]
 #[test]
 fn walker_seed_errors_follow_the_root_walk() {
     let t = TmpTree::new("seed_errors", &["ok.txt"]);
-    std::os::unix::fs::symlink("loop", t.root().join("loop")).unwrap();
+    if !symlink("loop", t.root().join("loop")) {
+        return;
+    }
     assert_eq!(t.walk(&["{ok.txt,loop/x.txt}"]), set(&["ok.txt"]));
     assert_eq!(t.walk(&[&("a".repeat(300) + "/*.txt")]), set(&[]));
     assert_eq!(t.walk(&["{ok.txt,a\0b/x.txt}"]), set(&["ok.txt"]));
@@ -876,11 +899,12 @@ fn walker_seed_reports_a_path_too_long_to_stat() {
 
 // A seed through a link starts with the link on its way down, as a root
 // walk does.
-#[cfg(unix)]
 #[test]
 fn walker_seed_through_a_symlink_knows_its_cycle() {
     let t = TmpTree::new("seed_cycle", &["a/x.txt"]);
-    std::os::unix::fs::symlink(".", t.root().join("a/link")).unwrap();
+    if !symlink(".", t.root().join("a/link")) {
+        return;
+    }
     let walk = |p: &str| t.walk(&[p]);
     for (seeded, root) in [
         ("a/link/**/*.txt", "*/link/**/*.txt"),
@@ -912,14 +936,15 @@ fn walker_trailing_dot_names_the_folder() {
 
 // As Node's `path.resolve`: `jump/..` is the folder holding `jump`, not
 // the parent of the link's target.
-#[cfg(unix)]
 #[test]
 fn walker_base_resolves_dot_dot_as_text() {
     let t = TmpTree::new(
         "base_dotdot",
         &["top.txt", "real/inner/in.txt", "real/r.txt"],
     );
-    std::os::unix::fs::symlink("real/inner", t.root().join("jump")).unwrap();
+    if !symlink("real/inner", t.root().join("jump")) {
+        return;
+    }
     let base = t.root().join("jump/..");
     let got: Vec<PathBuf> = Walk::new("*.txt", base.as_path())
         .unwrap()
@@ -932,6 +957,30 @@ fn walker_base_resolves_dot_dot_as_text() {
         &t.root().join("real"),
     );
     assert_eq!(got, set(&["r.txt"]));
+}
+
+// A junction is a link to the walker: followed or not with the option,
+// and a cycle through it caught as a symlink's is, by a seed too.
+#[cfg(windows)]
+#[test]
+fn walker_takes_a_junction_for_a_link() {
+    let t = TmpTree::new("junction", &["a/x.txt"]);
+    let made = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(t.root().join("a\\up"))
+        .arg(t.root())
+        .output()
+        .expect("run mklink");
+    assert!(made.status.success(), "{made:?}");
+    let follow = |on| WalkOptions {
+        follow_links: on,
+        ..WalkOptions::new(t.root())
+    };
+    let both = set(&["a/up/a/x.txt", "a/x.txt"]);
+    assert_eq!(t.walk_with(&["**/*.txt"], follow(true)), both);
+    assert_eq!(t.walk_with(&["**/*.txt"], follow(false)), set(&["a/x.txt"]));
+    let seeds = ["a/up/a/up/a/x.txt", "a/up/a/x.txt"];
+    assert_eq!(t.walk_with(&seeds, follow(true)), set(&["a/up/a/x.txt"]));
 }
 
 // With the current folder gone, a relative base cannot be made absolute:
