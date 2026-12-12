@@ -638,6 +638,38 @@ await check("a folder read that fails mid-walk is an Io error", async () => {
   }
 });
 
+await check("a folder's mode decides what is listed and what is opened", async () => {
+  if (process.platform === "win32" || process.getuid?.() === 0)
+    return "chmod locks no folder (root, or Windows)";
+  const root = tmpTree("modes", ["d/x.txt", "d/sub/y.txt"]);
+  const d = path.join(root, "d");
+  const rows = [
+    ["111", ".", "**/*.txt", "", "d"],
+    ["111", ".", "d/x.txt", "d/x.txt", ""],
+    ["111", ".", "d/sub/y.txt", "d/sub/y.txt", ""],
+    ["644", ".", "d/*.txt", "d/x.txt", ""],
+    ["644", ".", "d/x.txt", "", "d/x.txt"],
+    ["644", ".", "**/*.txt", "d/x.txt", "d/sub"],
+    ["000", "d", "**/*.txt", "", "d"],
+    ["000", "d", "x.txt", "", "d/x.txt"],
+  ];
+  for (const [mode, base, pattern, files, error] of rows) {
+    const note = `${mode} ${base} ${pattern}`;
+    const cwd = path.join(root, base);
+    fs.chmodSync(d, parseInt(mode, 8));
+    try {
+      if (error === "") await expectBoth(cwd, pattern, {}, files.split(" "), note);
+      else {
+        const at = path.join(root, error);
+        const failed = (e) => isIo(e) && e.path === at && e.cause?.code === "EACCES";
+        await throwsBoth(pattern, { cwd }, failed, note);
+      }
+    } finally {
+      fs.chmodSync(d, 0o755);
+    }
+  }
+});
+
 await check("a seed under a folder the ignore set covers is not read", async () => {
   if (process.platform === "win32" || process.getuid?.() === 0)
     return "chmod locks no folder (root, or Windows)";
@@ -802,6 +834,27 @@ await check("seeds reach what a root walk lists", async () => {
     ["secret-keys./*.pem"],
   ]) {
     await expectBoth(root, patterns, { ignore: ["secret-keys"] }, [], String(patterns));
+  }
+});
+
+await check("a folder whose ACL denies listing is an Io error, a name in it opens", async () => {
+  if (process.platform !== "win32") return "Windows only";
+  const root = tmpTree("deny", ["d/x.txt"]);
+  const d = path.join(root, "d");
+  execFileSync("icacls", [d, "/deny", "*S-1-1-0:(RD)"]);
+  try {
+    let denied = false;
+    try {
+      fs.readdirSync(d);
+    } catch {
+      denied = true;
+    }
+    if (!denied) return "the ACL leaves the folder readable";
+    const failed = (e) => isIo(e) && path.resolve(e.path) === d;
+    await throwsBoth("**/*.txt", { cwd: root }, failed, "**/*.txt");
+    await expectBoth(root, "d/x.txt", {}, ["d/x.txt"], "seed");
+  } finally {
+    execFileSync("icacls", [d, "/remove:d", "*S-1-1-0"]);
   }
 });
 

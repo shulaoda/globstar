@@ -735,6 +735,57 @@ fn walker_yields_a_failed_folder_read_and_goes_on() {
     );
 }
 
+// WALKER_SPEC §9.4 by the mode of `d`: `--x` opens names but lists
+// none, a mode without `x` lists names but opens none, `000` as the base
+// gives nothing. The walk yields what it can and one Io error per failure.
+#[cfg(unix)]
+#[test]
+fn walker_folder_modes() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = TmpTree::new("modes", &["d/x.txt", "d/sub/y.txt"]);
+    let d = t.root().join("d");
+    let lock = |mode| fs::set_permissions(&d, fs::Permissions::from_mode(mode)).unwrap();
+    lock(0o000);
+    let root_reads = fs::read_dir(&d).is_ok();
+    lock(0o755);
+    if root_reads {
+        return;
+    }
+    // Mode, base, pattern, the files, the folder that fails.
+    let rows = [
+        (0o111, "", "**/*.txt", "", "d"),
+        (0o111, "", "d/x.txt", "d/x.txt", ""),
+        (0o111, "", "d/sub/y.txt", "d/sub/y.txt", ""),
+        (0o644, "", "d/*.txt", "d/x.txt", ""),
+        (0o644, "", "d/x.txt", "", "d/x.txt"),
+        (0o644, "", "**/*.txt", "d/x.txt", "d/sub"),
+        (0o000, "d", "**/*.txt", "", "d"),
+        (0o000, "d", "x.txt", "", "d/x.txt"),
+    ];
+    for (mode, base, pattern, files, error) in rows {
+        lock(mode);
+        let results: Vec<_> = Walk::new(pattern, t.root().join(base)).unwrap().collect();
+        lock(0o755);
+        let (mut got_files, mut got_errors) = (BTreeSet::new(), vec![]);
+        for r in results {
+            match r {
+                Ok(e) => got_files.insert(e.into_path()),
+                Err(WalkError::Io { path, source }) => {
+                    assert_eq!(source.kind(), std::io::ErrorKind::PermissionDenied);
+                    got_errors.push(path);
+                    true
+                }
+                Err(e) => panic!("{e}"),
+            };
+        }
+        let row = format!("{mode:o} {base:?} {pattern}");
+        let paths =
+            |rels: &str| -> Vec<_> { rels.split_whitespace().map(|r| t.root().join(r)).collect() };
+        assert_eq!(got_files, paths(files).into_iter().collect(), "{row}");
+        assert_eq!(got_errors, paths(error), "{row}");
+    }
+}
+
 // A folder on the way to the previous seed is not judged again, so its
 // EACCES is one Io error, not one per seed.
 #[cfg(unix)]
@@ -1236,6 +1287,39 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
     ] {
         assert!(walk(patterns, &["secret-keys"]).is_empty(), "{patterns:?}");
     }
+}
+
+// A folder whose ACL denies listing is the `--x` row of
+// `walker_folder_modes`: one Io error, while a name in it still opens.
+#[cfg(windows)]
+#[test]
+fn windows_a_folder_denied_listing() {
+    let t = TmpTree::new("deny", &["d/x.txt"]);
+    let d = t.root().join("d");
+    let icacls = |args: &[&str]| {
+        let out = std::process::Command::new("icacls")
+            .arg(&d)
+            .args(args)
+            .output()
+            .expect("run icacls");
+        assert!(out.status.success(), "{out:?}");
+    };
+    icacls(&["/deny", "*S-1-1-0:(RD)"]);
+    let denied = fs::read_dir(&d).is_err();
+    let walk = |pattern| Walk::new(pattern, t.root()).unwrap().collect::<Vec<_>>();
+    let (all, seed) = (walk("**/*.txt"), walk("d/x.txt"));
+    icacls(&["/remove:d", "*S-1-1-0"]);
+    if !denied {
+        return;
+    }
+    assert!(
+        matches!(all.as_slice(), [Err(WalkError::Io { path, .. })] if *path == d),
+        "{all:?}"
+    );
+    assert!(
+        matches!(seed.as_slice(), [Ok(e)] if e.path() == d.join("x.txt")),
+        "{seed:?}"
+    );
 }
 
 // An 8.3 short name opens its folder, but a root walk lists the long name
