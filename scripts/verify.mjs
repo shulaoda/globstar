@@ -152,7 +152,8 @@ function patternsOf(row) {
 const describe = (row, pattern, engine) =>
   `${row.at}: pattern=${JSON.stringify(pattern)} path=${JSON.stringify(row.path)} dot=${row.dot} ci=${row.caseInsensitive}: ${engine}`;
 
-const show = (want) => (want.err === undefined ? String(want.value) : `err:${want.err}`);
+const show = (r) =>
+  r.err === undefined ? String(r.value) : `err:${r.err}${r.at === undefined ? "" : `@${r.at}`}`;
 
 async function runJsVerify() {
   const { compileMatcher } = await import("../packages/globstar/src/glob.js");
@@ -163,13 +164,14 @@ async function runJsVerify() {
     try {
       return { value: f() };
     } catch (e) {
-      if (e instanceof GlobError) return { err: e.kind };
+      if (e instanceof GlobError) return { err: e.kind, at: e.at };
       throw e;
     }
   }
   function judge(got, want) {
     if (got.err === undefined && want.err === undefined && got.value === want.value) return null;
-    if (got.err !== undefined && got.err === want.err) return null;
+    const tag = want.err?.includes("@") ? `${got.err}@${got.at}` : got.err;
+    if (got.err !== undefined && tag === want.err) return null;
     return `got ${show(got)}, expected ${show(want)}`;
   }
   const opts = (row, engine) => ({

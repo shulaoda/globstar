@@ -42,7 +42,8 @@ PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS]
   - `corpus-dir.txt` / `corpus-multi-dir.txt`: `pruned` | `descend` | `match` |
     `descend-match` | `descend-all` | `descend-all-match`
   - any of these files: `err:Kind` — the pattern must fail to compile with
-    that `GlobError` kind (PATH is then usually `-`)
+    that `GlobError` kind (PATH is then usually `-`); `err:Kind@N` also pins
+    the error's byte position `at`
 - **FLAGS** (column 4, optional): `k=v[,k=v]` with keys `dot` and
   `case_insensitive`, values `true` or `false`, e.g. `dot=true`.
 

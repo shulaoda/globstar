@@ -20,34 +20,36 @@ a/b/c\	-	err:TrailingBackslash
 [a\	-	err:TrailingBackslash
 
 ## unterminated.class
-[	-	err:UnterminatedClass
-[abc	-	err:UnterminatedClass
-foo[abc	-	err:UnterminatedClass
-[a-	-	err:UnterminatedClass
+[	-	err:UnterminatedClass@0
+[abc	-	err:UnterminatedClass@0
+foo[abc	-	err:UnterminatedClass@3
+[a-	-	err:UnterminatedClass@0
 
 ## posix.first_bracket_literal_unterminated
 # POSIX first-`]` rule (§8.5): a leading `]` is a member, so no closer
 # is left (`[]` itself is in corpus-class.txt).
-foo[]	-	err:UnterminatedClass
+foo[]	-	err:UnterminatedClass@3
 # fast-glob divergence: fast-glob tolerates `[]` as literal text (line 25
 # upstream: the "webpack" pattern). We reject at parse via POSIX first-`]`.
-\\/$^+?.()=!|{},[].*	-	err:UnterminatedClass
+\\/$^+?.()=!|{},[].*	-	err:UnterminatedClass@16
 
 ## unterminated.brace
-{	-	err:UnterminatedBrace
-{a	-	err:UnterminatedBrace
-{a,b	-	err:UnterminatedBrace
-{a,{b,c}	-	err:UnterminatedBrace
-foo{a,b	-	err:UnterminatedBrace
+{	-	err:UnterminatedBrace@0
+{a	-	err:UnterminatedBrace@0
+{a,b	-	err:UnterminatedBrace@0
+{a,{b,c}	-	err:UnterminatedBrace@0
+foo{a,b	-	err:UnterminatedBrace@3
 # fast-glob divergence: fast-glob tolerates unterminated braces as literal
 # text (lines 1253–1256 upstream). We reject at parse time. Also covers
 # the negated `!{a,b` variant (same structure after outer `!` strip).
-!{a,b	-	err:UnterminatedBrace
+!{a,b	-	err:UnterminatedBrace@1
+# A position counts bytes of the UTF-8 pattern (§6.3): `é` is two.
+é{a	-	err:UnterminatedBrace@2
 
 ## invalid.range
 # A first-position `]` starts a range too (§8.5), and `!` is below `]`;
 # the plain reversed ranges are in corpus-class.txt and corpus-case.txt.
-[]-!]	-	err:InvalidRange
+[]-!]	-	err:InvalidRange@1
 
 ## too.deep.nesting
 # 33 levels of brace nesting, one past the limit
@@ -56,7 +58,7 @@ foo{a,b	-	err:UnterminatedBrace
 ## escaped.separator
 # `\/` is rejected: a `/` can never appear inside a file name on any
 # platform, so an escaped separator has no possible match (spec §4.2).
-\/	-	err:EscapedSeparator
-a\/b	-	err:EscapedSeparator
-{a\/b,c}	-	err:EscapedSeparator
-**/a\/b	-	err:EscapedSeparator
+\/	-	err:EscapedSeparator@0
+a\/b	-	err:EscapedSeparator@1
+{a\/b,c}	-	err:EscapedSeparator@2
+**/a\/b	-	err:EscapedSeparator@4

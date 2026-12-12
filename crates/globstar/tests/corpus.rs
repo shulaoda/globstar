@@ -58,24 +58,32 @@ enum Want<T> {
     Err(String),
 }
 
-/// The `GlobError` variant's name, as the corpus files spell it.
-fn error_kind(e: &GlobError) -> String {
+/// The `GlobError` variant's name, as the corpus files spell it, with
+/// `@at` when the row pins the position.
+fn error_kind(e: &GlobError, with_at: bool) -> String {
     let debug = format!("{e:?}");
-    debug
-        .split([' ', '{', '('])
-        .next()
-        .unwrap_or(&debug)
-        .to_string()
+    let kind = debug.split([' ', '{', '(']).next().unwrap_or(&debug);
+    match e {
+        GlobError::UnterminatedClass { at }
+        | GlobError::UnterminatedBrace { at }
+        | GlobError::EscapedSeparator { at }
+        | GlobError::InvalidRange { at, .. }
+            if with_at =>
+        {
+            format!("{kind}@{at}")
+        }
+        _ => kind.to_string(),
+    }
 }
 
 fn judge<T: PartialEq + Debug>(got: Result<T, GlobError>, want: &Want<T>) -> Result<(), String> {
     match (got, want) {
         (Ok(v), Want::Value(w)) if v == *w => Ok(()),
-        (Err(e), Want::Err(k)) if error_kind(&e) == *k => Ok(()),
+        (Err(e), Want::Err(k)) if error_kind(&e, k.contains('@')) == *k => Ok(()),
         (Ok(v), _) => Err(format!("got {v:?}, expected {want:?}")),
         (Err(e), _) => Err(format!(
             "got error {} ({e}), expected {want:?}",
-            error_kind(&e)
+            error_kind(&e, true)
         )),
     }
 }
