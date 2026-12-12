@@ -72,3 +72,7 @@ jobs:
       - name: Fuzz (Windows separators)
         if: runner.os == 'Windows'
         run: node scripts/fuzz.mjs --count 20000 --seed ${{ github.run_number }}
+      # Each platform's own disk: links and junctions, locked folders,
+      # names that are not UTF-8, case folding.
+      - name: Fuzz the walker
+        run: node scripts/fuzz-walk.mjs --trees 300 --seed ${{ github.run_number }}

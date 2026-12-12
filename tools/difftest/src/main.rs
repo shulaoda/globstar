@@ -1,5 +1,6 @@
-//! The Rust side of the JS↔Rust differential fuzzer (`scripts/fuzz.mjs`):
-//! one request per line on stdin, one result token per line on stdout.
+//! The Rust side of the JS↔Rust differential fuzzers (`scripts/fuzz.mjs`,
+//! `scripts/fuzz-walk.mjs`): one request per line on stdin, one result
+//! token per line on stdout.
 //!
 //! Tab-separated. The first field is the command, the second two flag
 //! chars, `dot` then `case_insensitive` (`0`/`1`); every following field
@@ -14,6 +15,7 @@
 //! | `un <flags> <path> <pat1> [pat2 ...]` | `Glob::union` + `force_nfa` + `is_match` | as `m`                             |
 //! | `ud <flags> <dir> <pat1> [pat2 ...]`  | `Glob::union` + `match_dir`              | as `d`                             |
 //! | `s <flags> <pat1> [pat2 ...]`         | `Glob::static_prefixes` (union when >1)  | `px:<escaped,in order>` / `err:<Kind>` |
+//! | `w <flags+follow> <base> <n> <ignore × n> <pat ...>` | a `globstar_walk::Walk` | `ok`, then per item `F:`/`D:`/`io:<path>`; `pat:<pattern>` |
 //!
 //! An error is `err:<Kind>`, then `@<at>` when the error has a byte
 //! position and `#<index>` when it is a union member's.
@@ -22,7 +24,9 @@
 //! bug, reported as `err:NonUtf8Pattern`. A path stays raw bytes.
 
 use globstar::{CompileOptions, DirMatch, Glob, GlobError};
+use globstar_walk::{Walk, WalkError, WalkOptions};
 use std::io::{self, BufRead, Write};
+use std::path::Path;
 
 fn main() {
     let stdin = io::stdin();
@@ -49,6 +53,9 @@ fn handle(line: &str) -> String {
         return "err:BadRequest".to_string();
     }
     let cmd = cols[0];
+    if cmd == "w" {
+        return walk(&cols[1..]);
+    }
     let opts = match parse_flags(cols[1]) {
         Some(o) => o.force_nfa(matches!(cmd, "n" | "un")),
         None => return "err:BadRequest".to_string(),
@@ -112,6 +119,59 @@ fn handle(line: &str) -> String {
         }
         _ => "err:BadRequest".to_string(),
     }
+}
+
+/// A walk's items in yield order, each after a tab: `F:` a file, `D:` a
+/// folder, `io:` an I/O error, then the path below the base with `/`
+/// separators; `pat:<pattern>` when a pattern or ignore entry fails.
+fn walk(cols: &[&str]) -> String {
+    let bad = || "err:BadRequest".to_string();
+    let (Some(flags), Some(base), Some(n)) = (cols.first(), cols.get(1), cols.get(2)) else {
+        return bad();
+    };
+    let (Ok(n), [dot, ci, follow]) = (n.parse::<usize>(), flags.as_bytes()) else {
+        return bad();
+    };
+    let mut text = Vec::with_capacity(cols.len());
+    for raw in &cols[3..] {
+        match decode_pattern(raw) {
+            Ok(p) => text.push(p),
+            Err(t) => return t,
+        }
+    }
+    if text.len() < n {
+        return bad();
+    }
+    let patterns = text.split_off(n);
+    let opts = WalkOptions {
+        dot: *dot == b'1',
+        case_insensitive: *ci == b'1',
+        follow_links: *follow == b'1',
+        ignore: text,
+        ..WalkOptions::new(String::from_utf8_lossy(&unescape(base)).into_owned())
+    };
+    let below = |root: &Path, path: &Path| {
+        let rel = path.strip_prefix(root).unwrap_or(path);
+        escape(rel.to_string_lossy().replace('\\', "/").as_bytes())
+    };
+    let w = match Walk::from_patterns(&patterns, opts) {
+        Ok(w) => w,
+        Err(WalkError::InvalidPattern { pattern, .. }) => {
+            return format!("pat:{}", escape(pattern.as_bytes()))
+        }
+        Err(e) => return format!("err:{e}"),
+    };
+    let root = w.base().to_path_buf();
+    let mut out = String::from("ok");
+    for item in w {
+        let (tag, path) = match &item {
+            Ok(e) => (if e.is_dir() { "D" } else { "F" }, e.path()),
+            Err(WalkError::Io { path, .. }) => ("io", path.as_path()),
+            Err(e) => return format!("err:{e}"),
+        };
+        out.push_str(&format!("\t{tag}:{}", below(&root, path)));
+    }
+    out
 }
 
 fn answer(query: &str, g: &Glob, input: &[u8]) -> String {

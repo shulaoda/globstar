@@ -224,6 +224,7 @@ name = "difftest"
 version = "0.0.0"
 dependencies = [
  "globstar",
+ "globstar-walk",
 ]
 
 [[package]]

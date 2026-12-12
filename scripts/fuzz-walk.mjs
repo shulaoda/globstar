@@ -1,0 +1,636 @@
+#!/usr/bin/env node
+// Walker fuzzer: random trees on disk, and random walks over each through
+// the JS walker, sync and async, and the Rust one (`difftest`'s `w` line).
+// A tree holds folders, files with NFC and NFD names and links of every
+// kind (to a folder, an ancestor, a file, nowhere, itself); on Unix a FIFO
+// and a folder locked by chmod, on Linux names that are not UTF-8, on
+// Windows junctions. A walk draws patterns, ignore entries, `dot`,
+// `caseInsensitive` and `followSymlinks`.
+//
+// A reference written from WALKER_SPEC answers each walk: it lists the whole
+// tree with plain fs calls, no seeding and no pruning, and keeps what
+// `is_match` takes on the path while no ignore entry takes the path or a
+// folder above it. Checked: no path twice; nothing the reference leaves
+// out, nothing it keeps missing, except where the spec lets a seed and a
+// walk differ (§7 Case, §9.4); an error only at or below the locked
+// folder, and one whenever a kept file lies past it; Rust walks on after an
+// error; sync, async and Rust agree.
+//
+//   node scripts/fuzz-walk.mjs                     # 20 trees × 60 walks, seed 1
+//   node scripts/fuzz-walk.mjs --seed 7 --trees 300
+//   node scripts/fuzz-walk.mjs --seed 7 --tree 12  # one tree again, as a failure names it
+//
+// A failure prints its tree as steps, its walk, and what differs.
+
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { isUtf8 } from "node:buffer";
+import { spawnSync, execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { compileMatcher } from "../packages/globstar/src/glob.js";
+import { glob, globSync } from "../packages/globstar-walk/src/index.js";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const LINUX = process.platform === "linux";
+const WINDOWS = process.platform === "win32";
+
+function argVal(name, def) {
+  const i = process.argv.indexOf(name);
+  return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : def;
+}
+const int = (name, def) => {
+  const value = argVal(name, def);
+  if (value !== null && !/^\d+$/.test(value)) {
+    console.error(`[fuzz-walk] ${name} needs a whole number, got ${JSON.stringify(value)}`);
+    process.exit(2);
+  }
+  return value === null ? null : Number(value);
+};
+const SEED = int("--seed", "1");
+const TREES = int("--trees", "20");
+const CASES = int("--cases", "60");
+const ONLY = int("--tree", null);
+const MAX_SHOW = 3;
+
+const DIFFTEST = (() => {
+  const args = ["build", "--quiet", "--profile", "fuzz", "-p", "difftest", "--message-format=json"];
+  const r = spawnSync("cargo", args, { encoding: "utf8", maxBuffer: 1 << 26, cwd: ROOT });
+  const bin = r.stdout
+    .split("\n")
+    .filter((l) => l.startsWith("{"))
+    .map((l) => JSON.parse(l).executable)
+    .find(Boolean);
+  if (r.status !== 0 || bin === undefined) {
+    console.error(`[fuzz-walk] building difftest failed (status=${r.status})`);
+    console.error(r.stderr);
+    process.exit(2);
+  }
+  return bin;
+})();
+
+// Each tree draws from its own seed, so that one replays alone.
+function rng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+let rnd;
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+const randint = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
+const chance = (p) => rnd() < p;
+
+const NFD = "é";
+const DN = [
+  "a",
+  "b",
+  "c",
+  "src",
+  "lib",
+  ".git",
+  "node_modules",
+  "é",
+  NFD,
+  "A",
+  "x-1",
+  "d~1",
+  "sp ace",
+];
+const FN = ["x.txt", "y.ts", "z.md", ".env", "f", "README", "é.txt", NFD + ".ts"];
+
+// The steps are kept to print the tree with a failure.
+function buildTree(root) {
+  const steps = [];
+  const at = (rel) => path.join(root, rel);
+  const run = (step, make) => {
+    try {
+      make();
+      steps.push(step);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  fs.mkdirSync(root, { recursive: true });
+  const dirs = [""];
+  const files = [];
+  const links = [];
+  for (let i = 0; i < dirs.length && dirs.length < 40; i++) {
+    const d = dirs[i];
+    const depth = d === "" ? 0 : d.split("/").length;
+    if (depth >= 5) continue;
+    for (let k = randint(depth === 0 ? 2 : 0, 3); k > 0; k--) {
+      const q = d ? d + "/" + pick(DN) : pick(DN);
+      if (run(`mkdir ${q}`, () => fs.mkdirSync(at(q)))) dirs.push(q);
+    }
+    for (let k = randint(0, 3); k > 0; k--) {
+      const q = d ? d + "/" + pick(FN) : pick(FN);
+      if (run(`file ${q}`, () => fs.writeFileSync(at(q), ""))) files.push(q);
+    }
+  }
+  const inner = dirs.filter((d) => d !== "");
+  for (let k = randint(0, 4); k > 0 && inner.length > 0; k--) {
+    const from = pick(dirs);
+    const name = (from ? from + "/" : "") + pick(["ln" + k, pick(DN), pick(FN)]);
+    const how = randint(0, 6);
+    let target;
+    if (how <= 2) target = path.relative(at(from), at(pick(dirs))) || ".";
+    else if (how === 3 && files.length) target = path.relative(at(from), at(pick(files)));
+    else if (how === 4) target = "nowhere";
+    else if (how === 5) target = path.basename(name);
+    else target = at(pick(dirs));
+    // Windows types a link when it makes one, and a junction takes an
+    // absolute target.
+    let type;
+    if (WINDOWS) {
+      const resolved = path.resolve(at(from), target);
+      const dir = fs.existsSync(resolved) && fs.statSync(resolved).isDirectory();
+      type = !dir ? "file" : chance(0.5) ? "junction" : "dir";
+      if (type === "junction") target = resolved;
+    }
+    const step = `link ${name} -> ${target}${type ? ` (${type})` : ""}`;
+    if (run(step, () => fs.symlinkSync(target, at(name), type))) links.push(name);
+  }
+  if (!WINDOWS && chance(0.15)) {
+    const q = (pick(dirs) ? pick(dirs) + "/" : "") + "pipe";
+    run(`fifo ${q}`, () => execFileSync("mkfifo", [at(q)]));
+  }
+  if (LINUX && chance(0.3)) {
+    const pre = (d) => (d ? d + "/" : "");
+    const d = pick(dirs);
+    const raw = (name, tail = "") =>
+      Buffer.concat([Buffer.from(at(pre(d) + name)), Buffer.from([0xff]), Buffer.from(tail)]);
+    run(`mkdir ${pre(d)}x<ff>`, () => fs.mkdirSync(raw("x")));
+    run(`file ${pre(d)}x<ff>/in.txt`, () => fs.writeFileSync(raw("x", "/in.txt"), ""));
+    run(`file ${pre(d)}k<ff>.txt`, () => fs.writeFileSync(raw("k", ".txt"), ""));
+    if (chance(0.5)) {
+      const to = at(pick(dirs));
+      run(`link ${pre(d)}x� -> ${to}`, () => fs.symlinkSync(to, at(pre(d) + "x�")));
+    }
+  }
+  // chmod locks nothing on Windows, nor for root.
+  let lock = null;
+  if (!WINDOWS && process.getuid?.() !== 0 && chance(0.35) && inner.length > 0) {
+    lock = { rel: pick(inner), mode: pick([0o000, 0o000, 0o311, 0o644]) };
+    steps.push(`chmod ${lock.mode.toString(8).padStart(3, "0")} ${lock.rel}`);
+  }
+  return { dirs, files, links, steps, lock };
+}
+
+// The whole tree by plain fs calls: `{ rel, kind, unreadable }` per entry,
+// links followed or not, a link that closes a cycle not entered (§10).
+function snapshot(root, follow) {
+  const nodes = [];
+  const stack = [{ abs: root, rel: "", links: [], node: null }];
+  while (stack.length) {
+    if (nodes.length > 20000) return null;
+    const frame = stack.pop();
+    let entries;
+    try {
+      entries = fs.readdirSync(frame.abs, { withFileTypes: true, encoding: "buffer" });
+    } catch (e) {
+      if (frame.node) frame.node.unreadable = e.code;
+      continue;
+    }
+    for (const entry of entries) {
+      if (!isUtf8(entry.name)) continue;
+      const name = entry.name.toString();
+      const rel = frame.rel ? frame.rel + "/" + name : name;
+      const abs = frame.abs + "/" + name;
+      let typed = entry;
+      const isLink = entry.isSymbolicLink();
+      if (isLink) {
+        if (!follow) continue;
+        try {
+          typed = fs.statSync(abs);
+        } catch {
+          nodes.push({ rel, kind: "file" });
+          continue;
+        }
+      }
+      if (typed.isDirectory()) {
+        const node = { rel, kind: "dir" };
+        nodes.push(node);
+        let links = frame.links;
+        if (isLink) {
+          let real;
+          try {
+            real = fs.realpathSync.native(abs);
+          } catch {
+            continue;
+          }
+          if (links.includes(real)) continue;
+          links = links.concat(real);
+        }
+        stack.push({ abs, rel, links, node });
+      } else if (typed.isFile() || typed.isSymbolicLink()) {
+        nodes.push({ rel, kind: "file" });
+      }
+    }
+  }
+  return nodes;
+}
+
+// WALKER_SPEC §4.3: no leading `/`, no empty or `.` segment, a last `.`
+// read as a trailing `/`; null when nothing is left.
+function normalize(raw) {
+  const s = raw.replace(/^\/+/, "");
+  const trailing = s.endsWith("/") || s.endsWith("/.");
+  const segs = s.split("/").filter((x) => x !== "" && x !== ".");
+  if (segs.length === 0) return raw === "" ? "" : null;
+  return segs.join("/") + (trailing ? "/" : "");
+}
+
+// WALKER_SPEC §4.2: leading `!`s counted, each run read again after a
+// leading `/` or `./` goes.
+function split(raw) {
+  let body = normalize(raw);
+  if (body === null) return null;
+  let bangs = 0;
+  for (;;) {
+    const m = /^!+/.exec(body);
+    if (!m) return { bangs, body };
+    bangs += m[0].length;
+    body = body.slice(m[0].length);
+    if (body === "") return { bangs, body };
+    let segs = body.split("/");
+    if (segs[0] === "" || segs[0] === ".") {
+      segs = segs.slice(1);
+      body = segs.join("/");
+      if (body === "") return null;
+    }
+  }
+}
+
+function rules(c) {
+  const opts = { dot: c.dot, caseInsensitive: c.ci };
+  const compile = (list) => (list.length ? compileMatcher(list, opts) : null);
+  const pos = [];
+  const ign = [];
+  for (const raw of c.patterns) {
+    const x = split(raw);
+    if (x !== null) (x.bangs & 1 ? ign : pos).push(x.body);
+  }
+  for (const raw of c.ignore) {
+    const n = normalize(raw);
+    if (n !== null) ign.push(n);
+  }
+  return {
+    files: compile(pos.filter((p) => !p.endsWith("/"))),
+    all: compile(pos),
+    dirsOnly: compile(pos.filter((p) => p.endsWith("/"))),
+    ignore: compile(ign),
+    hasDirPattern: pos.some((p) => p.endsWith("/")),
+  };
+}
+
+function hidden(r, rel) {
+  if (!r.ignore) return false;
+  if (r.ignore.match(rel)) return true;
+  const segs = rel.split("/");
+  for (let i = 1; i < segs.length; i++) {
+    const above = segs.slice(0, i).join("/");
+    if (r.ignore.match(above) || r.ignore.match(above + "/")) return true;
+  }
+  return false;
+}
+
+function select(r, nodes) {
+  const files = new Set();
+  const dirs = new Set();
+  for (const n of nodes) {
+    if (hidden(r, n.rel)) continue;
+    if (n.kind === "file") {
+      if (r.files?.match(n.rel)) files.add(n.rel);
+    } else if (!r.ignore?.match(n.rel + "/")) {
+      if (r.all?.match(n.rel) || r.dirsOnly?.match(n.rel + "/")) dirs.add(n.rel);
+    }
+  }
+  return { files, dirs };
+}
+
+function genCase(t) {
+  const dirs = t.dirs.filter((d) => d !== "");
+  const anyDir = () => (dirs.length ? pick(dirs) : "a");
+  const someFile = () => pick(t.files.length ? t.files : ["a"]);
+  const patterns = [];
+  for (let k = randint(1, 12); k > 0; k--) {
+    const how = randint(0, 15);
+    const d = anyDir();
+    if (how <= 2 && t.files.length) patterns.push(pick(t.files));
+    else if (how === 3)
+      patterns.push(
+        d + pick(["/*", "/*.txt", "/**", "/**/*.ts", "/{x.txt,y.ts}", "/", "/.", "/**/", "/*/"]),
+      );
+    else if (how === 4)
+      patterns.push(d + "/" + pick(["zz", "missing/x.txt", "x.txt/y", "pipe", "pipe/x"]));
+    else if (how === 5 && t.links.length)
+      patterns.push(pick(t.links) + pick(["/x.txt", "/*", "/a/*", "", "/**", "/ln1/*"]));
+    else if (how === 6) patterns.push("!" + someFile());
+    else if (how === 7) patterns.push("!" + anyDir() + pick(["", "/", "/**"]));
+    else if (how === 8)
+      patterns.push(
+        pick([d.toUpperCase(), d.normalize("NFC"), d.normalize("NFD")]) + "/" + pick(FN),
+      );
+    else if (how === 9)
+      patterns.push(
+        pick(["**/*.txt", "**/x.txt", "*", "**", "**/*", "*/*", "**/.env", "[a-z]*/**"]),
+      );
+    else if (how === 10)
+      patterns.push(`{${anyDir()},${anyDir()}}/${pick(["*", "x.txt", "**/*.ts"])}`);
+    else if (how === 11) patterns.push(pick(["./", "/", "//", ""]) + d + "/" + pick(FN));
+    else if (how === 12) patterns.push(d + "/" + pick(DN) + "/" + pick(FN));
+    else if (how === 13) patterns.push("x�/" + pick(["*", "in.txt"]));
+    else if (how === 14 && chance(0.1)) patterns.push(pick(["[z-a]", "{a", "!", "\\"]));
+    else patterns.push(d + "/" + pick(DN) + "/" + pick(DN) + "/" + pick(FN));
+  }
+  const ignore = chance(0.35)
+    ? Array.from({ length: randint(1, 3) }, () =>
+        pick([
+          anyDir(),
+          anyDir() + "/",
+          anyDir() + "/**",
+          "**/node_modules/**",
+          "**/.git",
+          "**/b",
+          "*.md",
+          "**/x.txt",
+          "**/" + pick(DN) + "/",
+          someFile(),
+        ]),
+      )
+    : [];
+  return { patterns, ignore, dot: chance(0.5), ci: chance(0.3), follow: chance(0.7) };
+}
+
+function escapeBytes(bytes) {
+  let out = "";
+  for (const b of bytes) {
+    if (b === 0x5c) out += "\\\\";
+    else if (b >= 0x20 && b <= 0x7e) out += String.fromCharCode(b);
+    else out += "\\x" + b.toString(16).padStart(2, "0");
+  }
+  return out;
+}
+const wire = (s) => escapeBytes(Buffer.from(s));
+const unwire = (s) =>
+  Buffer.from(
+    s.replace(/\\(\\|x[0-9a-f]{2})/g, (_, e) =>
+      e === "\\" ? "\\" : String.fromCharCode(parseInt(e.slice(1), 16)),
+    ),
+    "latin1",
+  ).toString();
+
+// One difftest run per tree, all its walks on stdin, in a time limit so
+// that a hang is a failure.
+function runRust(root, cases) {
+  const lines = cases.map((c) => {
+    const flags = `${+c.dot}${+c.ci}${+c.follow}`;
+    const fields = [...c.ignore, ...c.patterns].map(wire);
+    return `w\t${flags}\t${wire(root)}\t${c.ignore.length}\t${fields.join("\t")}`;
+  });
+  const r = spawnSync(DIFFTEST, [], {
+    input: lines.join("\n") + "\n",
+    encoding: "utf8",
+    maxBuffer: 1 << 30,
+    timeout: 120_000,
+  });
+  const out = r.stdout.split("\n").slice(0, -1);
+  if (r.status !== 0 || out.length !== cases.length)
+    return { crash: r.error?.message ?? r.stderr.slice(0, 2000) };
+  return {
+    answers: out.map((line) => {
+      if (line.startsWith("pat:")) return { pattern: unwire(line.slice(4)) };
+      if (!line.startsWith("ok")) return { other: line };
+      const items = line.split("\t").slice(1);
+      const of = (tag) =>
+        items.filter((x) => x.startsWith(tag + ":")).map((x) => unwire(x.slice(tag.length + 1)));
+      return { files: of("F"), dirs: of("D"), errors: of("io") };
+    }),
+  };
+}
+
+const slash = (p) => String(p).replaceAll("\\", "/");
+let rootSlash;
+const relOf = (p) => {
+  p = slash(p);
+  return p === rootSlash
+    ? "."
+    : p.startsWith(rootSlash + "/")
+      ? p.slice(rootSlash.length + 1)
+      : "<outside>" + p;
+};
+async function outcome(fn) {
+  try {
+    return { ok: (await fn()).map(relOf) };
+  } catch (err) {
+    return { err };
+  }
+}
+const errKey = (e) =>
+  e?.name === "WalkError"
+    ? `${e.kind} ${e.kind === "Io" ? `${relOf(e.path)} ${e.cause?.code ?? ""}` : e.pattern}`
+    : `raw ${e?.constructor?.name}: ${e?.message}`;
+
+const dupes = (list) => list.filter((x, i) => list.indexOf(x) !== i);
+const fold = (x) => x.toLowerCase().normalize("NFC");
+
+const TMP = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "globstar-fuzz-walk-")));
+const caseInsensitiveFs = (() => {
+  fs.writeFileSync(path.join(TMP, "Q"), "");
+  const yes = fs.existsSync(path.join(TMP, "q"));
+  fs.rmSync(path.join(TMP, "Q"));
+  return yes;
+})();
+const below = (rel, tops) => {
+  const f = caseInsensitiveFs ? fold : (x) => x;
+  return tops.some((r) => f(rel) === f(r) || f(rel).startsWith(f(r) + "/"));
+};
+
+const stats = { trees: 0, walks: 0, skipped: 0, bad: 0, kinds: {} };
+const shown = [];
+function report(kind, k, t, c, detail) {
+  stats.bad++;
+  stats.kinds[kind] = (stats.kinds[kind] ?? 0) + 1;
+  if (stats.kinds[kind] <= MAX_SHOW) shown.push({ kind, k, steps: t.steps, c, detail });
+}
+
+async function fuzzTree(k) {
+  rnd = rng(SEED * 1_000_003 + k);
+  const root = path.join(TMP, `t${k}`);
+  rootSlash = slash(root);
+  const t = buildTree(root);
+  const open = { true: snapshot(root, true), false: snapshot(root, false) };
+  const lockAbs = t.lock ? path.join(root, t.lock.rel) : null;
+  if (lockAbs) fs.chmodSync(lockAbs, t.lock.mode);
+  try {
+    const locked = { true: snapshot(root, true), false: snapshot(root, false) };
+    if (!open.true || !locked.true) {
+      stats.skipped++;
+      return;
+    }
+    stats.trees++;
+    // Every route to the locked folder: a link may reach it too.
+    const lockReal = lockAbs && fs.realpathSync(lockAbs);
+    const routes = (nodes) =>
+      nodes
+        .filter((n) => lockReal && n.kind === "dir")
+        .filter((n) => {
+          try {
+            return fs.realpathSync(path.join(root, n.rel)) === lockReal;
+          } catch {
+            return false;
+          }
+        })
+        .map((n) => n.rel);
+    const restricted = { true: routes(locked.true), false: routes(locked.false) };
+    const cases = Array.from({ length: CASES }, () => genCase(t));
+    const rust = runRust(root, cases);
+    if (rust.crash) {
+      report("rust-crash", k, t, cases[0], rust.crash);
+      return;
+    }
+    for (const [i, c] of cases.entries()) {
+      stats.walks++;
+      const opts = {
+        cwd: root,
+        ignore: c.ignore,
+        dot: c.dot,
+        caseInsensitive: c.ci,
+        followSymlinks: c.follow,
+      };
+      const js = await outcome(() => globSync(c.patterns, opts));
+      const jsAsync = await outcome(() => glob(c.patterns, opts));
+      const r = rust.answers[i];
+      const problems = [];
+      for (const [name, o] of [
+        ["sync", js],
+        ["async", jsAsync],
+      ]) {
+        if (o.err && o.err.name !== "WalkError")
+          problems.push(["raw-throw", name, String(o.err?.stack ?? o.err)]);
+      }
+      if (r.other) problems.push(["rust-other", r.other]);
+
+      // A pattern error: the twins name the same pattern.
+      const named = (o) => (o.err?.kind === "InvalidPattern" ? o.err.pattern : null);
+      if (named(js) !== (r.pattern ?? null))
+        problems.push(["pattern-error", errKey(js.err), r.pattern]);
+      if (named(jsAsync) !== named(js)) problems.push(["sync-async-pattern", errKey(jsAsync.err)]);
+      if (named(js) !== null || r.pattern !== undefined || r.other) {
+        if (problems.length) report(problems[0][0], k, t, c, problems);
+        continue;
+      }
+
+      const rule = rules(c);
+      const nodes = locked[c.follow];
+      const all = open[c.follow];
+      const want = select(rule, nodes);
+      const wantOpen = select(rule, all);
+      const tops = restricted[c.follow];
+      const unreadable = nodes
+        .filter((n) => n.unreadable && !hidden(rule, n.rel) && !rule.ignore?.match(n.rel + "/"))
+        .map((n) => n.rel);
+      const seen = new Set(all.map((n) => n.rel));
+      const seenFolded = new Set(all.map((n) => fold(n.rel)));
+      // §7 Case and §9.4: past the locked folder a seed may find what a walk
+      // does not, and a spelling in another case may come back as written.
+      const extraOk = (rel) =>
+        below(rel, tops) || (caseInsensitiveFs && !seen.has(rel) && seenFolded.has(fold(rel)));
+      // §7 Case: under caseInsensitive, a file that no static prefix
+      // reaches byte for byte may be missing.
+      const prefixes = (m) => (m ? m.staticPrefixes().map((b) => Buffer.from(b).toString()) : []);
+      const heads = { files: prefixes(rule.files), all: prefixes(rule.all) };
+      const reachable = (f, set) => set.some((p) => p === "" || f === p || f.startsWith(p + "/"));
+      const missOk = (f, set) => c.ci && !reachable(f, set);
+      const errorDue = (set) =>
+        t.lock &&
+        t.lock.mode !== 0o311 &&
+        [...wantOpen.files].some(
+          (f) => below(f, unreadable) && !want.files.has(f) && !missOk(f, set),
+        );
+      const check = (name, files, errs, walksOn) => {
+        const set = name === "rust" ? heads.all : heads.files;
+        const d = dupes(files);
+        if (d.length) problems.push(["duplicate", name, d]);
+        for (const f of files)
+          if (!want.files.has(f) && !extraOk(f)) problems.push(["extra-file", name, f]);
+        if (errs) {
+          for (const e of errs) {
+            if (!below(e.rel, tops) && !below(e.rel, unreadable))
+              problems.push(["spurious-error", name, e.key]);
+          }
+          if (walksOn) {
+            for (const f of want.files) {
+              if (!below(f, tops) && !files.includes(f) && !missOk(f, set))
+                problems.push(["missing-after-error", name, f]);
+            }
+          }
+        } else {
+          for (const f of want.files)
+            if (!files.includes(f) && !missOk(f, set)) problems.push(["missing-file", name, f]);
+          if (errorDue(set)) problems.push(["error-hidden", name, unreadable]);
+        }
+      };
+      const jsErrs = (o) =>
+        o.err
+          ? [{ rel: o.err.kind === "Io" ? relOf(o.err.path) : "<raw>", key: errKey(o.err) }]
+          : null;
+      check("sync", js.ok ?? [], jsErrs(js), false);
+      check("async", jsAsync.ok ?? [], jsErrs(jsAsync), false);
+      const rustErrs = r.errors.length ? r.errors.map((rel) => ({ rel, key: `io ${rel}` })) : null;
+      check("rust", r.files, rustErrs, true);
+      const dd = dupes(r.dirs);
+      if (dd.length) problems.push(["duplicate-dir", dd]);
+      for (const d of r.dirs) if (!want.dirs.has(d) && !extraOk(d)) problems.push(["extra-dir", d]);
+      if (!rustErrs) {
+        for (const d of want.dirs)
+          if (!r.dirs.includes(d) && !missOk(d, heads.all)) problems.push(["missing-dir", d]);
+      }
+
+      const sorted = (list) => JSON.stringify([...list].sort((a, b) => (a < b ? -1 : +(a > b))));
+      if (!!js.err !== !!jsAsync.err)
+        problems.push(["sync-async-error", errKey(js.err), errKey(jsAsync.err)]);
+      if (js.ok && jsAsync.ok && sorted(js.ok) !== sorted(jsAsync.ok))
+        problems.push(["sync-async", js.ok, jsAsync.ok]);
+      // The Rust walker seeds from the patterns that end in `/` as well
+      // (WALKER_SPEC, Packages), so where §7 Case or §9.4 makes a seed and a
+      // walk differ, the twins may too.
+      if (!(rule.hasDirPattern && (t.lock || c.ci || caseInsensitiveFs))) {
+        if (!!js.err !== !!rustErrs) problems.push(["js-rust-error", errKey(js.err), r.errors]);
+        if (js.ok && !rustErrs && sorted(js.ok) !== sorted(r.files))
+          problems.push(["js-rust", js.ok, r.files]);
+      }
+      if (problems.length) report(problems[0][0], k, t, c, problems);
+    }
+  } finally {
+    if (lockAbs) fs.chmodSync(lockAbs, 0o755);
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+try {
+  for (let k = ONLY ?? 0; k < (ONLY === null ? TREES : ONLY + 1); k++) await fuzzTree(k);
+} finally {
+  fs.rmSync(TMP, { recursive: true, force: true });
+}
+
+for (const x of shown) {
+  console.log("=".repeat(72));
+  console.log(
+    `${x.kind}: seed ${SEED}, tree ${x.k} (node scripts/fuzz-walk.mjs --seed ${SEED} --tree ${x.k})`,
+  );
+  console.log("walk", JSON.stringify(x.c));
+  console.log("what", JSON.stringify(x.detail).slice(0, 3000));
+  console.log("tree\n  " + x.steps.join("\n  "));
+}
+const kinds = Object.entries(stats.kinds).map(([kind, n]) => `${kind} ${n}`);
+console.log(
+  `[fuzz-walk] seed ${SEED}: ${stats.trees} trees, ${stats.walks} walks, ${stats.skipped} trees too big, ` +
+    `${stats.bad} bad${kinds.length ? ` (${kinds.join(", ")})` : ""}, ${process.platform}${caseInsensitiveFs ? ", case-insensitive" : ""}`,
+);
+process.exit(stats.bad > 0 ? 1 : 0);

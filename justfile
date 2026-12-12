@@ -30,6 +30,12 @@ fuzz *args:
     cargo build --profile fuzz -p difftest
     node scripts/fuzz.mjs {{args}}
 
+# The walker fuzzer: random trees on disk, walked by JS (sync and async)
+# and Rust, judged by a reference written from WALKER_SPEC; `--tree K`
+# replays one tree. CI runs 300 trees per push, 3,000 a night.
+fuzz-walk *args:
+    node scripts/fuzz-walk.mjs {{args}}
+
 # All static checks: JS format/lint + Rust fmt + clippy. CI-grade strict.
 lint:
     pnpm check
