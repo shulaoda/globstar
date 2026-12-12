@@ -10,7 +10,8 @@
 // it token for token): a union answers what its members do together,
 // every path a pattern matches lies under one of its static prefixes,
 // which come shorter first and none under another, and a directory's
-// verdict holds for the directory and the paths below it.
+// verdict holds for the directory and the paths below it. So do the
+// spec's cheaper rules, on every case but a prefix one (`ruleFailure`).
 // Half the union and prefix cases are variants of one member, and their
 // paths instances of a member with one segment swapped, which is where
 // factoring merges. One union case in ten is an ignore list of 20 to 400
@@ -311,6 +312,67 @@ function propertyFailure(c) {
       const tail = TAILS.find((t) => !hit(under + t));
       if (tail !== undefined) return `${said}, yet ${JSON.stringify(under + tail)} does not match`;
     }
+  }
+  return null;
+}
+
+// `!P` answers the opposite of `P` (GLOB_SPEC §11.1); `dot` changes
+// nothing on a path with no name led by `.` (§12), nor `case_insensitive`
+// on one with no letter, and under it a letter's case changes nothing
+// (§13); the root is never pruned, a child of a pruned directory neither
+// matches nor is covered, and a child of a covered one matches (§15.2); a
+// negated pattern, or any under `dot=false`, never covers (§15.4, §15.5);
+// in JS a union with a negated member answers as its members together
+// (§16.1).
+function ruleFailure(c) {
+  if (c.cmd === "s") return null;
+  const opts = { dot: c.dot, caseInsensitive: c.ci };
+  const compile = (p, o) => {
+    try {
+      return compileMatcher(p, { ...opts, ...o });
+    } catch {
+      return null;
+    }
+  };
+  const target = c.patterns ?? c.pat;
+  const m = compile(target);
+  const otherDot = compile(target, { dot: !c.dot });
+  const otherCi = compile(target, { caseInsensitive: !c.ci });
+  if (m === null || otherDot === null || otherCi === null) return null;
+  const negated = typeof target === "string" && /^(!!)*!(?!!)/.test(target);
+  const body = negated ? compile(target.replace(/^!+/, "")) : null;
+  const root = m.matchDir("");
+  if (!DirMatch.mayMatchBelow(root)) return `the root is ${DIR_TOKEN[root]}`;
+  const flip = (p) =>
+    p.replace(/[A-Za-z]/g, (ch) => (ch < "a" ? ch.toLowerCase() : ch.toUpperCase()));
+  const paths = [c.input, ...(c.sample ?? [])];
+  for (const p of paths) {
+    const at = ` on ${JSON.stringify(p)}`;
+    const hit = m.match(p);
+    if (body !== null && body.match(p) === hit) return `\`!P\` answers as \`P\`${at}`;
+    if (!/(^|\/)\./.test(p) && otherDot.match(p) !== hit) return `dot changes the answer${at}`;
+    if (!/[A-Za-z]/.test(p) && otherCi.match(p) !== hit) return `case changes the answer${at}`;
+    if (c.ci && m.match(flip(p)) !== hit) return `a flipped case changes the answer${at}`;
+    const v = m.matchDir(p);
+    if (DirMatch.matchesAllBelow(v) && (negated || !c.dot)) return `${DIR_TOKEN[v]}${at}`;
+    const under = p === "" ? "" : p + "/";
+    for (const x of ["q", ".h", "a/b"]) {
+      const w = m.matchDir(under + x);
+      const said = `${DIR_TOKEN[v]}${at}, yet ${JSON.stringify(under + x)} is ${DIR_TOKEN[w]}`;
+      if (DirMatch.matchesAllBelow(v) && !DirMatch.matches(w)) return said;
+      if (!DirMatch.mayMatchBelow(v) && (DirMatch.matches(w) || DirMatch.matchesAllBelow(w))) {
+        return said;
+      }
+    }
+  }
+  if (Array.isArray(target) && target.length > 1 && target.length <= 12) {
+    const members = [`!${target[0]}`, ...target.slice(1)];
+    const union = compile(members);
+    const each = members.map((x) => compile(x));
+    if (union === null || each.includes(null)) return null;
+    const p = paths.find((p) => union.match(p) !== each.some((x) => x.match(p)));
+    if (p !== undefined)
+      return `a union with a negated member is not its members on ${JSON.stringify(p)}`;
   }
   return null;
 }
@@ -626,7 +688,7 @@ function runSeed(seed) {
   }
   let failed = 0;
   for (const c of cases) {
-    const why = propertyFailure(c);
+    const why = propertyFailure(c) ?? ruleFailure(c);
     if (why === null) continue;
     failed++;
     if (samples.length < MAX_SAMPLES) samples.push({ c, why });
@@ -669,5 +731,5 @@ if (totalDiff + totalFailed > 0) {
 }
 
 console.log(
-  `\n✓ JS and Rust agree on all ${totalN} generated cases, and the three properties hold (${dt}s)`,
+  `\n✓ JS and Rust agree on all ${totalN} generated cases, and the properties and spec rules hold (${dt}s)`,
 );
