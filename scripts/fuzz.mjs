@@ -166,8 +166,9 @@ const PAT_TOKENS = [
   "foo",
   "node_modules",
 ];
-// JS strings, so valid UTF-8 on both sides: the `\xHH` tokens are Latin-1
-// characters.
+// JS strings: the `\xHH` tokens are Latin-1 characters, and a lone
+// surrogate goes to Rust as U+FFFD, which is how the JS package reads it
+// (GLOB_SPEC §2.1), so a divergence finds a JS that reads it otherwise.
 const PATH_TOKENS = [
   "a",
   "b",
@@ -195,6 +196,8 @@ const PATH_TOKENS = [
   "ü",
   "中",
   "🎉",
+  "\uD800",
+  "\uDC00",
   "\xc3\xa9",
   "\xe4\xb8\xad",
   "\xff",
