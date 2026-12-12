@@ -220,12 +220,18 @@ fn held(glob: &Glob, path: &str) -> usize {
     PEAK.load(Relaxed) - base
 }
 
-/// The least time each of `a` and `b` takes, in turns.
+/// The least time each of `a` and `b` takes, in turns: three, and up to
+/// ten while `b` takes more than eight times `a`, the bound every caller
+/// checks. A shared CI runner has slow spells that three turns may not
+/// outlast; a cost that grows faster than linear stays over the bound.
 fn timed<A, B>(mut a: impl FnMut() -> A, mut b: impl FnMut() -> B) -> (Duration, Duration) {
     let (mut ta, mut tb) = (Duration::MAX, Duration::MAX);
-    for _ in 0..3 {
+    for turn in 0..10 {
         ta = ta.min(once(&mut a));
         tb = tb.min(once(&mut b));
+        if turn >= 2 && tb <= 8 * ta {
+            break;
+        }
     }
     (ta, tb)
 }
