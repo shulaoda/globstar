@@ -598,25 +598,6 @@ impl Chain {
         };
         Gate { last, head }
     }
-
-    /// Whether neither a gate nor `ends_like` can turn a path away from
-    /// this chain, so that gates would run it whole on every path.
-    fn is_open(&self, elems: &[Elem]) -> bool {
-        let (Some(&first), Some(&last)) = (self.nodes.first(), self.nodes.last()) else {
-            return false;
-        };
-        let head = matches!(&elems[first as usize], Elem::Lit(lit) if !lit.is_empty());
-        let end = match &elems[last as usize] {
-            Elem::Lit(_) => true,
-            Elem::Wild(w) => match &w.kind {
-                WildKind::Affix(affix) => affix.parts() != (&[][..], &[][..]),
-                WildKind::Suffixes(set) => !set.has_empty(),
-                WildKind::Pieces(_) | WildKind::Generic(_) => false,
-            },
-            _ => false,
-        };
-        !head && !end
-    }
 }
 
 impl SegmentMatcher {
@@ -966,7 +947,7 @@ impl ChainIndex {
     ) -> Option<Box<Self>> {
         let elems = &graph.elems;
         let mut scratch = KeyScratch::default();
-        if chains.len() <= LINEAR_CHAINS && !chains.iter().any(|c| c.is_open(elems)) {
+        if chains.len() <= LINEAR_CHAINS {
             return None;
         }
         let first_chain = usize::from(literals.is_some());

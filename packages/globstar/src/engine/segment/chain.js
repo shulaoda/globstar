@@ -148,18 +148,6 @@ function chainOf(graph, nodes, lone, ci) {
   return { nodes, globstar, g2, gateHead, gateSuffix, gatePrefix, gateLastLo, gateLastHi };
 }
 
-function isOpen(chain, elems) {
-  const ids = chain.nodes;
-  if (ids === null || ids.length === 0) return false;
-  const first = elems[ids[0]];
-  const last = elems[ids[ids.length - 1]];
-  if ((first.kind === EL_LIT && first.litStr.length > 0) || last.kind === EL_LIT) return false;
-  if (last.kind !== EL_WILD) return true;
-  const w = last.wild;
-  if (w.kind === WK_AFFIX) return w.prefixStr === "" && w.suffixStr === "";
-  return w.kind !== WK_SUFFIXES || w.suffixEmpty;
-}
-
 export function chainMatches(m, chain, str) {
   const ids = chain.nodes;
   const g = chain.globstar;
@@ -539,8 +527,8 @@ function anchors(chain) {
 }
 
 export function chainIndex(literals, chains, graph, ci) {
+  if (chains.length <= LINEAR_CHAINS) return null;
   const elems = graph.elems;
-  if (chains.length <= LINEAR_CHAINS && !chains.some((c) => isOpen(c, elems))) return null;
   const firstChain = literals !== null ? 1 : 0;
   const ids = chains.length + firstChain;
   const idBits = ids > MAX_CHAINS ? 32 - Math.clz32(ids) : 6;

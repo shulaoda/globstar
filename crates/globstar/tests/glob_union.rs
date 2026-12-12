@@ -130,10 +130,10 @@ fn a_union_of_many_wildcard_members_keeps_its_chains_while_indexed() {
 }
 
 // A literal inside a segment finds its member by search, in the first, an
-// inner or the last segment, in a small union too; members that share a
-// key (`s*{i}x*` on `s`, `Q{i}*.ts` on `.ts`) are found by a literal the
-// key does not read, in the segment the key hits, in either case under
-// `ci`.
+// inner or the last segment, and gates try the members of a small union;
+// members that share a key (`s*{i}x*` on `s`, `Q{i}*.ts` on `.ts`) are
+// found by a literal the key does not read, in the segment the key hits,
+// in either case under `ci`.
 #[test]
 fn a_union_finds_a_member_by_a_literal_inside_a_segment() {
     let small = ["**/*foo*/**", "*bar*/**", "**/*baz*", "**/*Q?x*"].map(String::from);
