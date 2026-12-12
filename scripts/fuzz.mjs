@@ -249,14 +249,16 @@ function jsResult(c) {
   const opts = { dot: c.dot, caseInsensitive: c.ci, __engine: NFA.has(c.cmd) ? "nfa" : undefined };
   try {
     if (c.cmd === "s") {
-      const px = compileMatcher(c.patterns, opts).staticPrefixes().map(escapeBytes);
+      const one = c.patterns.length === 1 ? c.patterns[0] : c.patterns;
+      const px = compileMatcher(one, opts).staticPrefixes().map(escapeBytes);
       return "px:" + px.join(",");
     }
     const m = compileMatcher(UNION.has(c.cmd) ? c.patterns : c.pat, opts);
     if (DIR.has(c.cmd)) return DIR_TOKEN[m.matchDir(c.input)];
     return m.match(c.input) ? "match" : "no-match";
   } catch (e) {
-    return e instanceof GlobError ? "err:" + e.kind : "err:UNKNOWN(" + (e && e.message) + ")";
+    if (!(e instanceof GlobError)) return "err:UNKNOWN(" + (e && e.message) + ")";
+    return `err:${e.kind}${e.at === undefined ? "" : `@${e.at}`}${e.index === undefined ? "" : `#${e.index}`}`;
   }
 }
 
@@ -340,10 +342,25 @@ function makeGen(seed) {
   const chance = (p) => rnd() < p;
   const randint = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
 
+  // A token is at times a brace of a few tokens, or of one; a pattern
+  // ends now and then in a broken tail, so that every parse error comes.
+  const branch = () => {
+    let s = "";
+    for (let i = randint(0, 3); i > 0; i--) s += pick(PAT_TOKENS);
+    return s;
+  };
+  const token = () => {
+    const r = rnd();
+    if (r < 0.07) return `{${Array.from({ length: randint(2, 3) }, branch).join(",")}}`;
+    if (r < 0.1) return `{${branch()}}`;
+    return pick(PAT_TOKENS);
+  };
+  const BROKEN = ["{", "[", "\\", "[a", "{a,", "{".repeat(33) + "a,b" + "}".repeat(33)];
   const genPattern = (maxTok) => {
     let s = "";
     const n = randint(1, maxTok);
-    for (let i = 0; i < n; i++) s += pick(PAT_TOKENS);
+    for (let i = 0; i < n; i++) s += token();
+    if (chance(0.02)) s += pick(BROKEN);
     if (chance(0.3)) s = pick(["!", "!!", "/", ""]) + s;
     return s;
   };

@@ -15,6 +15,9 @@
 //! | `ud <flags> <dir> <pat1> [pat2 ...]`  | `Glob::union` + `match_dir`              | as `d`                             |
 //! | `s <flags> <pat1> [pat2 ...]`         | `Glob::static_prefixes` (union when >1)  | `px:<escaped,in order>` / `err:<Kind>` |
 //!
+//! An error is `err:<Kind>`, then `@<at>` when the error has a byte
+//! position and `#<index>` when it is a union member's.
+//!
 //! A pattern crosses the `&str` API: one that is not UTF-8 is a driver
 //! bug, reported as `err:NonUtf8Pattern`. A path stays raw bytes.
 
@@ -167,7 +170,18 @@ fn dir_token(d: DirMatch) -> String {
 fn err_token(e: &GlobError) -> String {
     let debug = format!("{:?}", e.root());
     let kind = debug.split([' ', '{', '(']).next().unwrap_or(&debug);
-    format!("err:{kind}")
+    let at = match e.root() {
+        GlobError::UnterminatedClass { at }
+        | GlobError::UnterminatedBrace { at }
+        | GlobError::EscapedSeparator { at }
+        | GlobError::InvalidRange { at, .. } => format!("@{at}"),
+        _ => String::new(),
+    };
+    let index = match e {
+        GlobError::InMember { index, .. } => format!("#{index}"),
+        _ => String::new(),
+    };
+    format!("err:{kind}{at}{index}")
 }
 
 fn unescape(s: &str) -> Vec<u8> {
