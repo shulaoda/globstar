@@ -8,8 +8,9 @@
 // runs filled byte for byte, at times with one character added or dropped.
 // Three properties hold besides, checked on the JS side (Rust agrees with
 // it token for token): a union answers what its members do together,
-// every path a pattern matches lies under one of its static prefixes, and
-// a directory's verdict holds for the directory and the paths below it.
+// every path a pattern matches lies under one of its static prefixes,
+// which come shorter first and none under another, and a directory's
+// verdict holds for the directory and the paths below it.
 // Half the union and prefix cases are variants of one member, and their
 // paths instances of a member with one segment swapped, which is where
 // factoring merges. One union case in ten is an ignore list of 20 to 400
@@ -245,7 +246,7 @@ function jsResult(c) {
   const opts = { dot: c.dot, caseInsensitive: c.ci, __engine: NFA.has(c.cmd) ? "nfa" : undefined };
   try {
     if (c.cmd === "s") {
-      const px = compileMatcher(c.patterns, opts).staticPrefixes().map(escapeBytes).sort();
+      const px = compileMatcher(c.patterns, opts).staticPrefixes().map(escapeBytes);
       return "px:" + px.join(",");
     }
     const m = compileMatcher(UNION.has(c.cmd) ? c.patterns : c.pat, opts);
@@ -279,6 +280,15 @@ function propertyFailure(c) {
     return `union ${!hit(c.input)} on ${JSON.stringify(c.input)}`;
   }
   if (c.cmd === "s") {
+    const px = union.staticPrefixes().map((b) => Buffer.from(b).toString("latin1"));
+    const before = (a, b) => a.length < b.length || (a.length === b.length && a < b);
+    if (px.some((p, k) => k > 0 && !before(px[k - 1], p))) {
+      return `static prefixes ${JSON.stringify(px)} out of order`;
+    }
+    const covers = (a, b) => a !== b && b.startsWith(a) && (a === "" || b[a.length] === "/");
+    if (px.some((a) => px.some((b) => covers(a, b)))) {
+      return `static prefixes ${JSON.stringify(px)}: one lies under another`;
+    }
     const path = c.sample.find((p) => hit(p) && !underPrefix(union.staticPrefixes(), p, c.ci));
     if (path !== undefined) return `${JSON.stringify(path)} under no static prefix`;
   }
@@ -528,7 +538,8 @@ function makeGen(seed) {
       const k = chance(0.5) ? 1 : randint(2, 5);
       const patterns =
         k === 1 ? [genPattern(10)] : Array.from({ length: k }, () => stripBang(genPattern(6)));
-      return { cmd, dot, ci, patterns };
+      const sample = Array.from({ length: 4 }, () => fill(stripBang(pick(patterns))));
+      return { cmd, dot, ci, patterns, sample };
     }
     if (UNION.has(cmd) && (MODE === "big" || chance(0.1))) {
       const patterns = genList();

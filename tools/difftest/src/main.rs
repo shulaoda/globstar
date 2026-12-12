@@ -13,7 +13,7 @@
 //! | `u <flags> <path> <pat1> [pat2 ...]`  | `Glob::union` + `is_match`               | as `m`                             |
 //! | `un <flags> <path> <pat1> [pat2 ...]` | `Glob::union` + `force_nfa` + `is_match` | as `m`                             |
 //! | `ud <flags> <dir> <pat1> [pat2 ...]`  | `Glob::union` + `match_dir`              | as `d`                             |
-//! | `s <flags> <pat1> [pat2 ...]`         | `Glob::static_prefixes` (union when >1)  | `px:<escaped,sorted>` / `err:<Kind>` |
+//! | `s <flags> <pat1> [pat2 ...]`         | `Glob::static_prefixes` (union when >1)  | `px:<escaped,in order>` / `err:<Kind>` |
 //!
 //! A pattern crosses the `&str` API: one that is not UTF-8 is a driver
 //! bug, reported as `err:NonUtf8Pattern`. A path stays raw bytes.
@@ -101,9 +101,7 @@ fn handle(line: &str) -> String {
             };
             match compiled {
                 Ok(g) => {
-                    let mut px: Vec<String> =
-                        g.static_prefixes().iter().map(|p| escape(p)).collect();
-                    px.sort();
+                    let px: Vec<String> = g.static_prefixes().iter().map(|p| escape(p)).collect();
                     format!("px:{}", px.join(","))
                 }
                 Err(e) => err_token(&e),
