@@ -7,7 +7,7 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use fast_glob::glob_match as fg_glob_match;
 use globset::GlobBuilder;
-use globstar::{CompileOptions, Glob};
+use globstar::Glob;
 use std::hint::black_box;
 use std::path::Path;
 use wax::Program as WaxPattern;
@@ -15,11 +15,8 @@ use wax::Program as WaxPattern;
 mod common;
 use common::{MISS, PATHS, SINGLE};
 
-/// As in JS, so the two runtimes' rows compare.
-const DOT: bool = true;
-
 fn build_public(pattern: &str) -> Glob {
-    Glob::new_with(pattern, CompileOptions::default().dot(DOT)).expect("compile")
+    Glob::new(pattern).expect("compile")
 }
 
 /// Every library gives globstar's answer on every pair, the miss path

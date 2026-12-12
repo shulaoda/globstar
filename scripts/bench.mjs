@@ -89,9 +89,11 @@ function step(name, cmd, argv) {
 // eslint-disable-next-line no-control-regex
 const stripAnsi = (s) => s.replace(/\u001b\[[0-9;]*m/g, "");
 
+const UNIT_FACTOR = { ps: 0.001, ns: 1, µs: 1000, ms: 1_000_000, s: 1_000_000_000 };
+const UNIT = `(?:${Object.keys(UNIT_FACTOR).join("|")})`;
+
 function parseCriterion(text) {
   const out = {};
-  const UNIT = "(?:ns|µs|ms|s)";
   const re = new RegExp(
     `^([\\w\\-]+)/([\\w\\-().]+)\\s+time:\\s+` +
       `\\[[\\d.]+\\s${UNIT}\\s([\\d.]+)\\s(${UNIT})\\s[\\d.]+\\s${UNIT}\\]`,
@@ -117,7 +119,7 @@ function parseMitata(text) {
       out[group] = {};
       continue;
     }
-    const b = line.match(/^([A-Za-z][\w\-_().\s]*?)\s+([\d.]+)\s*(ns|µs|ms)\/iter/);
+    const b = line.match(new RegExp(`^([A-Za-z][\\w\\-_().\\s]*?)\\s+([\\d.]+)\\s*(${UNIT})/iter`));
     if (b && group) {
       const [, name, v, u] = b;
       if (line.endsWith(" !")) {
@@ -155,18 +157,15 @@ function parseTable(text, headerHint) {
   return out;
 }
 
-const UNIT_FACTOR = { ns: 1, µs: 1000, ms: 1_000_000, s: 1_000_000_000 };
-const UNIT_ORDER = ["ns", "µs", "ms", "s"];
-
 function timeToNs(s) {
-  const m = s.match(/^([\d.]+)\s*(ns|µs|ms|s)$/);
+  const m = s.match(new RegExp(`^([\\d.]+)\\s*(${UNIT})$`));
   if (!m) return null;
   return parseFloat(m[1]) * UNIT_FACTOR[m[2]];
 }
 
 // The unit that puts the value in [1, 1000).
 function nsToString(ns) {
-  for (const u of UNIT_ORDER) {
+  for (const u of Object.keys(UNIT_FACTOR)) {
     const factor = UNIT_FACTOR[u];
     if (ns < factor * 1000 || u === "s") {
       return `${(ns / factor).toFixed(2)} ${u}`;

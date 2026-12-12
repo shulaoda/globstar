@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use globset::GlobBuilder;
-use globstar::{CompileOptions, Glob};
+use globstar::Glob;
 use wax::Program as _;
 
 #[path = "../../../crates/globstar/benches/common/mod.rs"]
@@ -19,10 +19,7 @@ const TRIALS: usize = 9;
 fn main() {
     let peak = std::env::args().any(|a| a == "--peak");
     let cell = |(kept, most): (usize, usize)| if peak { most } else { kept };
-    // `dot=true`, as in JS.
-    let build_public = |pattern: &str| {
-        Glob::new_with(pattern, CompileOptions::default().dot(true)).expect("compile")
-    };
+    let build_public = |pattern: &str| Glob::new(pattern).expect("compile");
     let build_globset = |pattern: &str| {
         GlobBuilder::new(pattern)
             .literal_separator(true)

@@ -67,10 +67,11 @@ export function fresh(patterns) {
 export const MISS = "crates/core/src/foo";
 
 export function assertMisses(libs, inputs, path) {
-  const [[name, build, run]] = libs;
-  for (const input of inputs) {
-    if (run(build(input), path)) {
-      throw new Error(`${name} matches ${path} with ${JSON.stringify(input)}: not a miss`);
+  for (const [name, build, run] of libs) {
+    for (const input of inputs) {
+      if (run(build(input), path)) {
+        throw new Error(`${name} matches ${path} with ${JSON.stringify(input)}: not a miss`);
+      }
     }
   }
 }
@@ -228,8 +229,8 @@ function trialMem(build, call, input, freshen) {
     for (const path of PATHS) call(arr[i], path);
   }
   const after = snapHeap();
-  if (arr[0] === undefined) console.log("!");
-  return Math.max(0, (after - before) / n);
+  // Read after the snapshot, so that the builds are still alive in it.
+  return Math.max(0, (after - before) / arr.length);
 }
 
 function trialPeak(build, call, input, freshen) {

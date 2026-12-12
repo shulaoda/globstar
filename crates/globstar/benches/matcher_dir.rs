@@ -6,14 +6,11 @@
 //! the same.
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use globstar::{CompileOptions, Glob};
+use globstar::Glob;
 use std::hint::black_box;
 
 mod common;
 use common::{DIRS, SINGLE};
-
-/// As in `matcher_single`.
-const DOT: bool = true;
 
 fn bench_dir(c: &mut Criterion, label: &str, glob: &Glob) {
     let mut group = c.benchmark_group(format!("dir_{label}"));
@@ -29,7 +26,7 @@ fn bench_dir(c: &mut Criterion, label: &str, glob: &Glob) {
 
 fn bench_all(c: &mut Criterion) {
     for &(label, pattern) in SINGLE.iter() {
-        let glob = Glob::new_with(pattern, CompileOptions::default().dot(DOT)).expect("compile");
+        let glob = Glob::new(pattern).expect("compile");
         bench_dir(c, label, &glob);
     }
     for (label, patterns) in common::sets() {
