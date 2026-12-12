@@ -102,13 +102,13 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   // `--lib=<name>` times that library alone, so that the timed call meets
   // one library's matchers only, as in a program that uses it.
   const lib = process.argv.find((a) => a.startsWith("--lib="))?.slice(6);
-  if (lib !== undefined) {
-    if (!libs.some(([name]) => name === lib)) throw new Error(`no library ${lib}`);
-    libs = libs.filter(([name]) => name === lib);
+  if (lib !== undefined && !libs.some(([name]) => name === lib)) {
+    throw new Error(`no library ${lib}`);
   }
+  const timed = lib === undefined ? libs : libs.filter(([name]) => name === lib);
 
   if (process.argv.includes("--peak")) {
-    assertAgree(libs, inputs, PATHS);
+    assertAgree(libs, inputs, [...PATHS, MISS]);
     assertMisses(libs, inputs, MISS);
     console.log(`===== PEAK MEMORY (median of ${PEAK_TRIALS}, B/build) =====\n`);
     const bias = peakOf(
@@ -120,7 +120,7 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
     memoryTable(
       header,
       rows,
-      libs,
+      timed,
       (build, call, input) => peakOf(build, call, input, freshen) - bias,
     );
     return;
@@ -129,7 +129,7 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   // Match and directory rows time every path (directory) per iteration, as
   // criterion does; the driver divides by their number.
   for (const [label, input] of rows) {
-    const matchers = libs.map(([name, build, call]) => [name, build(input), call]);
+    const matchers = timed.map(([name, build, call]) => [name, build(input), call]);
     group(`match: ${label}`, () => {
       summary(() => {
         for (const [name, m, call] of matchers) {
@@ -158,7 +158,7 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   for (const [label, input] of rows) {
     group(`build: ${label}`, () => {
       summary(() => {
-        for (const [name, build] of libs) {
+        for (const [name, build] of timed) {
           bench(name, function* () {
             yield { [0]: () => freshen(input), bench: (p) => do_not_optimize(build(p)) };
           });
@@ -167,7 +167,7 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
     });
     group(`compile: ${label}`, () => {
       summary(() => {
-        for (const [name, build, call] of libs) {
+        for (const [name, build, call] of timed) {
           bench(name, function* () {
             yield {
               [0]: () => freshen(input),
@@ -182,11 +182,11 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   await run({ format: "mitata" });
   // After the timing: the check calls each library's `call` on every row's
   // matchers, and V8's feedback there would carry into the timed rows.
-  assertAgree(libs, inputs, PATHS);
+  assertAgree(libs, inputs, [...PATHS, MISS]);
   assertMisses(libs, inputs, MISS);
 
   console.log(`\n===== MEMORY (median of ${TRIALS}, B/matcher) =====\n`);
-  memoryTable(header, rows, libs, (build, call, input) =>
+  memoryTable(header, rows, timed, (build, call, input) =>
     medianOf(TRIALS, () => trialMem(build, call, input, freshen)),
   );
 }

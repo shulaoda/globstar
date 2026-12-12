@@ -106,15 +106,15 @@ fn bench_match(c: &mut Criterion, label: &str, patterns: &[&str]) {
     group.finish();
 }
 
-/// Every library gives globstar's answer on every pair, so the rows time
-/// the same answers.
+/// Every library gives globstar's answer on every pair, the miss path
+/// included, so the rows time the same answers.
 fn assert_all_agree() {
     for (label, patterns) in common::sets() {
         let union = build_globstar(&patterns);
         let gset = build_globset(&patterns);
         let wax_g = build_wax(&patterns);
         assert!(!union.is_match(MISS.as_bytes()), "`{label}` matches {MISS}");
-        for &path in PATHS.iter() {
+        for &path in PATHS.iter().chain([&MISS]) {
             let want = union.is_match(path.as_bytes());
             for (name, got) in [
                 ("globset", gset.is_match(Path::new(path))),

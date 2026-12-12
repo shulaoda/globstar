@@ -389,8 +389,13 @@ jump target 32-byte aligned, so code placement does not move the
 shortest rows between builds.
 
 > **Same answers.** Every library runs with \`dot: true\` (globstar's
-> default), and each bench checks before timing that all of them give
-> the same answer on every row.
+> default), and each bench checks that all of them give the same answer
+> on every row, for the ${PATHS.length} match paths and the one path no row matches
+> (Rust before the timing, JS after it, so that the check's calls leave
+> nothing in V8's feedback). They differ on forms these paths do not
+> hold: wax, picomatch and micromatch also match \`dir\` itself with
+> \`dir/**\`, the JS libraries read \`./x\` and \`a/./b\` otherwise, and
+> minimatch \`//\` and a trailing \`/\`.
 
 > **One JS library per process.** The JS matcher benches run once per
 > library, so the timed call meets one library's matchers only and V8

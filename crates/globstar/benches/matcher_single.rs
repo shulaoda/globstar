@@ -22,8 +22,8 @@ fn build_public(pattern: &str) -> Glob {
     Glob::new_with(pattern, CompileOptions::default().dot(DOT)).expect("compile")
 }
 
-/// Every library gives globstar's answer on every pair, so the rows time
-/// the same answers.
+/// Every library gives globstar's answer on every pair, the miss path
+/// included, so the rows time the same answers.
 fn assert_all_agree() {
     for &(label, pattern) in SINGLE.iter() {
         let public = build_public(pattern);
@@ -33,7 +33,7 @@ fn assert_all_agree() {
             !public.is_match(MISS.as_bytes()),
             "`{label}` matches {MISS}"
         );
-        for &path in PATHS.iter() {
+        for &path in PATHS.iter().chain([&MISS]) {
             let want = public.is_match(path.as_bytes());
             for (name, got) in [
                 ("globset", gs.is_match(Path::new(path))),
