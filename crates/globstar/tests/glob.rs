@@ -236,6 +236,13 @@ fn errors_display_and_matchers_dispatch() {
     assert_eq!(m.static_prefixes(), vec![b"src".to_vec()]);
 }
 
+#[test]
+fn case_counts_by_default_and_paths_are_raw_bytes() {
+    assert!(!Glob::new("*.TXT").unwrap().is_match(b"a.txt"));
+    assert!(Glob::new("a?b").unwrap().is_match(b"a\xffb"));
+    assert!(Glob::new("*").unwrap().is_match(b"\xc3"));
+}
+
 // `at` is where the range starts, not where the class opens.
 #[test]
 fn invalid_range_points_at_the_range() {
@@ -283,6 +290,9 @@ fn static_prefixes_match_the_shared_rows() {
             .collect();
         assert_eq!(got, want, "{patterns:?}");
     }
+    let ci = CompileOptions::default().case_insensitive(true);
+    let glob = Glob::new_with("Src/*.ts", ci).unwrap();
+    assert_eq!(glob.static_prefixes(), vec![b"Src".to_vec()]);
 }
 
 #[test]

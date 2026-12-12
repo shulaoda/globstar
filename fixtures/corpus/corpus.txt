@@ -66,6 +66,13 @@ a*b	ab.	no-match
 a*b	.ab	no-match
 a*b	a/b	no-match
 
+## wildcard.star.run_and_empty_name (§5.2, §15.1)
+# A run of stars inside a segment is one `*`, and `*` takes an empty last
+# name.
+a/***/b	a/x/b	match
+a/***/b	a/x/y/b	no-match
+src/*	src/	match
+
 ## wildcard.question
 ?	a	match
 ?		no-match
@@ -168,6 +175,10 @@ a**/b	a/b	match
 a/**b	a/b	match
 a/**b	a/xb	match
 a/**b	a/x/b	no-match
+
+## globstar.empty_segment (§9.5)
+**/a/b	a//b	no-match
+**/a/b	x//a/b	match
 
 ## charclass.basic
 [abc]	a	match
@@ -272,6 +283,12 @@ test.{jpg,png}	test.gif	no-match
 {a,,b}	b	match
 file{,_bak}	file	match
 file{,_bak}	file_bak	match
+# A whole pattern that is an empty brace (§10.1, §10.4).
+{,}		match
+{,}	a	no-match
+{}	{}	match
+!{,}	a	match
+!{,}		no-match
 
 ## brace.single.is.literal
 {a}	{a}	match
@@ -314,6 +331,11 @@ file{,_bak}	file_bak	match
 {src,lib}/**/*.ts	lib/a/b/c.ts	match
 {src,lib}/**/*.ts	docs/main.ts	no-match
 {src,lib}/**/*.ts	src/a.js	no-match
+
+## brace.globstar_beside_its_own_head (§9.3)
+{a,a/**}	a	match
+{a,a/**}	a/b/c	match
+{a,a/**}	ab	no-match
 
 ## brace.beside.globstar.no.expansion
 # Braces beside `**` are not multiplied out, so these compile: each `**`
@@ -365,6 +387,18 @@ file{,_bak}	file_bak	match
 \foo	foo	match
 # Trailing `\` alone is a parse error — see corpus-err.txt
 
+## escape.inside_a_brace (§4.2, §4.3, §2.2)
+# An escape and a `!` inside a brace are literal there, and `\` is never a
+# separator in a pattern: the last three rows answer alike on every platform.
+{a\,b,c}	a,b	match
+{a\,b,c}	a	no-match
+{a\}b,c}	a}b	match
+{!a,b}	!a	match
+{!a,b}	a	no-match
+src\main.rs	srcmain.rs	match
+src\main.rs	src/main.rs	no-match
+src\main.rs	src\main.rs	no-match
+
 ## negation.prefix
 !foo	foo	no-match
 !foo	bar	match
@@ -388,6 +422,10 @@ file{,_bak}	file_bak	match
 \!foo	!foo	match
 \!foo	foo	no-match
 
+## negation.with_options (§11.4)
+!*.txt	.txt	match	dot=false
+!*.TXT	a.txt	no-match	case_insensitive=true
+
 ## dot.default.protection
 # These rows test Bash-style dot protection semantics (opt-in via dot=false,
 # which is the Walker layer's default). Glob layer default is dot=true.
@@ -408,6 +446,15 @@ src/*.ts	src/main.ts	match
 *	.hidden	match	dot=true
 ?	.	match	dot=true
 **/*	a/.b	match	dot=true
+
+## dot.parent_names (§3.1, §12)
+# `.` and `..` are names like any other; dot protection alone keeps them out.
+public/**	public/../secret.txt	match	dot=true
+public/**	public/../secret.txt	no-match	dot=false
+*	..	match	dot=true
+**	a/../b	no-match	dot=false
+**	a/.b	no-match	dot=false
+**	.a/b	no-match	dot=false
 
 ## path.separator.normalization
 # `/` is the spec-level separator (§14.2), platform-independent.
@@ -496,6 +543,24 @@ foo_bar	foo_bar	match
 foo+bar	foo+bar	match
 my file.txt	my file.txt	match
 x=y	x=y	match
+
+## syntax.stray_closers_and_other_dialects (§4.1, §1.2)
+# A `]`, `,` or `}` with nothing to close is a literal; extglobs and brace
+# ranges are not syntax.
+a]b	a]b	match
+a,b	a,b	match
+a,b	a	no-match
+{a,}}	a}	match
+{a,}}	}	match
+{a,}}	a	no-match
+@(a|b)	@(a|b)	match
+@(a|b)	a	no-match
++(a|*)	+(a|xyz)	match
++(a|*)	+(a|x/y)	no-match
+{1..3}	{1..3}	match
+{1..3}	2	no-match
+{a..c,x}	a..c	match
+{a..c,x}	b	no-match
 
 ## class.semantics.literal_metachars
 # Inside `[…]`, pattern-level metacharacters decay to literals (§8.3).
@@ -862,8 +927,13 @@ a\[b	a{b	no-match	case_insensitive=true
 [a-a]	a	match
 
 ## limits.nesting (§6.2)
-# 32 levels compile; 33 are BraceNestingTooDeep (corpus-err.txt).
+# 32 levels compile, with branches or without; 33 are BraceNestingTooDeep
+# (corpus-err.txt).
 {{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{a}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}	{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{a}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}	match
+
+{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,b}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}	b	match
+{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,b}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}	a	match
+
 
 ## brace.globstar_run
 # `**{**,a}` expands to `****` and `**a` (§10.1): a run of four stars is a

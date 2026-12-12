@@ -68,8 +68,8 @@ for (const [index, line] of cases.split("\n").entries()) {
 
 console.log("✓ shared parser golden cases");
 
-const prefixesOf = (patterns) =>
-  compileMatcher(patterns)
+const prefixesOf = (patterns, options) =>
+  compileMatcher(patterns, options)
     .staticPrefixes()
     .map((b) => new TextDecoder().decode(b));
 const prefixRows = readFileSync(resolve(here, "../../../fixtures/static-prefixes.tsv"), "utf8");
@@ -82,6 +82,7 @@ for (const line of prefixRows.split("\n")) {
   assert.deepEqual(got, cols.slice(at + 1), JSON.stringify(patterns));
 }
 assert.deepEqual(prefixesOf(["src/*.ts", "!x"]), [""]);
+assert.deepEqual(prefixesOf("Src/*.ts", { caseInsensitive: true }), ["Src"]);
 assert.equal(prefixesOf("{a,b}".repeat(8) + "/x").length, 256);
 assert.deepEqual(prefixesOf("{a,b}".repeat(16) + "/x"), [""]);
 {
@@ -306,6 +307,10 @@ for (const [pattern, at] of [
   assert.throws(() => compileMatcher(["a", pattern]), TypeError);
 }
 assert.equal(compileMatcher("😀*").match("😀x"), true);
+assert.deepEqual(
+  [compileMatcher("a???").match("a\ud800"), compileMatcher("a??").match("a\ud800")],
+  [true, false],
+);
 console.log("✓ limits");
 
 {

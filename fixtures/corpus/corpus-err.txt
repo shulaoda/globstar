@@ -45,15 +45,19 @@ foo{a,b	-	err:UnterminatedBrace@3
 !{a,b	-	err:UnterminatedBrace@1
 # A position counts bytes of the UTF-8 pattern (§6.3): `é` is two.
 é{a	-	err:UnterminatedBrace@2
+a/{b,c	-	err:UnterminatedBrace@2
 
 ## invalid.range
 # A first-position `]` starts a range too (§8.5), and `!` is below `]`;
 # the plain reversed ranges are in corpus-class.txt and corpus-case.txt.
 []-!]	-	err:InvalidRange@1
+# A class is bytes: in `[é-a]` the range starts at the second byte of `é`.
+[é-a]	-	err:InvalidRange@2
 
 ## too.deep.nesting
-# 33 levels of brace nesting, one past the limit
+# 33 levels of brace nesting, one past the limit, with branches or without
 {{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{a}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}	-	err:BraceNestingTooDeep
+{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,b}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}	-	err:BraceNestingTooDeep
 
 ## escaped.separator
 # `\/` is rejected: a `/` can never appear inside a file name on any

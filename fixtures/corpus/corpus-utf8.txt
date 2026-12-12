@@ -88,3 +88,14 @@ café/**/*.txt	other/report.txt	no-match
 # occurrences, not only the first.
 フォル	フォル	match
 フォルフォル	フォルフォル	match
+
+## utf8.bytes_not_characters (§8.6, §14.3)
+# `?` and a class take one byte, so `é` is two of them and `中` three.
+?	é	no-match
+??	é	match
+???	中	match
+??	中	no-match
+[é]	é	no-match
+[é]?	é	match
+[a-é]?	é	match
+{é,è}	è	match

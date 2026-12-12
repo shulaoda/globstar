@@ -5,6 +5,7 @@ for (const [d, matches] of [
   ["lib", true],
   ["src", true],
   ["lib/a.test.ts", false],
+  ["src/a.test.ts", true],
 ]) {
   const m = compileMatcher(["src/**", "!**/*.test.ts"]);
   assert.equal(DirMatch.matches(m.matchDir(d)), matches, d);

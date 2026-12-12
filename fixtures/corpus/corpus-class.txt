@@ -91,6 +91,12 @@
 [!]-a]	b	match
 [\]-a]	^	match
 
+## class.posix_names_not_supported (§8.7)
+# `[[:alpha:]]` is the class `[[:alph]` followed by a `]`.
+[[:alpha:]]	a]	match
+[[:alpha:]]	:]	match
+[[:alpha:]]	a	no-match
+
 ## class.grammar.rules
 # §5.1: a range end can be escaped; a `-` right after a range is a member.
 [\a-c]	b	match
@@ -225,6 +231,9 @@ foo[/]bar	-	err:UnterminatedClass
 # Even via escape — `\/` resolves to literal `/`, still invalid.
 [\/]	-	err:UnterminatedClass
 [a\/b]	-	err:UnterminatedClass
+# A range that spans `/` is valid, and still never matches one (§8.2).
+a[.-0]b	a/b	no-match
+a[.-0]b	a.b	match
 
 # ----------------------------------------------------------------------------
 # Range validity is byte-level (case-insensitivity does NOT relax it)

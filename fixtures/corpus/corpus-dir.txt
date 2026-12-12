@@ -24,6 +24,9 @@ src/**/*.ts	node_modules	pruned
 src/**/*.ts	target	pruned
 src/**/*.ts	dist	pruned
 
+# An escaped byte is its own byte in the prefix.
+a\*b/**	a*b	descend
+
 ## simple.suffix.match_dir
 # Single-`*` (no globstar) — pattern matches exactly one segment after
 # the prefix; the matched dir itself has no descendants under it.
@@ -132,6 +135,12 @@ src/	src/	match
 src/**/	src	descend
 {*/,b/*}	a	pruned
 {*/,b/*}	b	descend
+# A trailing `/` is kept: `a/` asks about the paths below `a//` (§15.3).
+a/b	a/	pruned
+/p/**	/	pruned	dot=true
+a/**	a/	descend-match
+a/**	a/	descend-all-match	dot=true
+src/*/	src	descend
 
 ## trailing.wildcard.segment.dot_protection
 # `a/` names `a` itself and is not below it (GLOB_SPEC §15.2), so a
@@ -239,6 +248,11 @@ src/**/*.ts		descend
 *.md		descend
 literalfile.txt		descend
 {a,}		descend-match
+# At the root `may_match_below` holds for every pattern, even `/a`, and a
+# covering result speaks only of the paths that begin with a non-empty name
+# (§15.2, §15.3).
+/a		descend
+{?*,?*/**}		descend-all	dot=true
 
 ## qmark.and.class.as.dir.segment
 # Single-char wildcards and classes deciding descent at the first segment.
@@ -253,6 +267,9 @@ literalfile.txt		descend
 [!a]/c	a	pruned
 [!a]/c	.a	pruned
 [!a]/c	ab	pruned
+# `?` takes one byte, so `é` is two of them (§8.6).
+??/x	é	descend
+?/x	é	pruned
 
 ## single.segment.exact.states
 # A one-segment pattern can Match a dir but nothing deeper ever matches.
@@ -393,6 +410,10 @@ x{a/b}y*	xa	pruned
 # A brace with a bare `*` branch takes every name too.
 /p/dist/**/{a,*}	/p/dist	descend-all	dot=true
 /p/dist/**/{*.js,*}	/p/dist	descend-all	dot=true
+
+## all-below.one_construct_cover (§15.5)
+**/{?,??*}	a	descend-all-match	dot=true
+{a/*,a/*/**}	a	descend-all	dot=true
 
 ## all-below.not.covered
 # Some path below escapes the pattern: `descend`, never `descend-all`.
