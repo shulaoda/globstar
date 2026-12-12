@@ -46,6 +46,28 @@ fn a_union_past_a_words_chains_names_each_by_id() {
     assert!(!union.is_match(b"d1/q/f.x2"));
 }
 
+// A key that 64 chains share picks all 64 in each inner segment it fits,
+// so a path deep in such segments piles up repeats, which are dropped on
+// the way.
+#[test]
+fn a_path_deep_in_shared_inner_keys_drops_repeated_picks() {
+    let mut members: Vec<String> = (0..64).map(|i| format!("**/nnnn*/x{i}*/**")).collect();
+    members.extend((0..6).map(|i| format!("**/mmmm*/y{i}*/**")));
+    let union = Glob::union(&members).unwrap();
+    assert!(union.shape().contains("| chains 70 |"), "{}", union.shape());
+    for (tail, want) in [
+        ("x63/f", true),
+        ("x0/f", true),
+        ("x0", false),
+        ("mmmm/y5/f", true),
+        ("z/f", false),
+        ("y5/f", false),
+    ] {
+        let path = format!("nnnnA/nnnnB/nnnnC/nnnnD/nnnnE/{tail}");
+        assert_eq!(union.is_match(path.as_bytes()), want, "{path}");
+    }
+}
+
 // `k5/` names `k5` itself, not a path below it (GLOB_SPEC §15.2). In the
 // sparse NFA a join stands between `k5` and that empty segment.
 #[test]
