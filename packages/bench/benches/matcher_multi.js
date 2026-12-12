@@ -31,6 +31,6 @@ await matcherBench(
     ],
     ["micromatch", (patterns) => micro.matcher(patterns, DOT), (m, s) => m(s)],
   ],
-  (patterns) => patterns.map(fresh),
+  fresh,
   ["globstar", (patterns) => compileMatcher(patterns), (m, s) => m.matchDir(s)],
 );

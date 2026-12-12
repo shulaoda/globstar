@@ -15,6 +15,6 @@ await matcherBench(
     ["minimatch", (p) => new Minimatch(p, DOT), (m, s) => m.match(s)],
     ["micromatch", (p) => micro.matcher(p, DOT), (m, s) => m(s)],
   ],
-  fresh,
+  (p) => fresh([p])[0],
   ["globstar", (p) => compileMatcher(p), (m, s) => m.matchDir(s)],
 );

@@ -46,9 +46,22 @@ PATTERN_SETS.push(
 
 let count = 0;
 
-export function fresh(pattern) {
+// The patterns of one build with one new tag each, so V8 has seen no RegExp
+// source before: put after the last literal byte outside a class, where it
+// changes no wildcard, and the same in every member, so the members still
+// share what they shared and the set keeps its shape.
+export function fresh(patterns) {
   const tag = "q" + (count++).toString(36);
-  return pattern.endsWith("}") ? pattern.slice(0, -1) + tag + "}" : pattern + tag;
+  return patterns.map((p) => {
+    let at = p.length;
+    for (let i = 0; i < p.length; i++) {
+      const c = p[i];
+      if (c === "\\") i++;
+      else if (c === "[") i = Math.max(i, p.indexOf("]", i + 2));
+      else if (!"*?{},/!".includes(c)) at = i + 1;
+    }
+    return p.slice(0, at) + tag + p.slice(at);
+  });
 }
 
 export const MISS = "crates/core/src/foo";
