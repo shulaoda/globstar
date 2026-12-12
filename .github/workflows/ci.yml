@@ -68,3 +68,7 @@ jobs:
       # one at a time (some time themselves).
       - run: node --test --test-concurrency=1 'packages/*/tests/*.mjs'
       - run: node scripts/verify.mjs
+      # `\` is a separator here alone, so the fuzz smoke runs here too.
+      - name: Fuzz (Windows separators)
+        if: runner.os == 'Windows'
+        run: node scripts/fuzz.mjs --count 20000 --seed ${{ github.run_number }}

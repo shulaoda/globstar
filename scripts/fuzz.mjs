@@ -208,6 +208,8 @@ const PATH_TOKENS = [
   "{a}",
   "a/",
   "/a",
+  "\\",
+  "a\\b",
   "ABC",
   "Abc",
   "node_modules",
@@ -241,6 +243,12 @@ const DIR_TOKEN = [
 // Paths of one or more non-empty segments (GLOB_SPEC §15.5): a covered
 // directory matches each of them below it.
 const TAILS = ["q", "Q", ".h", ".", "..", "x.ts", "é", "a/b", ".git/x/y", "a/../b"];
+
+// On Windows `\` is a separator in a path too (GLOB_SPEC §2.2), and CI
+// fuzzes there as well.
+const WINDOWS = process.platform === "win32";
+const isSep = (b) => b === 0x2f || (WINDOWS && b === 0x5c);
+const DOT_LED = WINDOWS ? /(^|[/\\])\./ : /(^|\/)\./;
 
 const UNION = new Set(["u", "un", "ud"]);
 const NFA = new Set(["n", "un"]);
@@ -350,7 +358,7 @@ function ruleFailure(c) {
     const at = ` on ${JSON.stringify(p)}`;
     const hit = m.match(p);
     if (body !== null && body.match(p) === hit) return `\`!P\` answers as \`P\`${at}`;
-    if (!/(^|\/)\./.test(p) && otherDot.match(p) !== hit) return `dot changes the answer${at}`;
+    if (!DOT_LED.test(p) && otherDot.match(p) !== hit) return `dot changes the answer${at}`;
     if (!/[A-Za-z]/.test(p) && otherCi.match(p) !== hit) return `case changes the answer${at}`;
     if (c.ci && m.match(flip(p)) !== hit) return `a flipped case changes the answer${at}`;
     const v = m.matchDir(p);
@@ -381,10 +389,12 @@ function underPrefix(prefixes, path, ci) {
   const fold = (b) => (ci && b >= 0x41 && b <= 0x5a ? b + 32 : b);
   const p = ENC.encode(path);
   return prefixes.some((x) => {
-    if (x.length > p.length || (x.length < p.length && x.length > 0 && p[x.length] !== 0x2f)) {
+    if (x.length > p.length || (x.length < p.length && x.length > 0 && !isSep(p[x.length]))) {
       return false;
     }
-    for (let i = 0; i < x.length; i++) if (fold(x[i]) !== fold(p[i])) return false;
+    for (let i = 0; i < x.length; i++) {
+      if (fold(x[i]) !== fold(p[i]) && !(x[i] === 0x2f && isSep(p[i]))) return false;
+    }
     return true;
   });
 }
