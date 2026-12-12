@@ -259,6 +259,10 @@ if (at > 0) {
     });
     if (SKIP_RUST) continue;
     const env = { ...RUST_ENV, CARGO_TARGET_DIR: resolve(ROOT, RUST_ENV.CARGO_TARGET_DIR) };
+    // Cargo names a workspace crate's build by its place in the workspace
+    // and trusts mtimes, so without this the second side reuses the first
+    // side's build of the crates under test.
+    run("cargo", ["clean", "--release", "-p", "globstar", "-p", "globstar-walk"], { cwd, env });
     const argv = [
       "bench",
       "--no-run",
