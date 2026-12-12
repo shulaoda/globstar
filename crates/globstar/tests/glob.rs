@@ -249,6 +249,8 @@ fn invalid_range_points_at_the_range() {
         }
     );
     assert!(err.to_string().contains("at byte 8"), "{err}");
+    let space = Glob::new("[~- ]").unwrap_err().to_string();
+    assert!(space.contains("`~-\\x20`"), "{space}");
 }
 
 #[test]

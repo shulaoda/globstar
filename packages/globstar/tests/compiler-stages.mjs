@@ -202,7 +202,7 @@ try {
 console.log("✓ matcher options are checked");
 
 {
-  const { GlobError, DirMatch, MAX_PATTERN_LEN, MAX_BRACE_NESTING } =
+  const { GlobError, DirMatch, MAX_PATTERN_LEN, MAX_BRACE_NESTING, globstar } =
     await import("../src/index.js");
   const thrown = (f) => {
     try {
@@ -259,6 +259,13 @@ console.log("✓ matcher options are checked");
   });
   assert.ok(Object.isFrozen(DirMatch));
   assert.deepEqual([MAX_PATTERN_LEN, MAX_BRACE_NESTING], [65536, 32]);
+  assert.deepEqual([globstar("*.js")("a.js"), globstar(["*.js"])("a.ts")], [true, false]);
+  assert.equal(thrown(() => compileMatcher([])).kind, "EmptyPatternSet");
+  assert.ok(thrown(() => compileMatcher("[~- ]")).message.includes("`~-\\x20`"));
+  assert.throws(() => compileMatcher("*").match(1), {
+    name: "TypeError",
+    message: "path must be a string, got number",
+  });
 }
 console.log("✓ errors and API surface");
 

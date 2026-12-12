@@ -1,6 +1,19 @@
 import { compileMatcher } from "../src/glob.js";
 import { GlobError } from "../src/error.js";
 
+{
+  const buffer = globalThis.Buffer;
+  globalThis.Buffer = undefined;
+  try {
+    const long = `é/${"a".repeat(4093)}`;
+    if (compileMatcher("é/*").match(`${long}/b`) || !compileMatcher("é/*").match(long)) {
+      throw new Error("a long path reads wrong without Buffer");
+    }
+  } finally {
+    globalThis.Buffer = buffer;
+  }
+}
+
 const COUNT = Number(process.argv[2] ?? 200000);
 
 function rng(seed) {
