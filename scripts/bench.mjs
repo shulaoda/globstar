@@ -409,9 +409,11 @@ shortest rows between builds.
 > has the row's shape.
 
 > **Build + first non-match cells** time that build plus the matcher's
-> first call: the regex-based libraries compile their regex (V8 does it
-> on first use) or build their search cache (globset, wax) only then, so
-> this is what a one-shot use pays. The call is on a path no row
+> first call: the regex-based libraries compile their regex or build
+> their search cache (globset, wax) only then, so this is what a one-shot
+> use pays. V8 makes a regex's bytecode on its first run and its native
+> code on the second, and that second step is in no cell: for picomatch
+> it costs about as much again as this one. The call is on a path no row
 > matches, so a list matched one member at a time runs every member
 > instead of stopping at a hit.
 
