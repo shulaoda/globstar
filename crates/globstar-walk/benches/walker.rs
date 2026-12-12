@@ -169,7 +169,6 @@ fn bench_combo(c: &mut Criterion, scale: &TreeShape, label: &str, patterns: &[&s
         ("ignore", &ignore),
     ];
     let mut g = c.benchmark_group(format!("walk_{}_{}", scale.name, label));
-    g.sample_size(20);
     for (name, walk) in walkers {
         assert_eq!(walk(), want, "{name} on the {} tree, {label}", scale.name);
         g.bench_function(name, |b| b.iter(|| black_box(walk())));

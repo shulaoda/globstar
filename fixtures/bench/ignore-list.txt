@@ -1,8 +1,6 @@
 # The `ignore-list-40` bench set: an ignore list of the shapes real
-# projects write, 40 members of unlike structure: the match runs 17
-# chains, and `match_dir` a graph NFA of 38 states (a u64 in Rust;
-# sparse in JS, which keeps 32 in an int32). The uniform lists factor
-# into one chain. Read through crates/globstar/benches/common/mod.rs
+# projects write, 40 members of unlike structure, where the uniform
+# lists of the other rows factor into one chain. Read through crates/globstar/benches/common/mod.rs
 # (the matcher_multi bench and tools/memory-check) and
 # packages/bench/benches/shared.js. No member matches the bench's
 # miss, `crates/core/src/foo`.
