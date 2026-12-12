@@ -606,6 +606,8 @@ For a pattern `P` and a directory path `d`, `match_dir(P, d)` answers three ques
 
 The third implies the second.
 
+`d` is the directory's path, written without a trailing `/`. A pattern can also name a directory with one (`src/`, `**/node_modules/`), and `d · "/"` is a string of its own. `match_dir` does not answer for it; `is_match(P, d · "/")` does. The two are kept apart because uses read `d · "/"` differently. `*` and `**` match the empty string, so `src/*` and `src/**` both match `src/`. A consumer that selects directories does not take `src` for `src/*`, which names what is inside it, while one that ignores paths skips `src` whole for `src/**`.
+
 | Result               | `matches` | `may_match_below` | `matches_all_below` |
 | -------------------- | --------- | ----------------- | ------------------- |
 | `Match`              | true      | false             | false               |
@@ -617,18 +619,25 @@ The third implies the second.
 
 `DescendAll` and `DescendAllAndMatch` are the *covering results*, which state that every path below `d` matches.
 
-The names read from the pattern's side. A consumer that selects files descends into `d` while `may_match_below` holds. A consumer that excludes files skips `d` whole once `matches_all_below` holds, and needs no test below `d` once `may_match_below` is false.
+The names read from the pattern's side. Each use reads the facts its own way:
+
+- Selecting files: descend into `d` while `may_match_below` holds.
+- Selecting directories: the same, and take `d` when `d` matches, or when `d · "/"` matches a pattern written with a trailing `/`.
+- Excluding files: skip `d` whole once `matches_all_below` holds. No test below `d` is needed once `may_match_below` is false.
+- Ignoring paths, where an ignored directory hides what is inside it: as for excluding files, and skip `d` whole when `d` or `d · "/"` matches (WALKER_SPEC §3.2).
 
 ### 15.2 Semantics
 
 ```
 below(d)         := Σ⁺                               if d = ""   (the walk root)
-                    { d · "/" · w : w ∈ Σ* }         otherwise
+                    { d · "/" · w : w ∈ Σ⁺ }         otherwise
 
 matches(P, d)    := d ∈ L(P)
 may_below(P, d)  := below(d) ∩ L(P) ≠ ∅
 all_below(P, d)  := see §15.5
 ```
+
+`d · "/"` is not below `d`: it is the other spelling of `d` (§15.1). So `match_dir("src/", "src")` is `Pruned`, and `match_dir("src/*/", "src")` is `Descend` for `src/a/`.
 
 `matches` is exact. The two flags about "below" are guarantees in one direction:
 
@@ -722,6 +731,7 @@ All rows use `dot = true` unless marked.
 | `src/**/*.ts`       | `tests`                          | `Pruned`          | not under `src`                            |
 | `src/**/*.ts`       | `src/main.ts` (as a directory)   | `DescendAndMatch` | matches; `src/main.ts/x.ts` would match    |
 | `src/components`    | `src`                            | `Descend`         |                                            |
+| `src/`              | `src`                            | `Pruned`          | `src/` names `src` itself (§15.2)          |
 | `src/components`    | `src/components`                 | `Match`           | exact; nothing continues below             |
 | `src/components/**` | `src/components`                 | `Descend`         | `**` requires the `/` before it            |
 | `src/components/**` | `src/components/a`               | `DescendAndMatch` |                                            |

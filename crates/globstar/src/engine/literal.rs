@@ -33,13 +33,14 @@ impl LiteralMatcher {
             && ends_with_pattern(path, &self.literal, self.case_insensitive)
     }
 
-    /// The directory is the literal, a whole segment run of it (the root
-    /// `""` included), or neither.
+    /// The directory is the literal, a whole segment run of it with more
+    /// than a `/` after it (the root `""` included), or neither.
     pub(crate) fn match_dir(&self, dir_path: &[u8]) -> DirMatch {
         let n = self.prefix_len(dir_path);
         if n == dir_path.len() && n == self.literal.len() {
             DirMatch::Match
-        } else if dir_path.is_empty() || (n == dir_path.len() && self.literal.get(n) == Some(&b'/'))
+        } else if dir_path.is_empty()
+            || (n == dir_path.len() && matches!(self.literal[n..], [b'/', _, ..]))
         {
             DirMatch::Descend
         } else {

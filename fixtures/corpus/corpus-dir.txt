@@ -121,16 +121,32 @@ a/**/b	a	descend
 a/**/b	other	pruned
 a/**/b	/a	pruned
 
+## a.directory.and.its.slash
+# `src/` names `src` itself, not a path below it (GLOB_SPEC §15.2). One
+# pattern per route: the literal, the literal set, a lone chain, the
+# graph NFA.
+src/	src	pruned
+src/	src/	match
+{src/,lib/a}	src	pruned
+{src/,src/a}	src	descend
+src/**/	src	descend
+{*/,b/*}	a	pruned
+{*/,b/*}	b	descend
+
 ## trailing.wildcard.segment.dot_protection
-# Under dot=false a wildcard segment followed by `/` still descends into a
-# plain directory and prunes a dot-led one.
-*/	a	descend
-*/	a	descend	dot=true
-?*/	a	descend
-[ab]*/	a	descend
-x*/	x	descend
-{a,b}*/	foo	pruned
-*/	.hidden	pruned
+# `a/` names `a` itself and is not below it (GLOB_SPEC §15.2), so a
+# pattern that ends in a wildcard segment and a `/` prunes at the
+# directory it names. Under dot=false a wildcard segment followed by `/`
+# still descends into a plain directory and prunes a dot-led one.
+*/	a	pruned
+*/	a	pruned	dot=true
+*/*/	a	descend
+*/*/	a	descend	dot=true
+?*/*/	a	descend
+[ab]*/*/	a	descend
+x*/*/	x	descend
+{a,b}*/*/	foo	pruned
+*/*/	.hidden	pruned
 **/	a	descend
 
 ## brace.globstar-expansion dir rows (dot=false walker default)
@@ -477,7 +493,7 @@ src/**	src	descend-all	dot=true
 ## graph.nodes.that.reach.no.end
 # The graph links no node that reaches no end of the pattern (theory
 # note 03, §3.3); the answers are those of the expansions.
-/{,/{,a},}{,/}	//a	descend-match
+/{,/{,a},}{,/}	//a	match
 /{,/{,a},}{,/}	//a/	match
 /{,/{,a},}{,/}	//b	pruned
 x/{,/{,a},}{,/{,**/}}*	x//ay	descend-all-match	dot=true

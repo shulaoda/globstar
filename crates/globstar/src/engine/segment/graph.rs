@@ -125,6 +125,10 @@ impl Elem {
         }
     }
 
+    pub(super) fn is_empty_lit(&self) -> bool {
+        matches!(self, Elem::Lit(lit) if lit.is_empty())
+    }
+
     #[inline]
     pub(super) fn satisfiable(&self) -> bool {
         match self {

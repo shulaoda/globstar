@@ -1,16 +1,21 @@
+/// What a pattern says about a directory `d`, asked by its path without
+/// a trailing `/`: whether `d` matches, and whether some or every path
+/// `d/…` below it does, with `…` not empty. `d/`, the directory's other spelling, is not answered
+/// here: ask [`Glob::is_match`](crate::Glob::is_match) with it
+/// (GLOB_SPEC §15.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DirMatch {
-    /// The directory matches; nothing below it can.
+    /// `d` matches; nothing below it can.
     Match,
-    /// Neither the directory nor anything below it matches.
+    /// Neither `d` nor anything below it matches.
     Pruned,
-    /// The directory does not match; something below it may.
+    /// `d` does not match; something below it may.
     Descend,
-    /// The directory matches, and something below it may.
+    /// `d` matches, and something below it may.
     DescendAndMatch,
-    /// The directory does not match; everything below it does.
+    /// `d` does not match; everything below it does.
     DescendAll,
-    /// The directory matches, and so does everything below it.
+    /// `d` matches, and so does everything below it.
     DescendAllAndMatch,
 }
 

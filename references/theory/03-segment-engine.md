@@ -84,11 +84,11 @@ A path with two globstars around a block (`**/x/**`, `src/**/{a,b}/**`) is walke
 
 ### 4.3 The literal set
 
-The literal paths, a union of file names, are kept apart as one sorted set of whole paths and searched once by binary search, however many there are; only their bytes are bounded. A union whose paths are all literal keeps the set alone, no elements and no NFA, and answers `match_dir` from it too: `d` matches when the set holds it, something below may match when a path starts with `d/` (one more binary search), and nothing covers all below.
+The literal paths, a union of file names, are kept apart as one sorted set of whole paths and searched once by binary search, however many there are; only their bytes are bounded. A union whose paths are all literal keeps the set alone, no elements and no NFA, and answers `match_dir` from it too: `d` matches when the set holds it, something below may match when a path starts with `d/` and goes on past it (one more binary search; `d/` itself names `d`, GLOB_SPEC §15.2), and nothing covers all below.
 
 ### 4.4 `match_dir` from a lone line
 
-One line with at most one globstar answers `match_dir` by the same anchored comparisons, reading from the line the tokens the NFA would hold after the directory: a head position when the directory ends inside the head, the globstar when it has taken everything after the head, and a tail position when the tail's first elements take the last segments. Each tail alignment is a run of its own, so the runs are budgeted at 4,096 element comparisons (`MAX_TAIL_CHECKS`; tails of up to 91 elements stay exact), past which the answer is the safe one. Such a matcher keeps no NFA.
+One line with at most one globstar answers `match_dir` by the same anchored comparisons, reading from the line the tokens the NFA would hold after the directory: a head position when the directory ends inside the head, the globstar when it has taken everything after the head, and a tail position when the tail's first elements take the last segments. A position counts only when more than a last empty segment is left after it, since `d/` names `d` itself (GLOB_SPEC §15.2); the globstar, alive, takes one more segment and needs no such test. Each tail alignment is a run of its own, so the runs are budgeted at 4,096 element comparisons (`MAX_TAIL_CHECKS`; tails of up to 91 elements stay exact), past which the answer is the safe one. Such a matcher keeps no NFA.
 
 ## 5. Selecting a union's chains
 
@@ -111,7 +111,7 @@ The NFA over the graph has one state per node and an accepting state, and it ste
 
 The sparse NFA keeps, per position, its successors in three parts, the literal ones sorted by literal, the nullable ones, the rest, and its active set lists states and whole positions ("every successor of `p` is entered"), so a step costs what it tests (one binary search for a position's literals) and the tables are linear in the graph. Entering a join enters its successors, as a `G0` does without staying. A step enters each position once, and each element has one position before it (§3.3), so a step tests each element at most once; a globstar the set holds fires once more, on the dot rule alone.
 
-The prefix bit of `match_dir` is `active ∩ reach1`, where `reach1[s]` holds when some continuation of at least one segment from `s` reaches accept. The all-below bit steps the active set over wildcard-only segments until it settles (§15.4), and gives up past its cap with the safe answer (GLOB_SPEC §15.5).
+The prefix bit of `match_dir` is `active ∩ below`, where `below[s]` holds when some continuation from `s` reaches accept and is more than one empty segment: `d/` names `d` itself (GLOB_SPEC §15.2). The dense NFA reads it backwards from `reach1[s]`, a continuation of at least one segment: `s` is in `below` when it reaches accept through a later segment, or by one segment of its own that is not an empty literal. The sparse NFA, whose joins reach accept through no segment, keeps one level per element instead: how far its best continuation goes, through no segment, through one empty segment, or further. Each level holds the ones under it, and `below` is the top one. The all-below bit steps the active set over wildcard-only segments until it settles (§15.4), and gives up past its cap with the safe answer (GLOB_SPEC §15.5).
 
 ## 7. In-segment matchers
 
@@ -334,12 +334,12 @@ combine(false, false, false) = Pruned
 
 ### 15.2 Realization
 
-A matcher with one chain and at most one globstar answers from the chain (§4.4), and one that keeps the literal set alone answers from the set (§4.3). Every other matcher splits `d` at separators and runs its NFA over the graph (§6); the active set is then classified with the accepting bit and the precomputed `reach1` mask:
+A matcher with one chain and at most one globstar answers from the chain (§4.4), and one that keeps the literal set alone answers from the set (§4.3). Every other matcher splits `d` at separators and runs its NFA over the graph (§6); the active set is then classified with the accepting bit and the precomputed `below` mask (§6):
 
 ```
 S       ← the state set after the segments of d
 exact   ← S holds an accepting state
-prefix  ← d = "" or S intersects reach1
+prefix  ← d = "" or S intersects below
 all     ← dot and prefix and covers_below(S)
 result  ← combine(exact, prefix, all)
 ```
@@ -372,9 +372,9 @@ One case is not provable: branches that split the names by length, `?/**/?` with
 
 ### 15.5 Soundness
 
-**Proposition 3 (no false pruning).** For every `P`, `d` and `w ∈ Σ*`, `match_dir(P, d) = Pruned` implies `d ∉ L(P)` and `d · "/" · w ∉ L(P)`.
+**Proposition 3 (no false pruning).** For every `P`, `d` and `w ∈ Σ⁺`, `match_dir(P, d) = Pruned` implies `d ∉ L(P)` and `d · "/" · w ∉ L(P)`.
 
-*Proof.* `Pruned` is returned only when `exact` and `prefix` are both false. `exact = false` excludes `d`. `prefix = false` means that no active state can consume a separator and a continuation, possibly empty, to an accepting state. Neither `d` nor any path below it is accepted. ∎
+*Proof.* `Pruned` is returned only when `exact` and `prefix` are both false. `exact = false` excludes `d`. `prefix = false` means that no active state can consume a separator and a non-empty continuation to an accepting state. Neither `d` nor any path below it is accepted. ∎
 
 **Proposition 4 (no false cover).** For every `P`, `d` and `s ∈ R`, `match_dir(P, d) ∈ { DescendAll, DescendAllAndMatch }` implies `d · "/" · s ∈ L(P)`.
 

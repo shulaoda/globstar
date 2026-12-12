@@ -198,7 +198,9 @@ function cmpBelow(lit, dir, ci) {
     const d = lit.charCodeAt(i) - (IS_WINDOWS_SEP && c === 0x5c ? 0x2f : fold(c, ci));
     if (d !== 0) return d;
   }
-  return lit.length > dir.length ? lit.charCodeAt(dir.length) - 0x2f : -1;
+  if (lit.length <= dir.length) return -1;
+  const d = lit.charCodeAt(dir.length) - 0x2f;
+  return d === 0 && lit.length === dir.length + 1 ? -1 : d;
 }
 
 function consumeAt(m, e, str, pos, last) {
@@ -324,7 +326,8 @@ export function chainDir(m, str) {
       if (end < 0) return PRUNED;
       const k = i + 1;
       const all = m.dot && g < n && k === g && tailLen <= 1 && tailAny;
-      return DirMatch.from(k === n, k < n && k >= openFrom, all);
+      const below = k + 1 < n || (k < n && elemAt(elems, ids, k).litStr !== "");
+      return DirMatch.from(k === n, below && k >= openFrom, all);
     }
     midStart = end + 1;
   }
@@ -335,6 +338,7 @@ export function chainDir(m, str) {
   let mayBelow = globstarAlive && g + 1 >= openFrom;
   let all = m.dot && globstarAlive && tailAny;
   if ((!mayBelow || all) && tailLen > 1) {
+    const belowEnd = elemAt(elems, ids, n - 1).litStr === "" ? n - 1 : n;
     const dotAt = firstDot(m, str, midStart, str.length);
     let checks = MAX_TAIL_CHECKS;
     let end = str.length;
@@ -349,7 +353,7 @@ export function chainDir(m, str) {
       const alive =
         absorbs(m, kind, str, midStart, start, dotAt) &&
         fixedRun(m, ids, g + 1, g + 1 + j, str, start);
-      mayBelow ||= alive && g + 1 + j >= openFrom;
+      mayBelow ||= alive && g + 1 + j >= openFrom && g + 1 + j < belowEnd;
       all &&= alive;
       if (start === midStart) {
         all &&= j + 1 === tailLen;

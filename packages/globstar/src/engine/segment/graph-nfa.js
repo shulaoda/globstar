@@ -43,6 +43,7 @@ function denseNfa(graph) {
   const after = [];
   for (let s = 0; s <= n; s++) after.push(0);
   let reach1 = 0;
+  let below = 0;
   let wild = 0;
   const addTarget = (c, t) => {
     if (t === ACCEPT) return c | (1 << accept);
@@ -55,14 +56,18 @@ function denseNfa(graph) {
     let c = 0;
     if (succs === null) c = addTarget(c, i + 1 < n ? i + 1 : ACCEPT);
     else for (const t of succs[i]) c = addTarget(c, t);
-    if (elemSatisfiable(el) && ((c & (1 << accept)) !== 0 || (c & reach1) !== 0)) reach1 |= 1 << i;
+    const longer = (c & reach1) !== 0;
+    if (elemSatisfiable(el) && (longer || (c & (1 << accept)) !== 0)) {
+      reach1 |= 1 << i;
+      if (longer || el.litStr !== "") below |= 1 << i;
+    }
     if (elemAnySeg(el)) wild |= 1 << i;
     after[i] = isGlobstar(el) ? c | (1 << i) : c;
   }
   after[accept] = wild;
   let init = 0;
   for (const t of start) init = addTarget(init, t);
-  return { kind: NFA_SMALL, after: exact(after), init, accept, reach1 };
+  return { kind: NFA_SMALL, after: exact(after), init, accept, below };
 }
 
 function sparseNfa(graph, ci) {
@@ -78,20 +83,24 @@ function sparseNfa(graph, ci) {
   const accept = n;
 
   const base = n + 1;
-  const reach1 = new Uint8Array(2 * n + 2);
+  const level = new Uint8Array(n);
+  const below = new Uint8Array(2 * n + 2);
   let good = null;
   for (let i = n - 1; i >= 0; i--) {
-    let o = 0;
+    let next = 0;
     eachSucc(i, (t) => {
-      if (t === ACCEPT || reach1[t]) o = 1;
+      next = Math.max(next, t === ACCEPT ? 1 : level[t]);
     });
     const e = elems[i];
     if (e.kind === EL_PIECE) {
       good ??= new Uint8Array(glue.kinds.length);
-      reach1[i] = glue.reach(i, o === 1, good) && e.entry !== INNER ? 1 : 0;
-    } else {
-      reach1[i] = o && (elemSatisfiable(e) || e.kind === EL_JOIN) ? 1 : 0;
+      if (glue.reach(i, next > 0, good) && e.entry !== INNER) level[i] = 3;
+    } else if (e.kind === EL_JOIN) {
+      level[i] = next;
+    } else if (next > 0 && elemSatisfiable(e)) {
+      level[i] = next === 1 && e.litStr === "" ? 2 : 3;
     }
+    if (level[i] === 3) below[i] = 1;
   }
 
   const key = (t) => (ci ? asciiLower(elems[t].litStr) : elems[t].litStr);
@@ -112,7 +121,7 @@ function sparseNfa(graph, ci) {
         ends[p] = 1;
         return;
       }
-      if (reach1[t]) reach1[base + p] = 1;
+      if (below[t]) below[base + p] = 1;
       if (elems[t].kind === EL_LIT) litPos.push(t);
       else if (elemNullable(elems[t])) others.push(t);
       else rest.push(t);
@@ -139,7 +148,7 @@ function sparseNfa(graph, ci) {
     others: Int32Array.from(others),
     nullEnd,
     ends,
-    reach1,
+    below,
     accept,
     glue,
     scratch: null,
@@ -161,12 +170,12 @@ export function nfaDir(m, str) {
   if (nfa.kind === NFA_SPARSE) {
     const active = root ? initSparse(nfa) : nfaRunSparse(m, str);
     matches = root ? m.isMatch(str) : sparseHas(active, nfa.accept);
-    mayBelow = root || sparseReach1(nfa, active);
+    mayBelow = root || sparseBelow(nfa, active);
     all = m.dot && mayBelow && coversBelowSparse(m, active);
   } else {
     const active = root ? nfa.init : nfaRun(m, str);
     matches = root ? m.isMatch(str) : (active & (1 << nfa.accept)) !== 0;
-    mayBelow = root || (active & nfa.reach1) !== 0;
+    mayBelow = root || (active & nfa.below) !== 0;
     all = m.dot && mayBelow && coversBelow(m, active);
   }
   return DirMatch.from(matches, mayBelow, all);
@@ -351,8 +360,8 @@ function stepSparse(m, nfa, active, next, str, s0, e0) {
   }
 }
 
-function sparseReach1(nfa, set) {
-  for (let k = 0; k < set.len; k++) if (nfa.reach1[set.items[k]]) return true;
+function sparseBelow(nfa, set) {
+  for (let k = 0; k < set.len; k++) if (nfa.below[set.items[k]]) return true;
   return false;
 }
 

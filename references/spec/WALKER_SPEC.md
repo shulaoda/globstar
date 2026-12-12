@@ -149,7 +149,7 @@ Patterns are scoped to `cwd`. The removal of the leading `/` keeps every static 
 
 After preprocessing the walker compiles two matchers:
 
-- `positive`: the union of the positive set, without the patterns that end in `/`. Such a pattern matches directories only (§3.2), so no file, and is compiled for its errors alone;
+- `positive`: the union of the positive set, without the patterns that end in `/`. Such a pattern matches directories only (§3.2), so no file, and is compiled for its errors alone. The test reads the written end, so a brace branch that ends in `/` stays: `{**/,zz}` reads every directory for `**/`, which selects no file;
 - `ignore`: the union of the `ignore` option and the `!`-routed set, or none when both are empty.
 
 When the positive set is empty after preprocessing (an empty list, or one whose entries all route to the ignore set, reduce to nothing or end in `/`), the walker returns an empty result without reading a directory. `cwd` is still validated and the `ignore` set still compiled, so their errors are reported (§9).

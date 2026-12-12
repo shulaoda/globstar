@@ -15,7 +15,7 @@ const MAX_DENSE_LITS: usize = 48;
 pub(super) struct Nfa<B: Bits> {
     after: Box<[B]>,
     init: B,
-    reach1: B,
+    below: B,
 }
 
 #[derive(Debug, Clone)]
@@ -24,7 +24,7 @@ pub(super) struct SparseNfa {
     at: Box<[u32]>,
     succ: Box<[u32]>,
     ends: Wide,
-    reach1: Wide,
+    below: Wide,
     glue: Option<Box<GlueNfa>>,
 }
 
@@ -94,6 +94,7 @@ fn dense_nfa<B: Bits>(elems: &[Elem], edges: Option<&Edges>) -> Nfa<B> {
     let words = B::words(n + 1);
     let mut after: Vec<B> = (0..=n).map(|_| B::zero(0)).collect();
     let mut reach1 = B::zero(words);
+    let mut below = B::zero(words);
     let mut wild = B::zero(words);
     let closure_of = |targets: &mut dyn Iterator<Item = u32>, after: &[B]| {
         let mut c = B::zero(words);
@@ -115,8 +116,12 @@ fn dense_nfa<B: Bits>(elems: &[Elem], edges: Option<&Edges>) -> Nfa<B> {
     for i in (0..n).rev() {
         let el = &elems[i];
         let mut c = closure_of(&mut succ_of(elems, edges, i), &after);
-        if el.satisfiable() && (c.test(accept) || c.intersects(&reach1)) {
+        let longer = c.intersects(&reach1);
+        if el.satisfiable() && (longer || c.test(accept)) {
             reach1.set(i);
+            if longer || !el.is_empty_lit() {
+                below.set(i);
+            }
         }
         if el.is_globstar() {
             c.set(i);
@@ -131,7 +136,7 @@ fn dense_nfa<B: Bits>(elems: &[Elem], edges: Option<&Edges>) -> Nfa<B> {
     Nfa {
         after: after.into_boxed_slice(),
         init,
-        reach1,
+        below,
     }
 }
 
@@ -142,20 +147,34 @@ fn sparse_nfa(
     glue: Option<Box<GlueNfa>>,
 ) -> SparseNfa {
     let n = elems.len();
-    let mut reach1 = Wide::zero(Wide::words(2 * n + 2));
+    // How far the best run from an element to accept goes, each level
+    // holding the ones under it: 0 nowhere, 1 through no segment (a join),
+    // 2 through one empty segment, 3 to a path below (GLOB_SPEC §15.2).
+    let mut level = vec![0u8; n];
+    let mut below = Wide::zero(Wide::words(2 * n + 2));
     let mut glue_reach = None;
     for i in (0..n).rev() {
-        let on = succ_of(elems, edges, i).any(|t| t == ACCEPT || reach1.test(t as usize));
-        let reaches = match &elems[i] {
+        let next = succ_of(elems, edges, i)
+            .map(|t| if t == ACCEPT { 1 } else { level[t as usize] })
+            .max()
+            .unwrap_or(0);
+        level[i] = match &elems[i] {
             Elem::Piece(entry) => {
                 let glue = glue.as_deref().expect("pieces have a glue NFA");
                 let good = glue_reach.get_or_insert_with(|| glue.set());
-                glue.reach(i, on, good) && *entry != INNER
+                if glue.reach(i, next > 0, good) && *entry != INNER {
+                    3
+                } else {
+                    0
+                }
             }
-            e => (e.satisfiable() || matches!(e, Elem::Join)) && on,
+            Elem::Join => next,
+            e if next == 0 || !e.satisfiable() => 0,
+            e if next == 1 && e.is_empty_lit() => 2,
+            _ => 3,
         };
-        if reaches {
-            reach1.set(i);
+        if level[i] == 3 {
+            below.set(i);
         }
     }
 
@@ -169,8 +188,8 @@ fn sparse_nfa(
                 ends.set(p);
                 continue;
             }
-            if reach1.test(t as usize) {
-                reach1.set(n + 1 + p);
+            if below.test(t as usize) {
+                below.set(n + 1 + p);
             }
             let e = &elems[t as usize];
             if matches!(e, Elem::Lit(_)) {
@@ -197,7 +216,7 @@ fn sparse_nfa(
         at: at.into_boxed_slice(),
         succ: succ.into_boxed_slice(),
         ends,
-        reach1,
+        below,
         glue,
     }
 }
@@ -240,7 +259,7 @@ impl<B: Bits> Nfa<B> {
             let exact = active.test(self.accept());
             (active, next, exact)
         };
-        let prefix = root || active.intersects(&self.reach1);
+        let prefix = root || active.intersects(&self.below);
         let all = m.dot && prefix && self.covers_below(&mut active, &mut next);
         DirMatch::new(exact, prefix, all)
     }
@@ -361,7 +380,7 @@ impl SparseNfa {
             let exact = active.has(self.accept());
             (active, next, exact)
         };
-        let prefix = root || active.items.iter().any(|&i| self.reach1.test(i as usize));
+        let prefix = root || active.items.iter().any(|&i| self.below.test(i as usize));
         let all = m.dot && prefix && self.covers_below(m, &mut active, &mut next);
         DirMatch::new(exact, prefix, all)
     }

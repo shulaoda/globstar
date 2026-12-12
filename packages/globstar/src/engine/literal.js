@@ -27,7 +27,10 @@ export class LiteralMatcher {
     const lit = this.litStr;
     const n = prefixLen(lit, dir, this.caseInsensitive);
     if (n === dir.length && n === lit.length) return DirMatch.Match;
-    if (dir.length === 0 || (n === dir.length && lit.charCodeAt(n) === 0x2f)) {
+    if (
+      dir.length === 0 ||
+      (n === dir.length && n + 1 < lit.length && lit.charCodeAt(n) === 0x2f)
+    ) {
       return DirMatch.Descend;
     }
     return DirMatch.Pruned;

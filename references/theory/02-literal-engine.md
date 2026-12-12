@@ -24,12 +24,12 @@ A path matches when it has the literal's length and every byte matches by §2. T
 
 ```
 n = prefix_len(d)
-n = |d| = |literal|                       →  Match
-d = ""  or  (n = |d| and literal[n] = '/') →  Descend
-otherwise                                 →  Pruned
+n = |d| = |literal|                                        →  Match
+d = ""  or  (n = |d|, literal[n] = '/', n + 1 < |literal|)  →  Descend
+otherwise                                                  →  Pruned
 ```
 
-The literal denotes one path, so `all_below` never holds and the covering results are never returned. A directory that is a whole segment-prefix of the literal has a match below it; the root has one by definition (GLOB_SPEC §15.2); any other directory has none.
+The literal denotes one path, so `all_below` never holds and the covering results are never returned. A directory that is a whole segment-prefix of the literal, with more than its `/` after it, has a match below it; `d/` names `d` itself, and the root has a match below it by definition (GLOB_SPEC §15.2); any other directory has none.
 
 ## 5. `static_prefixes`
 

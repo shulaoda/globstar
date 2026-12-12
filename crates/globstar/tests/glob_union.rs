@@ -1,7 +1,7 @@
 //! `Glob::union` against matching the members one by one, its error
 //! contract, and its limits.
 
-use globstar::{CompileOptions, Glob, GlobError};
+use globstar::{CompileOptions, DirMatch, Glob, GlobError};
 use std::collections::BTreeSet;
 use std::fs;
 
@@ -44,6 +44,17 @@ fn a_union_past_a_words_chains_names_each_by_id() {
     }
     assert!(union.is_match(b"a/b.txt") && union.is_match(b"c.txt"));
     assert!(!union.is_match(b"d1/q/f.x2"));
+}
+
+// `k5/` names `k5` itself, not a path below it (GLOB_SPEC §15.2). In the
+// sparse NFA a join stands between `k5` and that empty segment.
+#[test]
+fn a_sparse_union_prunes_a_folder_whose_slash_alone_matches() {
+    let members: Vec<String> = (0..60).map(|i| format!("k{i}{{/,*x/y}}")).collect();
+    let union = Glob::union(&members).unwrap();
+    assert!(union.shape().contains("nfa sparse"), "{}", union.shape());
+    assert_eq!(union.match_dir(b"k5"), DirMatch::Pruned);
+    assert_eq!(union.match_dir(b"k5ax"), DirMatch::Descend);
 }
 
 // Past 64 chains the index alone picks them, and a key of more than 64

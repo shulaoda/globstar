@@ -9,7 +9,7 @@ For a directory path `d`, a pattern answers three questions:
 | Fact                | Question                                                                                                     | Which way it errs                               |
 | ------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
 | `matches`           | Does `d` itself match, exactly as a file path would?                                                         | Exact.                                          |
-| `may match below`   | Could some path `d/…` match?                                                                                 | `false` is a guarantee; `true` may be cautious. |
+| `may match below`   | Could some path `d/…` match, with `…` not empty?                                                             | `false` is a guarantee; `true` may be cautious. |
 | `matches all below` | Does _every_ path `d/…` match (`…` alone at the root `""`), for every `…` of one or more non-empty segments? | `true` is a guarantee; `false` may be cautious. |
 
 "All below" implies "may below", so the three bits form six consistent combinations. Each is a verdict:
@@ -92,6 +92,31 @@ DirMatch.matchesAllBelow(exclude.matchDir("app.log")); // false → keep walking
 ::: tip The same six verdicts serve both roles
 A verdict is a statement about the pattern, not a command to the walker. `Pruned` from an include means "skip this directory"; `Pruned` from an exclude means "this exclude needs no more tests here". The facts carry the meaning; the names are only labels.
 :::
+
+## A directory and its slash
+
+A directory has two spellings: `src` and `src/`. A pattern may use either. `src` matches the first; `src/` and `**/node_modules/` match the slash form only. `matchDir` takes the first and answers for it and for the paths inside it. It does not answer for `src/`, which is neither the name nor inside it: ask `match("src/")` for that.
+
+| Pattern  | `matchDir("src")`                   | `match("src/")` |
+| -------- | ----------------------------------- | :-------------: |
+| `src`    | `Match`                             |       no        |
+| `src/`   | `Pruned`                            |       yes       |
+| `src/*/` | `Descend`: `src/a/` is inside       |       no        |
+| `src/*`  | `Descend`                           |       yes       |
+| `src/**` | `Descend` (`DescendAll` with `dot`) |       yes       |
+
+`src/*` and `src/**` match `src/` because `*` and `**` match the empty string. Whether that counts depends on the use, which is why `matchDir` leaves it to the caller:
+
+| Use                | `src` itself                                                             | Inside `src`                                                                     |
+| ------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Select files       | Not a file.                                                              | Enter while `may match below`.                                                   |
+| Select directories | Take it on `matches`, or on `match("src/")` for a pattern ending in `/`. | Enter while `may match below`.                                                   |
+| Exclude files      | Says nothing about the files inside.                                     | Skip whole on `matches all below`; stop testing when `may match below` is false. |
+| Ignore paths       | Skip whole on `matches` or `match("src/")`.                              | As for exclude files.                                                            |
+
+"Ignore paths" is the `.gitignore` reading, where an ignored directory hides everything inside it: `node_modules/` and `node_modules/**` both skip `node_modules`. The globstar walkers read their `ignore` option this way, and the Rust walker yields a directory as the second row says.
+
+Spec: [GLOB_SPEC §15.1–15.2](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md)
 
 ## The `dot` option never covers a subtree
 

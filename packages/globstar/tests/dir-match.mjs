@@ -29,6 +29,14 @@ assert.equal(DirMatch.from(false, false, true), DirMatch.DescendAll);
 
 console.log("✓ matchDir with a negated member, and the DirMatch helpers");
 
+{
+  const m = compileMatcher(Array.from({ length: 60 }, (_, i) => `k${i}{/,*x/y}`));
+  assert.equal(m.matchDir("k5"), DirMatch.Pruned);
+  assert.equal(m.matchDir("k5ax"), DirMatch.Descend);
+}
+
+console.log("✓ a sparse union prunes a folder whose slash alone matches");
+
 if (process.platform === "win32") {
   const text = (m) => m.staticPrefixes().map((b) => new TextDecoder().decode(b));
   assert.deepEqual(text(compileMatcher(["src\\\\sub/*.ts", "src/sub/*.ts"])), ["src/sub"]);

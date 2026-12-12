@@ -53,25 +53,29 @@ export function globstar(
 ): (input: string) => boolean;
 
 /**
- * Result of {@link Matcher.matchDir} — what a directory path means
- * for the pattern set. The names read from the pattern's side; a walker
- * reads the three facts (`matches`, `mayMatchBelow`, `matchesAllBelow`)
- * according to the role the pattern plays. Mirrors the Rust crate's
- * `DirMatch`.
+ * Result of {@link Matcher.matchDir} — what the pattern set says about a
+ * directory `d`, asked by its path without a trailing `/`: whether `d`
+ * matches, and whether some or every path `d/…` below it does, with `…`
+ * not empty. `d/`, the
+ * directory's other spelling, is not answered here: ask
+ * {@link Matcher.match} with it (GLOB_SPEC §15.1). The names read from
+ * the pattern's side; a walker reads the three facts (`matches`,
+ * `mayMatchBelow`, `matchesAllBelow`) according to the role the pattern
+ * plays. Mirrors the Rust crate's `DirMatch`.
  */
 export type DirMatchValue = 0 | 1 | 2 | 3 | 4 | 5;
 
-/** The directory matches; nothing below it can (a selecting walker yields it and stops). */
+/** `d` matches; nothing below it can. */
 export declare const MATCH: 0;
-/** Neither the directory nor anything below it matches (a selecting walker prunes it; an excluding one stops testing here). */
+/** Neither `d` nor anything below it matches. */
 export declare const PRUNED: 1;
-/** Directory itself doesn't match, but some descendant might; descend. */
+/** `d` does not match; something below it may. */
 export declare const DESCEND: 2;
-/** Directory matches AND some descendant might too; yield and descend. */
+/** `d` matches, and something below it may. */
 export declare const DESCEND_AND_MATCH: 3;
-/** Directory itself doesn't match, but EVERY path below it does. */
+/** `d` does not match; everything below it does. */
 export declare const DESCEND_ALL: 4;
-/** Directory matches AND every path below it does. */
+/** `d` matches, and so does everything below it. */
 export declare const DESCEND_ALL_AND_MATCH: 5;
 
 export declare const DirMatch: {
@@ -83,7 +87,7 @@ export declare const DirMatch: {
   readonly DescendAllAndMatch: 5;
   /** The verdict with these facts; `allBelow` implies `mayBelow`. */
   from(matches: boolean, mayBelow: boolean, allBelow: boolean): DirMatchValue;
-  /** Does the directory's own path match? */
+  /** Does the directory's own path match? Its `/` form is `match(dir + "/")`. */
   matches(d: DirMatchValue): boolean;
   /**
    * May some path below the directory match? `false` is a guarantee
@@ -116,7 +120,8 @@ export interface Matcher {
   /**
    * Directory-level verdict for walker pruning (see {@link DirMatch}).
    * Ask about a directory without a trailing separator (`src`, not
-   * `src/`; `""` for the root). A negated member matches every directory
+   * `src/`; `""` for the root). The verdict does not cover `src/`
+   * itself: `match("src/")` does. A negated member matches every directory
    * outside its sublanguage and always lets the walk go on, so with one
    * the verdict is never `PRUNED` or `MATCH`; the positive members still
    * give the all-below bit. Throws a `TypeError` on non-string input.

@@ -213,8 +213,10 @@ impl Literals {
         let lit = &self.bytes[self.bounds[k] as usize..self.bounds[k + 1] as usize];
         let n = lit.len().min(dir.len());
         match cmp_folded(&lit[..n], &dir[..n], ci) {
-            Ordering::Equal if lit.len() > dir.len() => lit[dir.len()].cmp(&b'/'),
-            Ordering::Equal => Ordering::Less,
+            Ordering::Equal => match lit[n..] {
+                [] | [b'/'] => Ordering::Less,
+                [b, ..] => b.cmp(&b'/'),
+            },
             other => other,
         }
     }
@@ -498,7 +500,9 @@ impl SegmentMatcher {
                 None if self.consume_at(elems, i, dir, mid_start, true).is_some() => {
                     let k = i + 1;
                     let all = self.dot && g < n && k == g && tail_len <= 1 && tail_any;
-                    return DirMatch::new(k == n, k < n && open(k), all);
+                    // `d/` alone is `d`, not below it (GLOB_SPEC §15.2).
+                    let below = k + 1 < n || k < n && !elems.at(k).is_empty_lit();
+                    return DirMatch::new(k == n, below && open(k), all);
                 }
                 None => return DirMatch::Pruned,
             }
@@ -531,6 +535,7 @@ impl SegmentMatcher {
         let g = line.g as usize;
         let open_from = line.open_from as usize;
         let tail_len = n - g - 1;
+        let below_end = n - usize::from(elems.at(n - 1).is_empty_lit());
         let kind = elems.at(g);
         let dot_at = Some(self.first_dot(dir, mid_start, dir.len()));
         let mut checks = MAX_TAIL_CHECKS;
@@ -543,7 +548,7 @@ impl SegmentMatcher {
             let start = seg_start(dir, end);
             let alive = self.absorbs(kind, dir, mid_start, start, dot_at)
                 && self.fixed_run(elems, g + 1..g + 1 + j, dir, start);
-            prefix |= alive && g + 1 + j >= open_from;
+            prefix |= alive && g + 1 + j >= open_from && g + 1 + j < below_end;
             all &= alive;
             if start == mid_start {
                 all &= j + 1 == tail_len;
