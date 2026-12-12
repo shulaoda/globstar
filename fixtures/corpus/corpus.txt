@@ -864,3 +864,11 @@ a\[b	a{b	no-match	case_insensitive=true
 ## limits.nesting (§6.2)
 # 32 levels compile; 33 are BraceNestingTooDeep (corpus-err.txt).
 {{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{a}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}	{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{a}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}	match
+
+## brace.globstar_run
+# `**{**,a}` expands to `****` and `**a` (§10.1): a run of four stars is a
+# `*`, and `**a` is `*a`; neither crosses a `/`.
+**{**,a}	x	match
+**{**,a}	xa	match
+**{**,a}	x/y	no-match
+**{**,a}	x/a	no-match

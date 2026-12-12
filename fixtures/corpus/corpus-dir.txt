@@ -499,3 +499,12 @@ src/**	src	descend-all	dot=true
 x/{,/{,a},}{,/{,**/}}*	x//ay	descend-all-match	dot=true
 x/{,/{,a},}{,/{,**/}}*	x/a/y	pruned
 x/{,/{,a},}{,/{,**/}}*	x	descend
+
+## big.dot_false
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}	.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	pruned
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}/**/z	bbbbbbbbbbbbbbbbbbbbbbbbbbbb/.h	pruned
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}/**/z	bbbbbbbbbbbbbbbbbbbbbbbbbbbb/.h	descend	dot=true
+## root.all_below
+# The root is below nothing; a tail of two segments is not every path (§15.5).
+**/*/*		descend	dot=true
+**/*/*	x	descend-all	dot=true

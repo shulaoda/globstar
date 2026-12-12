@@ -1643,3 +1643,18 @@ src/**/{*.ts,*.tsx}	src/x/y/a.tsx	match
 {src,lib}/{**,gen}/*.ts	src//a.ts	match
 {src,lib}/{**,gen}/*.ts	lib/gen/a.ts	match
 {src,lib}/{**,gen}/*.ts	lib/x/gen/a.ts	match
+
+## big.dot_false
+# Big enough for the sparse NFA (and, at 40 braces, glued pieces): dot
+# protection holds there too (§12), for a `?` and for a `**`.
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}	.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	no-match	dot=false
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}	.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	match
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}	b/.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	no-match	dot=false
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}/**/z	bbbbbbbbbbbbbbbbbbbbbbbbbbbb/.h/z	no-match	dot=false
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}/**/z	bbbbbbbbbbbbbbbbbbbbbbbbbbbb/.h/z	match
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}/**/z	bbbbbbbbbbbbbbbbbbbbbbbbbbbb/h/z	match	dot=false
+## block.middle
+# A block of three segments between two `**` whose middle fails.
+**/a*/b*/c*/**/x	ab/cd/cd/x	no-match
+**/a*/b*/c*/**/x	ab/bd/cd/x	match
+**/a/b*/c/**/x	a/c/c/x	no-match
