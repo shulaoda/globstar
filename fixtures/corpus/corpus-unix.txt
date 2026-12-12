@@ -13,6 +13,13 @@
 a/b	a\b	no-match
 src/main.rs	src\main.rs	no-match
 
+## path.separator.backslash.globstar_unc_and_dot
+# The same paths as in corpus-windows.txt: here `\` is a byte, so none of
+# them holds the separators the rows there see.
+a/**/b	a\\b	no-match
+**/foo	\\server\share\foo	no-match
+a/*	a\.b	no-match	dot=true
+
 ## path.separator.backslash.wildcards_can_cross
 # `*` and `?` do cross `\` on Unix (it's not a separator).
 *	a\b	match

@@ -44,5 +44,8 @@ if (process.platform === "win32") {
   assert.deepEqual(text(compileMatcher("src\\\\sub/*.ts")), []);
   assert.deepEqual(text(compileMatcher("a\\\\b")), []);
   assert.equal(compileMatcher("a/b\\\\c/*.ts").matchDir("a"), DirMatch.Pruned);
-  console.log("✓ an escaped backslash is dead on Windows");
+  assert.equal(compileMatcher("src/**/*.ts").matchDir("src\\a"), DirMatch.Descend);
+  assert.equal(compileMatcher("a/b").matchDir("a\\b"), DirMatch.Match);
+  assert.equal(compileMatcher("a/**", { dot: false }).matchDir("a\\"), DirMatch.DescendAndMatch);
+  console.log("✓ an escaped backslash is dead on Windows, and a folder's path may hold `\\`");
 }

@@ -495,3 +495,18 @@ fn an_escaped_backslash_is_dead_on_windows() {
     assert_eq!(dead.match_dir(b"a"), globstar::DirMatch::Pruned);
     assert!(Glob::new("a\\\\b").unwrap().static_prefixes().is_empty());
 }
+
+// A directory's path may hold `\` as its separator (GLOB_SPEC §2.2).
+#[cfg(windows)]
+#[test]
+fn match_dir_takes_a_backslash_as_a_separator_on_windows() {
+    use globstar::DirMatch;
+    let ts = Glob::new("src/**/*.ts").unwrap();
+    assert_eq!(ts.match_dir(b"src\\a"), DirMatch::Descend);
+    assert_eq!(
+        Glob::new("a/b").unwrap().match_dir(b"a\\b"),
+        DirMatch::Match
+    );
+    let all = Glob::new_with("a/**", CompileOptions::default().dot(false)).unwrap();
+    assert_eq!(all.match_dir(b"a\\"), DirMatch::DescendAndMatch);
+}

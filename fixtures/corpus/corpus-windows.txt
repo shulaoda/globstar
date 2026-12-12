@@ -26,6 +26,15 @@ a/b	a\/b	no-match
 ?	a\b	no-match
 foo*bar	foo\bar	no-match
 
+## path.separator.backslash.globstar_unc_and_dot (§9.5, §12)
+# A globstar takes a run of `\` as it takes one of `/`, a UNC path starts
+# with two separators, and a name after `\` is a name that `dot` guards.
+a/**/b	a\\b	match
+a/**/b	a/\b	match
+**/foo	\\server\share\foo	match
+a/*	a\.b	no-match	dot=false
+a/*	a\.b	match	dot=true
+
 ## charclass.negated.backslash_short_circuit
 # Negated class short-circuits on path `\` (it's a separator on Windows).
 # On Unix `\` is a regular byte and would match — see corpus-unix.txt.
