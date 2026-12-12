@@ -540,22 +540,13 @@ await check("an entry that vanishes during a typed read is skipped", async () =>
   const fsMod = (await import("node:fs")).default;
   const real = { readdirSync: fsMod.readdirSync, readdir: fsMod.readdir };
   try {
-    let failSync = true;
     fsMod.readdirSync = (dir, opts) => {
-      if (opts?.withFileTypes && failSync) {
-        failSync = false;
-        throw vanished();
-      }
+      if (opts?.withFileTypes) throw vanished();
       return real.readdirSync(dir, opts);
     };
-    let failAsync = true;
     fsMod.readdir = (dir, opts, cb) => {
-      if (opts?.withFileTypes && failAsync) {
-        failAsync = false;
-        process.nextTick(cb, vanished());
-        return;
-      }
-      real.readdir(dir, opts, cb);
+      if (opts?.withFileTypes) process.nextTick(cb, vanished());
+      else real.readdir(dir, opts, cb);
     };
     syncBuiltinESMExports();
     await expectBoth(root, ["**/*.ts"], {}, ["src/a.ts", "src/b.ts"], "fallback");
@@ -600,6 +591,19 @@ await check("a folder gone before its read is left out", async () => {
 });
 
 if (process.platform !== "win32" && process.getuid?.() !== 0) {
+  await check("a folder that can be listed but not entered gives its names", async () => {
+    const root = tmpTree("list-only", ["d/x.txt", "d/a\uFFFD.txt"]);
+    const d = path.join(root, "d");
+    fs.chmodSync(d, 0o644);
+    try {
+      for (const pattern of ["d/*.txt", "**/*.txt"]) {
+        await expectBoth(root, pattern, {}, ["d/a\uFFFD.txt", "d/x.txt"], pattern);
+      }
+    } finally {
+      fs.chmodSync(d, 0o755);
+    }
+  });
+
   await check("a seed under a folder the ignore set covers is not read", async () => {
     const root = tmpTree("covered-seed", ["node_modules/p/i.js", "a.js"]);
     const locked = path.join(root, "node_modules");

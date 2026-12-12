@@ -646,6 +646,39 @@ fn walker_seed_surfaces_permission_error() {
     );
 }
 
+// A folder that can be listed but not entered gives its names, one that
+// holds U+FFFD too: their types come from the listing.
+#[cfg(unix)]
+#[test]
+fn walker_lists_a_folder_it_cannot_enter() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = TmpTree::new("list_only", &["d/x.txt", "d/a\u{FFFD}.txt"]);
+    let d = t.root().join("d");
+    fs::set_permissions(&d, fs::Permissions::from_mode(0o644)).unwrap();
+
+    // Root enters anything.
+    if fs::metadata(d.join("x.txt")).is_ok() {
+        fs::set_permissions(&d, fs::Permissions::from_mode(0o755)).unwrap();
+        return;
+    }
+
+    let walk = |pattern| {
+        Walk::new(pattern, t.root())
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+    };
+    let results = [walk("d/*.txt"), walk("**/*.txt")];
+    fs::set_permissions(&d, fs::Permissions::from_mode(0o755)).unwrap();
+    for entries in results {
+        let names: BTreeSet<_> = entries
+            .expect("no walker error")
+            .iter()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, set(&["a\u{FFFD}.txt", "x.txt"]));
+    }
+}
+
 // A folder on the way to the previous seed is not judged again, so its
 // EACCES is one Io error, not one per seed.
 #[cfg(unix)]

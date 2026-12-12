@@ -265,17 +265,29 @@ const mayNotDecode = (dirent) => dirent.name.includes("\uFFFD");
 const vanishedDuringRead = (err) => err?.code === "ENOENT" && err?.syscall === "lstat";
 
 function readEachEntry(dir) {
+  let typed = true;
+  let items;
+  try {
+    items = fs.readdirSync(dir, { encoding: "buffer", withFileTypes: true });
+  } catch (err) {
+    if (!vanishedDuringRead(err)) throw err;
+    typed = false;
+    items = fs.readdirSync(dir, { encoding: "buffer" });
+  }
   const out = [];
   const head = withSep(dir);
-  for (const bytes of fs.readdirSync(dir, { encoding: "buffer" })) {
+  for (const item of items) {
+    const bytes = typed ? item.name : item;
     if (!isUtf8(bytes)) continue;
     const name = bytes.toString();
-    let entry;
-    try {
-      entry = fs.lstatSync(head + name);
-    } catch (err) {
-      if (err?.code === "ENOENT") continue;
-      throw err;
+    let entry = item;
+    if (!typed) {
+      try {
+        entry = fs.lstatSync(head + name);
+      } catch (err) {
+        if (err?.code === "ENOENT") continue;
+        throw err;
+      }
     }
     entry.name = name;
     out.push(entry);
