@@ -32,6 +32,9 @@
 //   node scripts/fuzz.mjs --mode big              # ignore lists only (u, un, ud)
 //   node scripts/fuzz.mjs --mode x                # the stress lane alone
 //   node scripts/fuzz.mjs --seeds 1-20 --count 100000  # a seed sweep, as each night runs
+//   node scripts/fuzz.mjs --mode m --seed 7 --case 42   # one case again, as a failure names it
+//
+// A failure names its seed and case; the first one is also shrunk.
 
 import { spawnSync } from "node:child_process";
 import { dirname } from "node:path";
@@ -61,6 +64,7 @@ const MODE = argVal("--mode", "all");
 if (!["all", "m", "n", "d", "u", "un", "ud", "s", "big", "x"].includes(MODE))
   usage(`unknown --mode ${MODE}`);
 const MAX_SAMPLES = int("--max-samples", argVal("--max-samples", "30"));
+const CASE = argVal("--case", null) === null ? null : int("--case", argVal("--case"));
 const SEEDS = (() => {
   const range = argVal("--seeds", null);
   if (range) {
@@ -706,33 +710,53 @@ function makeGen(seed) {
   };
 }
 
-function runSeed(seed) {
-  const gen = makeGen(seed);
-  const cases = Array.from({ length: COUNT }, () => gen());
+// Built once and then run as itself: `cargo run` takes 75 ms to start,
+// and the shrinker runs Rust a thousand times.
+const DIFFTEST = (() => {
+  const args = ["build", "--quiet", "--profile", "fuzz", "-p", "difftest", "--message-format=json"];
+  const r = spawnSync("cargo", args, { encoding: "utf8", maxBuffer: 1 << 26, cwd: ROOT });
+  const bin = r.stdout
+    .split("\n")
+    .filter((l) => l.startsWith("{"))
+    .map((l) => JSON.parse(l).executable)
+    .find(Boolean);
+  if (r.status !== 0 || bin === undefined) {
+    console.error(`[fuzz] building difftest failed (status=${r.status})`);
+    console.error(r.stderr);
+    process.exit(2);
+  }
+  return bin;
+})();
 
-  const jsResults = cases.map(jsResult);
-  const input = cases.map(wireLine).join("\n") + "\n";
-
-  const r = spawnSync("cargo", ["run", "--quiet", "--profile", "fuzz", "-p", "difftest"], {
-    input,
+function runRust(cases) {
+  const r = spawnSync(DIFFTEST, [], {
+    input: cases.map(wireLine).join("\n") + "\n",
     encoding: "utf8",
     maxBuffer: 1 << 30,
-    cwd: ROOT,
-    env: process.env,
   });
   if (r.status !== 0) {
     console.error(`[fuzz] rust harness failed (status=${r.status})`);
     console.error(r.stderr);
     process.exit(2);
   }
-  const rustResults = r.stdout.split("\n").filter((x) => x.length > 0);
-
-  if (rustResults.length !== jsResults.length) {
+  const out = r.stdout.split("\n").filter((x) => x.length > 0);
+  if (out.length !== cases.length) {
     console.error(
-      `[fuzz] COUNT MISMATCH seed=${seed} js=${jsResults.length} rust=${rustResults.length} — protocol bug, not a real divergence`,
+      `[fuzz] COUNT MISMATCH js=${cases.length} rust=${out.length} — protocol bug, not a real divergence`,
     );
     process.exit(2);
   }
+  return out;
+}
+
+function runSeed(seed) {
+  const gen = makeGen(seed);
+  const first = CASE ?? 0;
+  const cases = Array.from({ length: first + (CASE === null ? COUNT : 1) }, () => gen()).slice(
+    first,
+  );
+  const jsResults = cases.map(jsResult);
+  const rustResults = runRust(cases);
 
   let diff = 0;
   const samples = [];
@@ -740,17 +764,69 @@ function runSeed(seed) {
     if (jsResults[i] !== rustResults[i]) {
       diff++;
       if (samples.length < MAX_SAMPLES)
-        samples.push({ c: cases[i], js: jsResults[i], rust: rustResults[i] });
+        samples.push({ c: cases[i], seed, i: first + i, js: jsResults[i], rust: rustResults[i] });
     }
   }
   let failed = 0;
-  for (const c of cases) {
+  for (const [i, c] of cases.entries()) {
     const why = propertyFailure(c) ?? ruleFailure(c);
     if (why === null) continue;
     failed++;
-    if (samples.length < MAX_SAMPLES) samples.push({ c, why });
+    if (samples.length < MAX_SAMPLES) samples.push({ c, seed, i: first + i, why });
   }
   return { seed, n: jsResults.length, diff, failed, samples };
+}
+
+// Smaller cases: a run of members or samples, or of the characters of a
+// pattern, a member or the path, left out; longer runs first.
+function* smaller(c) {
+  function* cut(list, min) {
+    for (let size = list.length >> 1 || 1; size >= 1; size >>= 1) {
+      for (let at = 0; at + size <= list.length; at += size) {
+        if (list.length - size >= min) yield list.toSpliced(at, size);
+      }
+    }
+  }
+  if (c.patterns) for (const patterns of cut(c.patterns, 1)) yield { ...c, patterns };
+  if (c.sample) for (const sample of cut(c.sample, 1)) yield { ...c, sample };
+  if (c.pat !== undefined) for (const s of cut([...c.pat], 0)) yield { ...c, pat: s.join("") };
+  for (const [k, p] of (c.patterns ?? []).entries()) {
+    for (const s of cut([...p], 0)) yield { ...c, patterns: c.patterns.with(k, s.join("")) };
+  }
+  if (c.input !== undefined)
+    for (const s of cut([...c.input], 0)) yield { ...c, input: s.join("") };
+}
+
+// The first failure made small: it takes the first smaller case that still
+// fails, until none does or 30 s are up. Candidates go to Rust a hundred at
+// a time.
+function shrink(s) {
+  const until = Date.now() + 30_000;
+  const failing = (batch) => {
+    if (s.why !== undefined)
+      return batch.find((t) => (propertyFailure(t) ?? ruleFailure(t)) !== null);
+    const rs = runRust(batch);
+    return batch.find((t, k) => jsResult(t) !== rs[k]);
+  };
+  for (let c = s.c; ;) {
+    const cands = [...smaller(c)];
+    let next;
+    for (let at = 0; next === undefined && at < cands.length && Date.now() < until; at += 100)
+      next = failing(cands.slice(at, at + 100));
+    if (next === undefined) {
+      const why = s.why === undefined ? undefined : (propertyFailure(c) ?? ruleFailure(c));
+      return { c, seed: s.seed, i: s.i, why, js: jsResult(c), rust: runRust([c])[0] };
+    }
+    c = next;
+  }
+}
+
+function describe({ c, seed, i, js, rust, why }) {
+  const what =
+    c.cmd === "s" ? "" : ` ${DIR.has(c.cmd) ? "dir" : "path"}=${JSON.stringify(c.input)}`;
+  const desc = `${c.patterns ? `patterns=${JSON.stringify(c.patterns)}` : `pattern=${JSON.stringify(c.pat)}`}${what}`;
+  const got = why === undefined ? `js=${js}  rust=${rust}` : `property: ${why}`;
+  return `  [${c.cmd}] seed=${seed} case=${i} ${desc} dot=${c.dot} ci=${c.ci}  ${got}`;
 }
 
 console.log(`[fuzz] mode=${MODE} count=${COUNT} seeds=[${SEEDS[0]}..${SEEDS[SEEDS.length - 1]}]`);
@@ -774,12 +850,11 @@ if (totalN === 0) usage("no case ran");
 
 if (totalDiff + totalFailed > 0) {
   console.log(`\n--- samples (first ${MAX_SAMPLES}) ---`);
-  for (const { c, js, rust, why } of allSamples) {
-    const what =
-      c.cmd === "s" ? "" : ` ${DIR.has(c.cmd) ? "dir" : "path"}=${JSON.stringify(c.input)}`;
-    const desc = `${c.patterns ? `patterns=${JSON.stringify(c.patterns)}` : `pattern=${JSON.stringify(c.pat)}`}${what}`;
-    const got = why === undefined ? `js=${js}  rust=${rust}` : `property: ${why}`;
-    console.log(`  [${c.cmd}] ${desc} dot=${c.dot} ci=${c.ci}  ${got}`);
+  for (const s of allSamples) console.log(describe(s));
+  const [s] = allSamples;
+  if (s !== undefined) {
+    console.log(`\n--- the first, shrunk (for up to 30 s) ---\n${describe(shrink(s))}`);
+    console.log(`  replay: node scripts/fuzz.mjs --mode ${MODE} --seed ${s.seed} --case ${s.i}`);
   }
   console.log(
     `\n✗ ${totalDiff}/${totalN} JS↔Rust divergences, ${totalFailed} property failures in ${dt}s`,

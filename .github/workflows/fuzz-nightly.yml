@@ -2,8 +2,8 @@ name: Fuzz (nightly)
 
 # The per-push smoke runs 20k cases on one seed. Each night sweeps 20 new
 # seeds of 100k cases each and the stress lane, on Linux and on Windows,
-# where `\` is a separator. A failure prints its seed, so it replays with
-# `just fuzz --seed N --count 100000` (or `--mode x` for the stress lane).
+# where `\` is a separator. A failure prints its first case shrunk, and the
+# line that replays it.
 on:
   schedule:
     - cron: "17 3 * * *"
