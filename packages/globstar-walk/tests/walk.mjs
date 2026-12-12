@@ -42,10 +42,11 @@ const symlinksOk = (() => {
   }
 })();
 
+// A check that cannot run here returns the reason, and prints a skip.
 async function check(name, fn) {
   try {
-    await fn();
-    console.log(`  ok ${name}`);
+    const skipped = await fn();
+    console.log(skipped ? `  skip ${name}: ${skipped}` : `  ok ${name}`);
   } catch (e) {
     failures++;
     console.error(`  FAIL ${name}: ${e.message}`);
@@ -100,7 +101,7 @@ await check("slash-bang routes to ignore", async () => {
 });
 
 await check("seed emits broken symlink like walk", async () => {
-  if (!symlinksOk) return;
+  if (!symlinksOk) return "no symlinks here";
   const root = tmpTree("brokenseed", [], { "links/broken.txt": "/nonexistent-target-xyz" });
   await expectBoth(root, ["links/*.txt"], {}, ["links/broken.txt"], "walk path");
   await expectBoth(root, ["links/broken.txt"], {}, ["links/broken.txt"], "seed path");
@@ -117,7 +118,7 @@ await check("seed permission error throws", async () => {
     } catch {
       rootUser = false;
     }
-    if (rootUser) return;
+    if (rootUser) return "the locked folder stays readable (root, or Windows)";
     await throwsBoth(["locked/b.txt"], { cwd: root }, isIo);
   } finally {
     fs.chmodSync(locked, 0o755);
@@ -134,7 +135,7 @@ await check("patterns normalize ./ and //", async () => {
 });
 
 await check("seed emits looping symlink like walk", async () => {
-  if (!symlinksOk) return;
+  if (!symlinksOk) return "no symlinks here";
   const root = tmpTree("loopseed", [], { "links/loop.txt": "loop.txt" });
   await expectBoth(root, ["links/*.txt"], {}, ["links/loop.txt"], "walk path");
   await expectBoth(root, ["links/loop.txt"], {}, ["links/loop.txt"], "seed path");
@@ -149,7 +150,7 @@ await check("undefined option values keep defaults", async () => {
     ["real/y.txt"],
     "undefined option values keep defaults",
   );
-  if (!symlinksOk) return;
+  if (!symlinksOk) return "no symlinks here";
   fs.symlinkSync(path.join(root, "real"), path.join(root, "links"));
   await expectBoth(
     root,
@@ -314,7 +315,7 @@ await check("walk basics still hold", async () => {
     [".hidden/h.ts", "src/a.test.ts", "src/a.ts"],
     "dot=true",
   );
-  if (!symlinksOk) return;
+  if (!symlinksOk) return "no symlinks here";
   const cyc = tmpTree("cycle", ["real/x.txt"]);
   fs.symlinkSync(path.join(cyc, "real"), path.join(cyc, "real", "back"));
   const got = rel(cyc, globSync(["**/*.txt"], { cwd: cyc }));
@@ -330,7 +331,7 @@ await check("a seed with an empty segment is dropped", async () => {
 });
 
 await check("seed errors follow the root walk", async () => {
-  if (!symlinksOk) return;
+  if (!symlinksOk) return "no symlinks here";
   const root = tmpTree("seederr", ["ok.txt"], { loop: "loop" });
   await expectBoth(root, ["{ok.txt,loop/x.txt}"], {}, ["ok.txt"], "looping link");
   await expectBoth(root, ["a".repeat(300) + "/*.txt"], {}, [], "name too long");
@@ -338,7 +339,7 @@ await check("seed errors follow the root walk", async () => {
 });
 
 await check("a seed reports a path too long to stat", async () => {
-  if (process.platform === "win32") return;
+  if (process.platform === "win32") return "no such limit on Windows";
   const limit = process.platform === "darwin" ? 1024 : 4096;
   const root = tmpTree("longpath", []);
   let folder = "";
@@ -406,7 +407,7 @@ await check("a pattern that ends in / reads no folder", async () => {
 });
 
 await check("a seed through a symlink knows its cycle", async () => {
-  if (!symlinksOk) return;
+  if (!symlinksOk) return "no symlinks here";
   const root = tmpTree("seedcycle", ["a/x.txt"], { "a/link": "." });
   for (const [seeded, rootWalk] of [
     ["a/link/**/*.txt", "*/link/**/*.txt"],
@@ -423,9 +424,9 @@ await check("a seed through a symlink knows its cycle", async () => {
 });
 
 await check("cycles are found by the on-disk spelling", async () => {
-  if (!symlinksOk) return;
+  if (!symlinksOk) return "no symlinks here";
   const probe = tmpTree("caseprobe", ["X"]);
-  if (!fs.existsSync(path.join(probe, "x"))) return;
+  if (!fs.existsSync(path.join(probe, "x"))) return "a case-sensitive filesystem";
   const root = tmpTree("casecycle", ["a/x.txt"], { "a/up1": "../A", "a/up2": "../a" });
   await expectBoth(root, ["**/*.txt"], {}, ["a/up1/x.txt", "a/up2/x.txt", "a/x.txt"], "3 paths");
 });
@@ -439,7 +440,7 @@ await check("a trailing `.` names the folder", async () => {
 });
 
 await check("cwd resolves `..` as text", async () => {
-  if (!symlinksOk) return;
+  if (!symlinksOk) return "no symlinks here";
   const root = tmpTree("cwddotdot", ["top.txt", "real/inner/in.txt", "real/r.txt"], {
     jump: "real/inner",
   });
@@ -459,22 +460,21 @@ await check("an empty cwd is the current folder", async () => {
   }
 });
 
-if (process.platform !== "win32") {
-  await check("a relative cwd with the current folder gone is an Io error", async () => {
-    const root = tmpTree("cwdgone", []);
-    const before = process.cwd();
-    process.chdir(root);
-    fs.rmdirSync(root);
-    try {
-      for (const cwd of [".", ""]) {
-        const gone = (e) => isIo(e) && e.path === cwd && e.cause?.code === "ENOENT";
-        await throwsBoth(["*"], { cwd }, gone, JSON.stringify(cwd));
-      }
-    } finally {
-      process.chdir(before);
+await check("a relative cwd with the current folder gone is an Io error", async () => {
+  if (process.platform === "win32") return "Windows keeps an open cwd";
+  const root = tmpTree("cwdgone", []);
+  const before = process.cwd();
+  process.chdir(root);
+  fs.rmdirSync(root);
+  try {
+    for (const cwd of [".", ""]) {
+      const gone = (e) => isIo(e) && e.path === cwd && e.cause?.code === "ENOENT";
+      await throwsBoth(["*"], { cwd }, gone, JSON.stringify(cwd));
     }
-  });
-}
+  } finally {
+    process.chdir(before);
+  }
+});
 
 await check("an error names the pattern as written", async () => {
   await throwsBoth(
@@ -504,7 +504,7 @@ await check("a subtree the ignore covers is not read", async () => {
     readable = false;
   }
   try {
-    if (readable) return;
+    if (readable) return "the locked folder stays readable (root, or Windows)";
     const opts = { dot: true, ignore: ["**/node_modules/**/*"] };
     await expectBoth(root, ["**/*.js"], opts, ["src/a.js"], "pruned");
   } finally {
@@ -518,8 +518,9 @@ await check("a name that is not UTF-8 is skipped", async () => {
   try {
     fs.mkdirSync(bad);
     fs.writeFileSync(Buffer.concat([bad, Buffer.from("/inner.txt")]), "x");
-  } catch {
-    return;
+  } catch (e) {
+    if (process.platform === "linux") throw e;
+    return "the filesystem takes no such name";
   }
   await expectBoth(root, ["**/*.txt"], {}, ["src/ok.txt"], "**/*.txt");
   await expectBoth(root, ["*/*.txt"], {}, ["src/ok.txt"], "*/*.txt");
@@ -537,8 +538,9 @@ await check("a name that is not UTF-8 is not read under the name of another entr
     fs.mkdirSync(named("x"));
     fs.writeFileSync(named("x", "/in.txt"), "x");
     fs.writeFileSync(named("k", ".txt"), "x");
-  } catch {
-    return;
+  } catch (e) {
+    if (process.platform === "linux") throw e;
+    return "the filesystem takes no such name";
   }
   fs.symlinkSync(path.join(root, "out"), path.join(base, "x\uFFFD"));
   fs.symlinkSync(path.join(root, "out/secret.txt"), path.join(base, "k\uFFFD.txt"));
@@ -607,50 +609,54 @@ await check("a folder gone before its read is left out", async () => {
   }
 });
 
-if (process.platform !== "win32" && process.getuid?.() !== 0) {
-  await check("a folder that can be listed but not entered gives its names", async () => {
-    const root = tmpTree("list-only", ["d/x.txt", "d/a\uFFFD.txt"]);
-    const d = path.join(root, "d");
-    fs.chmodSync(d, 0o644);
-    try {
-      for (const pattern of ["d/*.txt", "**/*.txt"]) {
-        await expectBoth(root, pattern, {}, ["d/a\uFFFD.txt", "d/x.txt"], pattern);
-      }
-    } finally {
-      fs.chmodSync(d, 0o755);
+await check("a folder that can be listed but not entered gives its names", async () => {
+  if (process.platform === "win32" || process.getuid?.() === 0)
+    return "chmod locks no folder (root, or Windows)";
+  const root = tmpTree("list-only", ["d/x.txt", "d/a\uFFFD.txt"]);
+  const d = path.join(root, "d");
+  fs.chmodSync(d, 0o644);
+  try {
+    for (const pattern of ["d/*.txt", "**/*.txt"]) {
+      await expectBoth(root, pattern, {}, ["d/a\uFFFD.txt", "d/x.txt"], pattern);
     }
-  });
+  } finally {
+    fs.chmodSync(d, 0o755);
+  }
+});
 
-  await check("a folder read that fails mid-walk is an Io error", async () => {
-    const root = tmpTree("eacces-mid", ["a/1.txt", "m/locked/x.txt", "z/2.txt"]);
-    const locked = path.join(root, "m", "locked");
-    fs.chmodSync(locked, 0o000);
-    try {
-      const failed = (e) => isIo(e) && e.path === locked && e.cause?.code === "EACCES";
-      await throwsBoth("**/*.txt", { cwd: root }, failed, "**/*.txt");
-    } finally {
-      fs.chmodSync(locked, 0o755);
-    }
-  });
+await check("a folder read that fails mid-walk is an Io error", async () => {
+  if (process.platform === "win32" || process.getuid?.() === 0)
+    return "chmod locks no folder (root, or Windows)";
+  const root = tmpTree("eacces-mid", ["a/1.txt", "m/locked/x.txt", "z/2.txt"]);
+  const locked = path.join(root, "m", "locked");
+  fs.chmodSync(locked, 0o000);
+  try {
+    const failed = (e) => isIo(e) && e.path === locked && e.cause?.code === "EACCES";
+    await throwsBoth("**/*.txt", { cwd: root }, failed, "**/*.txt");
+  } finally {
+    fs.chmodSync(locked, 0o755);
+  }
+});
 
-  await check("a seed under a folder the ignore set covers is not read", async () => {
-    const root = tmpTree("covered-seed", ["node_modules/p/i.js", "a.js"]);
-    const locked = path.join(root, "node_modules");
-    fs.chmodSync(locked, 0o000);
-    try {
-      const opts = { dot: true, ignore: ["**/node_modules/**"] };
-      for (const pattern of [
-        "node_modules/**/*.js",
-        "[n]ode_modules/**/*.js",
-        "{node_modules,zz}/**/*.js",
-      ]) {
-        await expectBoth(root, pattern, opts, [], pattern);
-      }
-    } finally {
-      fs.chmodSync(locked, 0o755);
+await check("a seed under a folder the ignore set covers is not read", async () => {
+  if (process.platform === "win32" || process.getuid?.() === 0)
+    return "chmod locks no folder (root, or Windows)";
+  const root = tmpTree("covered-seed", ["node_modules/p/i.js", "a.js"]);
+  const locked = path.join(root, "node_modules");
+  fs.chmodSync(locked, 0o000);
+  try {
+    const opts = { dot: true, ignore: ["**/node_modules/**"] };
+    for (const pattern of [
+      "node_modules/**/*.js",
+      "[n]ode_modules/**/*.js",
+      "{node_modules,zz}/**/*.js",
+    ]) {
+      await expectBoth(root, pattern, opts, [], pattern);
     }
-  });
-}
+  } finally {
+    fs.chmodSync(locked, 0o755);
+  }
+});
 
 await check("a pattern that ends in / matches folders only", async () => {
   const root = tmpTree("folders", [
@@ -686,29 +692,28 @@ await check("an ignore that ends in /** prunes the folder under either dot", asy
   }
 });
 
-if (process.platform !== "win32" && symlinksOk) {
-  await check("FIFOs and sockets are no files", async () => {
-    const root = tmpTree("special", ["a.txt"]);
-    execFileSync("mkfifo", [path.join(root, "fifo")]);
-    const server = net.createServer().listen(path.join(root, "sock"));
-    await once(server, "listening");
-    fs.symlinkSync("fifo", path.join(root, "to-fifo"));
-    fs.symlinkSync("a.txt", path.join(root, "to-a"));
-    fs.symlinkSync("missing", path.join(root, "dangling"));
-    try {
-      for (const [pattern, want] of [
-        ["*", ["a.txt", "dangling", "to-a"]],
-        ["fifo", []],
-        ["sock", []],
-        ["to-fifo", []],
-      ]) {
-        await expectBoth(root, pattern, {}, want, pattern);
-      }
-    } finally {
-      server.close();
+await check("FIFOs and sockets are no files", async () => {
+  if (process.platform === "win32" || !symlinksOk) return "no FIFOs or sockets here";
+  const root = tmpTree("special", ["a.txt"]);
+  execFileSync("mkfifo", [path.join(root, "fifo")]);
+  const server = net.createServer().listen(path.join(root, "sock"));
+  await once(server, "listening");
+  fs.symlinkSync("fifo", path.join(root, "to-fifo"));
+  fs.symlinkSync("a.txt", path.join(root, "to-a"));
+  fs.symlinkSync("missing", path.join(root, "dangling"));
+  try {
+    for (const [pattern, want] of [
+      ["*", ["a.txt", "dangling", "to-a"]],
+      ["fifo", []],
+      ["sock", []],
+      ["to-fifo", []],
+    ]) {
+      await expectBoth(root, pattern, {}, want, pattern);
     }
-  });
-}
+  } finally {
+    server.close();
+  }
+});
 
 await check("a lone bang is an empty pattern, named as written", async () => {
   const root = tmpTree("lone-bang", ["a.js"]);
@@ -731,9 +736,9 @@ await check("a seed finds a name only as listed", async () => {
   try {
     root = tmpTree("nfd", [`${nfd}.txt`, `${nfd}/a.ts`]);
   } catch {
-    return;
+    return "the filesystem takes no such name";
   }
-  if (!fs.readdirSync(root).includes(`${nfd}.txt`)) return;
+  if (!fs.readdirSync(root).includes(`${nfd}.txt`)) return "the filesystem renames NFD names";
   for (const [pattern, want] of [
     ["\u00e9.txt", []],
     ["\u00e9/*.ts", []],
@@ -744,52 +749,52 @@ await check("a seed finds a name only as listed", async () => {
   }
 });
 
-if (process.platform === "win32") {
-  await check("a drive-root or verbatim cwd gives paths Win32 opens", async () => {
-    const root = fs.realpathSync.native(tmpTree("win-join", ["src/a.ts"]));
-    const drive = path.parse(root).root;
-    const below = path.relative(drive, root).split(path.sep).join("/");
-    for (const out of [
-      globSync(`${below}/src/*.ts`, { cwd: drive }),
-      await glob(`${below}/src/*.ts`, { cwd: drive }),
-    ]) {
-      assert.equal(out.length, 1);
-      assert.ok(!out[0].includes("\\/"), out[0]);
-      fs.statSync(out[0]);
-    }
-    for (const pattern of ["src/*.ts", "**/*.ts"]) {
-      const [only, ...rest] = globSync(pattern, { cwd: "\\\\?\\" + root });
-      assert.equal(rest.length, 0);
-      assert.ok(only.startsWith("\\\\?\\") && !only.includes("/"), only);
-    }
-  });
+await check("a drive-root or verbatim cwd gives paths Win32 opens", async () => {
+  if (process.platform !== "win32") return "Windows only";
+  const root = fs.realpathSync.native(tmpTree("win-join", ["src/a.ts"]));
+  const drive = path.parse(root).root;
+  const below = path.relative(drive, root).split(path.sep).join("/");
+  for (const out of [
+    globSync(`${below}/src/*.ts`, { cwd: drive }),
+    await glob(`${below}/src/*.ts`, { cwd: drive }),
+  ]) {
+    assert.equal(out.length, 1);
+    assert.ok(!out[0].includes("\\/"), out[0]);
+    fs.statSync(out[0]);
+  }
+  for (const pattern of ["src/*.ts", "**/*.ts"]) {
+    const [only, ...rest] = globSync(pattern, { cwd: "\\\\?\\" + root });
+    assert.equal(rest.length, 0);
+    assert.ok(only.startsWith("\\\\?\\") && !only.includes("/"), only);
+  }
+});
 
-  await check("seeds reach what a root walk lists", async () => {
-    const root = tmpTree("win-seeds", ["src/a.ts", "src/sub/b.ts", "secret-keys/key.pem"]);
-    for (const patterns of [
-      ["**/b.ts"],
-      ["src/sub/*.ts"],
-      ["src/sub/b.ts"],
-      ["src\\\\sub/*.ts", "src/sub/*.ts"],
-    ]) {
-      assert.deepEqual(globSync(patterns, { cwd: root }), [root + "/src/sub/b.ts"], patterns);
-      await expectBoth(root, patterns, {}, ["src/sub/b.ts"], String(patterns));
-    }
-    const drive = root.replaceAll("\\", "/") + "/src/*.ts";
-    for (const patterns of [
-      [drive],
-      ["src./*.ts"],
-      ["src /*.ts"],
-      ["src/a.ts."],
-      ["nul"],
-      ["con.txt"],
-      ["secret-keys./*.pem"],
-      ["SECRET~1/*.pem"],
-    ]) {
-      await expectBoth(root, patterns, { ignore: ["secret-keys"] }, [], String(patterns));
-    }
-  });
-}
+await check("seeds reach what a root walk lists", async () => {
+  if (process.platform !== "win32") return "Windows only";
+  const root = tmpTree("win-seeds", ["src/a.ts", "src/sub/b.ts", "secret-keys/key.pem"]);
+  for (const patterns of [
+    ["**/b.ts"],
+    ["src/sub/*.ts"],
+    ["src/sub/b.ts"],
+    ["src\\\\sub/*.ts", "src/sub/*.ts"],
+  ]) {
+    assert.deepEqual(globSync(patterns, { cwd: root }), [root + "/src/sub/b.ts"], patterns);
+    await expectBoth(root, patterns, {}, ["src/sub/b.ts"], String(patterns));
+  }
+  const drive = root.replaceAll("\\", "/") + "/src/*.ts";
+  for (const patterns of [
+    [drive],
+    ["src./*.ts"],
+    ["src /*.ts"],
+    ["src/a.ts."],
+    ["nul"],
+    ["con.txt"],
+    ["secret-keys./*.pem"],
+    ["SECRET~1/*.pem"],
+  ]) {
+    await expectBoth(root, patterns, { ignore: ["secret-keys"] }, [], String(patterns));
+  }
+});
 
 for (const fn of cleanups) fn();
 
