@@ -24,8 +24,8 @@ release version="patch":
     node scripts/release.mjs {{version}}
 
 # Cross-runtime differential fuzzing (JS vs Rust on random inputs the
-# corpus can't reach; Rust built with debug checks on). `just fuzz
-# --seeds 1-20 --count 100000` for nightly.
+# corpus can't reach; Rust built with debug checks on). The nightly
+# workflow sweeps 20 seeds of 100k cases and the stress lane (`--mode x`).
 fuzz *args:
     cargo build --profile fuzz -p difftest
     node scripts/fuzz.mjs {{args}}

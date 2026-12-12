@@ -1,0 +1,36 @@
+name: Fuzz (nightly)
+
+# The per-push smoke runs 20k cases on one seed. Each night sweeps 20 new
+# seeds of 100k cases each and the stress lane, on Linux and on Windows,
+# where `\` is a separator. A failure prints its seed, so it replays with
+# `just fuzz --seed N --count 100000` (or `--mode x` for the stress lane).
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
+      - run: cargo build --profile fuzz -p difftest
+      - name: Seed sweep
+        shell: bash
+        run: |
+          first=$(( (${{ github.run_number }} - 1) * 20 + 1 ))
+          node scripts/fuzz.mjs --seeds "$first-$((first + 19))" --count 100000
+      - name: Stress lane
+        run: node scripts/fuzz.mjs --mode x --count 20000 --seed ${{ github.run_number }}

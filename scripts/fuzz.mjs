@@ -31,7 +31,7 @@
 //   node scripts/fuzz.mjs --mode s                # static_prefixes
 //   node scripts/fuzz.mjs --mode big              # ignore lists only (u, un, ud)
 //   node scripts/fuzz.mjs --mode x                # the stress lane alone
-//   node scripts/fuzz.mjs --seeds 1-20 --count 50000   # a seed sweep (nightly)
+//   node scripts/fuzz.mjs --seeds 1-20 --count 100000  # a seed sweep, as each night runs
 
 import { spawnSync } from "node:child_process";
 import { dirname } from "node:path";
