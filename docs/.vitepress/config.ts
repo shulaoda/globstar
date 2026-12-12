@@ -2,6 +2,43 @@ import { copyFile, mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { defineConfig, type Plugin } from "vitepress";
 
+const SIDEBAR = [
+  {
+    text: "Introduction",
+    items: [
+      { text: "What is globstar?", link: "/guide/introduction" },
+      { text: "Getting started", link: "/guide/getting-started" },
+    ],
+  },
+  {
+    text: "Writing patterns",
+    items: [
+      { text: "Pattern basics", link: "/guide/syntax" },
+      { text: "The ** wildcard", link: "/guide/globstar" },
+      { text: "Character classes", link: "/guide/character-classes" },
+      { text: "Braces", link: "/guide/braces" },
+    ],
+  },
+  {
+    text: "Using globstar",
+    items: [
+      { text: "Finding files", link: "/guide/walking" },
+      { text: "Matching paths", link: "/guide/matching" },
+      { text: "Several patterns", link: "/guide/multi-pattern" },
+      { text: "Directory matching", link: "/guide/directory-matching" },
+      { text: "Errors and limits", link: "/guide/errors" },
+    ],
+  },
+  {
+    text: "Reference",
+    items: [
+      { text: "JavaScript API", link: "/api/javascript" },
+      { text: "Rust API", link: "/api/rust" },
+      { text: "Compared with other tools", link: "/guide/compared" },
+    ],
+  },
+];
+
 const SPEC = "https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md";
 
 export default defineConfig({
@@ -20,44 +57,10 @@ export default defineConfig({
       { text: "Spec", link: SPEC },
     ],
 
-    // One sidebar for the guide and the API pages, so the reference
-    // stays one click away from every page.
-    sidebar: [
-      {
-        text: "Introduction",
-        items: [
-          { text: "What is globstar?", link: "/guide/introduction" },
-          { text: "Getting started", link: "/guide/getting-started" },
-        ],
-      },
-      {
-        text: "Writing patterns",
-        items: [
-          { text: "Pattern basics", link: "/guide/syntax" },
-          { text: "The ** wildcard", link: "/guide/globstar" },
-          { text: "Character classes", link: "/guide/character-classes" },
-          { text: "Braces", link: "/guide/braces" },
-        ],
-      },
-      {
-        text: "Using globstar",
-        items: [
-          { text: "Finding files", link: "/guide/walking" },
-          { text: "Matching paths", link: "/guide/matching" },
-          { text: "Several patterns", link: "/guide/multi-pattern" },
-          { text: "Directory matching", link: "/guide/directory-matching" },
-          { text: "Errors and limits", link: "/guide/errors" },
-        ],
-      },
-      {
-        text: "Reference",
-        items: [
-          { text: "JavaScript API", link: "/api/javascript" },
-          { text: "Rust API", link: "/api/rust" },
-          { text: "Compared with other tools", link: "/guide/compared" },
-        ],
-      },
-    ],
+    // The guide and the API pages share one sidebar, so the reference stays
+    // one click away. Keyed by path, so the home page and the playground
+    // have none.
+    sidebar: { "/guide/": SIDEBAR, "/api/": SIDEBAR },
 
     socialLinks: [{ icon: "github", link: "https://github.com/shulaoda/globstar" }],
     search: { provider: "local" },
