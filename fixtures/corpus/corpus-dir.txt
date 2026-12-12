@@ -178,7 +178,7 @@ x{/,/}{**,a}/y	x/	descend
 # corpus-dir.txt default is dot=false; rows carry an explicit flag.
 # ============================================================================
 
-## keeps-the-mandatory-separator (§9.3, dir view)
+## keeps-the-mandatory-separator (§9.3, dir view §15.3)
 # x/{**,a}/** : x itself no match but all below does, deeper matches, wrong root prunes.
 x/{**,a}/**	x	descend-all	dot=true
 x/{**,a}/**	x/y	descend-all-match	dot=true
@@ -193,7 +193,7 @@ x/{**,a}/**	xy	pruned	dot=true
 {a/**,b}/**	c	pruned	dot=true
 {a/**,b}/**	ab	pruned	dot=true
 
-## globstar-boundary-chained-outward-across-brace (§10.1 + §9.1, dir view)
+## globstar-boundary-chained-outward-across-brace (§10.5, dir view)
 {src/,lib/}**	src	descend-all	dot=true
 {src/,lib/}**	src/a	descend-all-match	dot=true
 {src/,lib/}**	lib	descend-all	dot=true
@@ -432,8 +432,8 @@ x{a/b}y*	xa	pruned
 **/*.log	/p/foo.log	descend-match	dot=true
 # Branches that split the names by length cover together, but each
 # element is asked to take every name on its own (GLOB_SPEC §15.5):
-# not provable. The union of the same two merges them into one element
-# and is (corpus-multi-dir.txt).
+# not provable. A union of the same two is judged as their brace
+# (corpus-multi-dir.txt).
 {**/?,**/??*}	a	descend-match	dot=true
 # /p/abc/xyz — no branch takes three bytes
 {**/?,**/??}	/p/abc	descend	dot=true

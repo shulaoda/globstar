@@ -84,9 +84,6 @@ function check(pats, paths, dot, ci, set = universe) {
       if (anyBelow) {
         assert.ok(DirMatch.mayMatchBelow(dm), `walker would lose a match: ${ctx} dm=${dm}`);
       }
-      if (dm === DirMatch.Pruned) {
-        assert.ok(!anyBelow, `pruned but a descendant matches: ${ctx}`);
-      }
 
       assert.equal(
         DirMatch.matchesAllBelow(dm),

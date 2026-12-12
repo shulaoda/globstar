@@ -7,7 +7,7 @@
 //! exactly when every path up to three levels below matches (deeper than
 //! any pattern, so such a path matches only through a `**`).
 
-use globstar::{CompileOptions, DirMatch, Glob};
+use globstar::{CompileOptions, Glob};
 
 const SEGMENTS: &[&str] = &[
     "a", "b", "ab", "*", "?", "a*", "*a", "[ab]", "[!a]", ".a", "{a,b}", "{a,*}", "**", ".*",
@@ -154,9 +154,6 @@ fn check_glob(
                 dm.may_match_below(),
                 "walker would lose a match: {ctx} dm={dm:?}"
             );
-        }
-        if dm == DirMatch::Pruned {
-            assert!(!any_below, "pruned but a descendant matches: {ctx}");
         }
 
         assert_eq!(

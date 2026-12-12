@@ -292,7 +292,9 @@ fn members_that_differ_in_one_segment_match_as_the_members_do() {
 }
 
 // Groups of 2, 3, 5 and 10 corpus patterns against the OR of their
-// members; the picks are deterministic, so a failure reproduces.
+// members, on 50 paths spread over the corpus; the picks are
+// deterministic, so a failure reproduces. A refused group is skipped, and
+// at most a tenth may be.
 #[test]
 fn corpus_differential_vs_or_oracle() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/corpus");
@@ -330,7 +332,8 @@ fn corpus_differential_vs_or_oracle() {
         .into_iter()
         .filter(|p| Glob::new(p).is_ok())
         .collect();
-    let paths: Vec<String> = all_paths.into_iter().take(50).collect();
+    let step = all_paths.len() / 50;
+    let paths: Vec<String> = all_paths.into_iter().step_by(step).take(50).collect();
     assert!(
         valid.len() >= 50,
         "corpus too small: {} patterns",
@@ -374,7 +377,7 @@ fn corpus_differential_vs_or_oracle() {
             }
         }
     }
-    assert!(checks > 5_000, "too few checks: {checks}");
+    assert!(checks >= 9_000, "too many groups refused: {checks} checks");
 }
 
 /// Too big for the chains: dense NFA rows at 100 members, sparse at 600.

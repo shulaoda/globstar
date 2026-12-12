@@ -2,7 +2,7 @@
 
 **Status.** This document defines the glob dialect of the `globstar` Rust crate and the `@globstar/core` JS package. It is normative: where code, tests or other documents disagree with it, they are wrong.
 
-**Conformance.** The executable form of this document is the corpus in `fixtures/corpus/`, which has one row per pattern, path and expected answer. The crate and the package run every row. A behavior is specified only where this document states it or a row pins it.
+**Conformance.** The executable form of this document is the corpus in `fixtures/corpus/`, which has one row per pattern, path and expected answer. On each platform the crate and the package run every row that applies there: a platform file runs on its own platform only, and `fixtures/ecosystem/` is skipped on Windows. A behavior is specified only where this document states it or a row pins it.
 
 **Conventions.** Every sentence states what globstar does. The crate and the package behave alike unless one of them is named. Paragraphs headed *Remark* and all examples are informative.
 

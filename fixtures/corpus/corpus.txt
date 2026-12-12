@@ -359,7 +359,7 @@ file{,_bak}	file_bak	match
 ## brace.segments.multiply
 # `{a,b,/}` × 100 holds a name of every length up to 100 that may start
 # at every brace: it compiles to pieces glued edge to edge, not to a
-# node per pair of braces (§6). A path matches iff it is 100 bytes of
+# node per pair of braces (§10.6). A path matches iff it is 100 bytes of
 # `a`, `b` and `/`.
 {a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	match
 {a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	no-match
@@ -369,7 +369,7 @@ file{,_bak}	file_bak	match
 {a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}	xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	no-match
 
 ## escape.metachars
-# `\\` against a `\` path is per platform (§14.2): corpus-unix.txt / corpus-windows.txt.
+# `\\` against a `\` path is per platform (§14.4): corpus-unix.txt / corpus-windows.txt.
 \*	*	match
 \*	a	no-match
 \?	?	match
@@ -639,7 +639,7 @@ a,b	a	no-match
 [\]abc]	z	no-match
 
 # ============================================================================
-# brace.globstar.boundaries — how a `**` in or beside a brace is judged (§10.1, §9.1).
+# brace.globstar.boundaries — how a `**` in or beside a brace is judged (§10.5).
 # Each pattern is covered across ALL its branches and match depths, the
 # near-miss / impossible paths just outside its language, AND both `dot`
 # settings wherever a segment-start wildcard could expose a dotfile.
@@ -676,7 +676,7 @@ a,b	a	no-match
 {a/**}	{a/.x}	match	dot=true
 {a/**}	{a/.x}	no-match	dot=false
 
-## globstar-boundary-chained-outward-across-brace (§10.1 + §9.1)
+## globstar-boundary-chained-outward-across-brace (§10.5)
 # {src/,lib/}** is src/** union lib/** — the trailing `/` inside each branch
 # makes the following `**` a real globstar.
 {src/,lib/}**	src/a/b	match
@@ -714,7 +714,7 @@ a,b	a	no-match
 {a/,b/}**	a/.x	match	dot=true
 {a/,b/}**	a/.x	no-match	dot=false
 
-## globstar-boundary-looks-past-the-braces-that-hold-it (§10.1 + §9.1)
+## globstar-boundary-looks-past-the-braces-that-hold-it (§10.5)
 # A `**` that opens a branch looks past the `{` to what precedes the brace;
 # one that closes a branch looks past the `}` to what follows it. Nested
 # braces are looked past too. No expansion is needed for these.

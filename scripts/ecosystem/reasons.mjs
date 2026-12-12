@@ -76,7 +76,7 @@ const DISAGREE = [
     when: (p, path) => /\[[^\]]+\]/.test(p) && path.includes("["),
     text:
       "picomatch and micromatch let a bracket expression match either one of its characters " +
-      `or its own literal text, so \`*[1]\` matches \`copy [1]\`. A class matches one character (${SPEC} §8).`,
+      `or its own literal text, so \`*[1]\` matches \`copy [1]\`. A class matches one byte (${SPEC} §8.6).`,
   },
   {
     id: "regex-quantifier",
@@ -211,7 +211,7 @@ const DISAGREE = [
     title: "A name starting with `.`",
     when: (p, path) => /(^|\/)\.[^/]/.test(path),
     text:
-      `Under \`dot=false\` no wildcard starts a name with \`.\` (${SPEC} §3.1); under \`dot=true\` ` +
+      `Under \`dot=false\` no wildcard starts a name with \`.\` (${SPEC} §12); under \`dot=true\` ` +
       "any does. The library draws this line elsewhere for some wildcards and positions.",
   },
   {

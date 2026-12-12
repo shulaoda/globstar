@@ -16,7 +16,7 @@
 foo\	-	err:TrailingBackslash
 \	-	err:TrailingBackslash
 a/b/c\	-	err:TrailingBackslash
-# §5.1: the pattern ends inside a class's escape.
+# §8.3: the pattern ends inside a class's escape.
 [a\	-	err:TrailingBackslash
 
 ## unterminated.class
