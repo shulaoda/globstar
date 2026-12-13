@@ -100,7 +100,6 @@ impl Walk {
         for pattern in patterns {
             let raw = pattern.as_ref();
             check_length(raw)?;
-            // WALKER_SPEC §4.2.
             let bangs = raw.bytes().take_while(|&b| b == b'!').count();
             let Some(body) = normalize_pattern(&raw[bangs..]) else {
                 continue;
