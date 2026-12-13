@@ -210,7 +210,7 @@ A child's absolute path is its directory's absolute path, one separator (§8.2) 
 
 The matcher's static prefixes (GLOB_SPEC §17) are the literal heads every match starts with, one per brace expansion, at a segment boundary. The walker begins its traversal at them instead of at `cwd`, so that directories no expansion can match are never read. The empty prefix, produced by a pattern that begins with `**/` or has no literal head, seeds one frame at `cwd` itself.
 
-Seeding gives the result of a walk from `cwd`. It skips work and does not change what is returned, except where the filesystem resolves a spelling by its own case rules (**Case**, below) and where permissions or path length make a seed and a walk see different things (§9.4). A prefix is therefore reached the way a walk from `cwd` reaches it, segment by segment. Each segment is judged by the per-entry rule of §6.1 as if it were the only entry of its directory, with the result of `lstat` standing in for the directory entry. Every rule of the walk then holds for seeds as well: ignore entries and directory-only entries, the pruning of covered directories, special files, `followSymlinks`, the cycle rule and broken links. For each prefix:
+Seeding gives the result of a walk from `cwd`. It skips work and does not change what is returned, except where the filesystem resolves a spelling by its own case rules (**Case**, below) and where permissions or path length make a seed and a walk see different things (§9.4). A prefix is therefore reached the way a walk from `cwd` reaches it, segment by segment. Each segment is judged by the per-entry rule of §6.1 as if it were the only entry of its directory, with the result of `lstat` standing in for the directory entry. Every rule of the walk then holds for seeds as well: ignore entries and directory-only entries, special files, `followSymlinks`, the cycle rule and broken links. For each prefix:
 
 1. The prefix is dropped when any of its segments is `..`, `.` or empty, split at every separator of the platform (on Windows a `\` as well). A listing yields none of these, so no walk from `cwd` reaches such a path, and `..` would leave `cwd`. A brace branch that starts with `/` gives such a prefix. `{a,/b}/*` has the prefixes `a` and `/b`, and `/b` is dropped.
 2. Each segment, from `cwd` down:
@@ -335,7 +335,7 @@ Returned paths keep the link's path as listed. A real path is never substituted 
 ¹ A link that the pattern names in its literal head is still read through, so `link/*` returns the files of the target. tinyglobby does not read it for `link/**`.
 ² With `onlyFiles: false`, the link is returned and not entered.
 
-Versions compared, with their default options: fast-glob 3.3.3, tinyglobby 0.2.17 and globby 16.2.4 (17.0.0 for the `followSymlinks: false` row). The doublestar version was not recorded. §10 compares walkdir 2.5.1, wax 0.7.0, node-glob 15.0.3 and the `fs.glob` of Node 26.
+Versions compared, with their default options: fast-glob 3.3.3, tinyglobby 0.2.17 and globby 16.2.4 (17.0.0 for the `followSymlinks: false` row). §10 compares walkdir 2.5.1, wax 0.7.0, node-glob 15.0.3 and the `fs.glob` of Node 26.
 
 **Ignore.** The rule of §3.2 against the ignore option of other walkers (`exclude` for `fs.glob`, `.not` for wax, a `.gitignore` for git), with `dot` off. The tree holds `dist/a.js`, `dist/sub/b.js`, `dist/.cache/x`, `src/dist/c.js` and `.env`.
 

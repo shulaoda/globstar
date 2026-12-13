@@ -174,7 +174,7 @@ moveTo("packages/app", "src/index.ts"); // "packages/app/src/index.ts"
 ```
 
 - The cut is at the first part with a wildcard, a class or a brace, so `prefix` is empty for `**/*.ts` and for `{src,lib}/*.ts`. Braces are not expanded.
-- A non-empty `prefix` ends in `/`, so the parts join back without a `/` added. `path.posix.normalize` keeps that `/`, and `path.posix.join` drops it when `prefix` is empty.
+- A non-empty `prefix` with a `rest` after it ends in `/`, so the parts join back without a `/` added. `path.posix.normalize` keeps that `/`, and `path.posix.join` drops it when `prefix` is empty.
 - A `!` at the start comes back as `negated`, so a pattern that leaves files out still leaves them out once moved.
 
 ## Edge cases

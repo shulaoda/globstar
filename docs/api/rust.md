@@ -236,16 +236,16 @@ let opts = WalkOptions { dot: true, ..WalkOptions::new("app") };
 
 ### `DirEntry`
 
-| Method        | Returns                | What it gives                                                     |
-| ------------- | ---------------------- | ----------------------------------------------------------------- |
-| `path()`      | `&Path`                | the absolute path                                                 |
-| `into_path()` | `PathBuf`              | the same, owned                                                   |
-| `relative()`  | `Cow<str>`             | the path below `base`, with `/` on every platform (`src/a.ts`)    |
-| `file_name()` | `&OsStr`               | the last part of the path                                         |
-| `is_dir()`    | `bool`                 | whether the walk took it for a folder: a folder, or a link to one |
-| `file_type()` | `FileType`             | the type the listing gave, links not followed                     |
-| `depth()`     | `usize`                | how deep it is: the children of `base` are depth 1                |
-| `metadata()`  | `io::Result<Metadata>` | its metadata, links not followed                                  |
+| Method        | Returns                | What it gives                                                                     |
+| ------------- | ---------------------- | --------------------------------------------------------------------------------- |
+| `path()`      | `&Path`                | the absolute path                                                                 |
+| `into_path()` | `PathBuf`              | the same, owned                                                                   |
+| `relative()`  | `Cow<str>`             | the path below `base`, with `/` on every platform (`src/a.ts`)                    |
+| `file_name()` | `&OsStr`               | the last part of the path                                                         |
+| `is_dir()`    | `bool`                 | whether the walk took it for a folder: a folder, or a link it read through to one |
+| `file_type()` | `FileType`             | the type the listing gave, links not followed                                     |
+| `depth()`     | `usize`                | how deep it is: the children of `base` are depth 1                                |
+| `metadata()`  | `io::Result<Metadata>` | its metadata, links not followed                                                  |
 
 ### `WalkError`
 

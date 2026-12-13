@@ -9,10 +9,11 @@ globstar = { path = "../../crates/globstar", features = ["internals"] }
 globstar-walk = { path = "../../crates/globstar-walk" }
 
 # Cross-runtime differential harness: reads request lines on stdin and
-# emits one result token per line, using globstar's public API and its `internals` feature (`force_nfa`). The
-# JS-side driver (`scripts/fuzz.mjs`) feeds the same randomly generated
-# inputs to this binary and to the `@globstar/core` JS port, then asserts the
-# two runtimes agree — catching drift the fixed corpus cannot reach.
+# emits one result token per line, using the public API of globstar and
+# globstar-walk and globstar's `internals` feature (`force_nfa`). The JS-side
+# drivers (`scripts/fuzz.mjs`, `scripts/fuzz-walk.mjs`) feed the same randomly
+# generated inputs to this binary and to the JS twins, then assert the two
+# runtimes agree — catching drift the fixed corpus cannot reach.
 [[bin]]
 name = "difftest"
 path = "src/main.rs"

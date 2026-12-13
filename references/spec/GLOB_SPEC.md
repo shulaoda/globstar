@@ -570,10 +570,6 @@ A globstar has all of its properties in its expansion:
 
 **Dot protection.** A segment start is judged on the expansion it stands in (§12).
 
-### 10.6 Limits and cost
-
-An unclosed brace (`{a,b`) is `UnterminatedBrace` (§4.1), and nesting is bounded at 32 levels (§6.2). Nothing else about braces is bounded. The cost of compiling and matching a pattern is bounded by the pattern's length, not by the number of its expansions (§6.2). A product `{a,b}{c,d}{e,f}…`, or braces whose branches cross a `/`, does not multiply the work.
-
 ## 11. Negation
 
 ### 11.1 Parity

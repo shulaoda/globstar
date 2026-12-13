@@ -3,7 +3,7 @@
 //! against, and by globstar, at the versions `Cargo.lock` pins.
 //!
 //! One request per line, tab-separated: `<dot><ci>` (`0`/`1`), the
-//! pattern, the path, with the corpus escapes (`\\`, `\t`, `\n`). One
+//! pattern, the path, escaped as `\\`, `\t`, `\n`. One
 //! answer line per request: `globstar`, `globset`, `fast-glob`, `wax`,
 //! each `match`, `no-match`, `err:<Kind>` (globstar), `error:<text>` (the
 //! library refused the pattern) or `panic`. globset runs with

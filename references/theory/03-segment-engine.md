@@ -178,7 +178,7 @@ What a layer enumerates is paid from a *room* of its own, of `max(4W, 64 KiB)` u
 
 ## 10. The cost of each layer
 
-Each fast path was measured by disabling it alone, at `60e4f4e` (2026-10-24), the last two rows at `84fe3a5`: Rust, functions and jump targets aligned as in `scripts/bench.mjs`, the bench rows of BENCHMARKS.md, best of three alternating runs (a run against itself moves rows by about 5%). The ratios are off over on, on the rows the change moves most.
+Each fast path was measured by disabling it alone: Rust, functions and jump targets aligned as in `scripts/bench.mjs`, the bench rows of BENCHMARKS.md, best of three alternating runs (a run against itself moves rows by about 5%). The ratios are off over on, on the rows the change moves most.
 
 | Disabled                              | What runs instead                       | Cost                                                                                                                                       |
 | ------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -224,7 +224,7 @@ The theorem is the sum of the lemmas below, one per layer of §2.
 
 **Lemma 4 (paths).** Enumerating the paths takes `O(W)`. The chains kept weigh at most the room, `O(W)`, together.
 
-*Proof sketch.* Every edge points forward, and every node the edges reach also reaches the accept state, the others being left out (§3.3). Every step of the depth-first walk thus lies on a path the walk completes; charge it to the first path completed below it. The steps charged to a path are its nodes below the place where it leaves the path before. Of those, a wildcard path's nodes that are not joins weigh at least their number, and a literal path's number at most its bytes plus one, and the walk stops once the wildcard paths weigh more than the room together, or the literal paths take more of its bytes. The joins are measured, not bounded by this argument: joins may follow one another (`{,/}` repeated leaves a run as long as the pattern), so a path could be charged a long run for a few other nodes. On 3,340 random graphs the walk took under 0.9 steps per pattern byte at 8 KiB, and at most four times the steps for four times the pattern (2026-11-16). Before the nodes that reach no end were left out, the walk entered each chain of them once per way in, and `{,/{,/{,a},}}` repeated to 64 KiB took 25 million steps; it takes 20,000. ∎
+*Proof sketch.* Every edge points forward, and every node the edges reach also reaches the accept state, the others being left out (§3.3). Every step of the depth-first walk thus lies on a path the walk completes; charge it to the first path completed below it. The steps charged to a path are its nodes below the place where it leaves the path before. Of those, a wildcard path's nodes that are not joins weigh at least their number, and a literal path's number at most its bytes plus one, and the walk stops once the wildcard paths weigh more than the room together, or the literal paths take more of its bytes. The joins are measured, not bounded by this argument: joins may follow one another (`{,/}` repeated leaves a run as long as the pattern), so a path could be charged a long run for a few other nodes. On 3,340 random graphs the walk took under 0.9 steps per pattern byte at 8 KiB, and at most four times the steps for four times the pattern. Left in, the nodes that reach no end would be entered once per way in: `{,/{,/{,a},}}` repeated to 64 KiB would take 25 million steps, and takes 20,000. ∎
 
 **Lemma 5 (pickers and NFA).** The gates, the chain index and the graph NFA take `O(W log W)` time and `O(W)` memory.
 
@@ -244,13 +244,13 @@ The theorem is the sum of the lemmas below, one per layer of §2.
 
 A call keeps the NFA's sets, the in-segment NFA's and the glue NFA's sets, and the index's picks, each chain once or a few times (§5): `O(W)`. The static prefixes are those of Lemma 2. ∎
 
-The bound is the one a simulation without backtracking cannot avoid, and the one RE2 and Rust's `regex` state. Its constant is the size of the pattern: a 4 KiB path against `{**,a}/` repeated to 57 KiB takes 0.66 s per call (Rust, 2026-10-27), and sixteen 255-byte segments against `{a*,b*}` repeated to 57 KiB 0.55 ms.
+The bound is the one a simulation without backtracking cannot avoid, and the one RE2 and Rust's `regex` state. Its constant is the size of the pattern: a 4 KiB path against `{**,a}/` repeated to 57 KiB takes 0.66 s per call (Rust), and sixteen 255-byte segments against `{a*,b*}` repeated to 57 KiB 0.55 ms.
 
 ### 11.4 What the bounds assume
 
 The bounds count each hash-table operation as `O(1)`. Three kinds of table hash the keys a pattern decides with a hash an adversary can compute: the graph walk's node and group tables (FNV, `graph.rs`), the chain index (a multiplicative hash of a segment's outer bytes or its polynomial hash, `chain.rs`), and in JS the maps keyed by small integers. Keys chosen to collide make one operation cost up to the table's size, and compilation `O(W²)` at worst. A call's probes of the index stay within Theorem 2, since a probe reads at most the `O(W)` entries. Factoring (Lemma 1) and the static prefixes (Lemma 2) use no hash for their bounds.
 
-`tools/memory-check/tests/scaling.rs` checks the theorems on 23 shapes, the ones that broke an earlier bound among them: four times the pattern costs at most five times the memory and eight times the time, four times the path at most eight times the time.
+`tools/memory-check/tests/scaling.rs` checks the theorems on 26 shapes: four times the pattern costs at most five times the memory and eight times the time, four times the path at most eight times the time.
 
 ## 12. Execution in JS
 

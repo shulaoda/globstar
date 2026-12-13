@@ -1,9 +1,3 @@
-// Type definitions for `@globstar/core`.
-//
-// Pure glob matcher — compile patterns into path predicates. No
-// filesystem access, no `node:` imports; runs in any JS runtime.
-// The filesystem walker lives in `@globstar/walk`.
-
 /**
  * Matcher options. A key set to `undefined` keeps its default; an
  * unknown key, or a flag that is not a boolean, throws a `TypeError`.
@@ -131,7 +125,7 @@ export interface Matcher {
    * Literal path prefixes a walker can seed traversal from: for each
    * expansion of the pattern's braces, its literal head up to its last
    * whole segment, with heads a shorter one covers removed
-   * (`{src,lib}/index.ts` gives `src/index.ts` and `lib/index.ts`). The
+   * (`{src,lib}/index.ts` gives `lib/index.ts` and `src/index.ts`). The
    * heads are UTF-8 bytes spelled with `/` and in the pattern's case:
    * every match starts with one of them, except that with
    * `caseInsensitive` a match may differ in case, and on Windows in its

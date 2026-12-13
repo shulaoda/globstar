@@ -58,8 +58,7 @@ test:
 ecosystem:
     node scripts/ecosystem/generate.mjs
 
-# Wipe build artifacts (Rust target + JS workspace node_modules). BENCHMARKS.md
-# is tracked and stays.
+# Wipe build artifacts (Rust target + JS workspace node_modules).
 clean:
     cargo clean
-    rm -rf node_modules packages/*/node_modules
+    rm -rf node_modules packages/*/node_modules docs/node_modules

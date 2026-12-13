@@ -23,8 +23,10 @@ on:
     branches: [main]
     paths:
       - "docs/**"
-      # The playground bundles the matcher from the package source.
+      # The playground bundles the matcher and the walker's pattern reading
+      # from the package source.
       - "packages/globstar/src/**"
+      - "packages/globstar-walk/src/options.js"
       - ".github/workflows/void-deploy.yml"
   workflow_dispatch:
 

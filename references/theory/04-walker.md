@@ -4,7 +4,7 @@ The walker enumerates the files under a base directory that a set of patterns se
 
 ## 1. Structure
 
-A walk holds two matchers and the base:
+A walk holds its matchers and the base:
 
 | Field          | Meaning                                                                                 |
 | -------------- | --------------------------------------------------------------------------------------- |
@@ -60,7 +60,7 @@ The Rust walker seeds on the first `next()`, so the seeds see the tree the walk 
 
 ### 3.1 Names that open another entry
 
-A name reaches an entry its directory lists under another spelling on a filesystem that ignores Unicode normalization (APFS opens an NFC spelling of a name stored NFD) and under Win32 for a name it rewrites: one that ends in `.` or a space, a device name (`CON`, `PRN`, `AUX`, `NUL`, `COMn`, `LPTn`, with any extension), one that holds a `:`, or one that holds a `~` (NTFS opens a long name by its 8.3 short name, `NODE_M~1`). Such a segment is accepted only when the directory lists it as written (`opens_as_another`, `listed`, `win32_rewrites`); a directory that cannot be read leaves the decision to the `lstat`.
+A name reaches an entry its directory lists under another spelling on a filesystem that ignores Unicode normalization (APFS opens an NFC spelling of a name stored NFD) and under Win32 for a name it rewrites: one that ends in `.` or a space, a device name (`CON`, `PRN`, `AUX`, `NUL`, `COMn`, `LPTn`, with any extension), one that holds a `:`, or one that holds a `~` (NTFS opens a long name by its 8.3 short name, `NODE_M~1`). Such a segment is accepted only when the directory lists it as written (`listed`, `win32_rewrites`); a directory that cannot be read leaves the decision to the `lstat`.
 
 **Proposition 1 (seeding is invisible).** The files a seeded walk returns are the files a walk from the base returns, unless the filesystem opens a prefix's spelling as an entry of another case (WALKER_SPEC §7, Case) or permissions and path length differ (WALKER_SPEC §9.4).
 
@@ -90,9 +90,9 @@ if the entry is a link:
 child frame ← (frame / name, rel, links)
 ```
 
-The ignore test precedes the `stat` so that an ignored link is never resolved. The absolute path of an entry is built only when it is yielded or entered; the JS walker builds it for a yielded file only under `absolute: true`, and returns `rel` itself otherwise. The test with the trailing `/` catches, under either `dot`, every ignore entry that matches the directory's path with its `/`: one that ends in `/`, `/**` or `/*`, and `**/node_modules/**/*` as well. An ignore set that covers a subtree without matching its root so (`d/**/?*`) costs the one listing of that root, each of whose entries the ignore test then skips.
+The ignore test precedes the `stat` so that an ignored link is never resolved. The absolute path of an entry is built only when it is yielded, entered or typed through a link; the JS walker builds it for a yielded file only under `absolute: true`, and returns `rel` itself otherwise. The test with the trailing `/` catches, under either `dot`, every ignore entry that matches the directory's path with its `/`: one that ends in `/`, `/**` or `/*`, and `**/node_modules/**/*` as well. An ignore set that covers a subtree without matching its root so (`d/**/?*`) costs the one listing of that root, each of whose entries the ignore test then skips.
 
-The Rust walker tests a name's bytes. The JS walker's listing arrives decoded, with U+FFFD where the bytes did not decode, and that string may name another entry: `x\xff` reads as `x\uFFFD`, which a link beside it may be called. A listing that shows U+FFFD is therefore read again as bytes (`read_each_entry`, §6): a name that is not valid UTF-8 is dropped, and each of the others is typed by the `lstat` of its own name, so no entry is judged under the name of another.
+The Rust walker tests a name's bytes. The JS walker's listing arrives decoded, with U+FFFD where the bytes did not decode, and that string may name another entry: `x\xff` reads as `x\uFFFD`, which a link beside it may be called. A listing that shows U+FFFD is therefore read again as bytes (`readEachEntry`, §6): a name that is not valid UTF-8 is dropped, and each of the others is typed by the `lstat` of its own name, so no entry is judged under the name of another.
 
 The soundness of the pruning test is note 03, Proposition 3: a directory skipped on `may_match_below = false` holds no match.
 
@@ -109,14 +109,14 @@ The soundness of the pruning test is note 03, Proposition 3: a directory skipped
 A directory read that fails is classified (`listing`, WALKER_SPEC §9.3):
 
 - ENOENT or ENOTDIR: the directory its parent listed is gone, or is now a file; it is left out, as if it had gone before its parent was read. The base was validated first, so this never hides a missing base.
-- ENOENT from the `lstat` a typeless filesystem's listing makes: an entry vanished between the listing and its typing. The directory is read again by names alone (`read_each_entry`), each name typed by its own `lstat`, and a name that is gone is left out. The Rust walker meets the same case as a `NotFound` from `DirEntry::file_type` and skips that entry.
+- ENOENT from the `lstat` a typeless filesystem's listing makes: an entry vanished between the listing and its typing. The directory is read again by names alone (`readEachEntry`), each name typed by its own `lstat`, and a name that is gone is left out. The Rust walker meets the same case as a `NotFound` from `DirEntry::file_type` and skips that entry.
 - Anything else is `Io`, naming the directory being read. The JS synchronous walk throws and the asynchronous one rejects; the Rust iterator yields the error, and the next call goes on with the directories still on its stack.
 
 A `stat` that fails while typing a link does not raise: the entry stays a link (§7). A `lstat` that fails during seeding is classified by §3.
 
 ## 7. Symbolic links
 
-A link is read through with `follow_links`, and without it on a named path: one of a positive pattern's own static prefixes, or a directory on the way to one. The `named` matcher is the union of these paths, each escaped (GLOB_SPEC §4.6), so it folds case as the patterns do. The union's own static prefixes cannot stand in for them, since a shorter prefix covers the longer ones there: beside `**/*.md`, the union of `dist/**` has the prefix `""` alone. A link read through is typed by `stat`, which follows it, and a link to a directory is entered. Each frame carries the links entered to reach it, each with its target's identity: on Unix the target's `(dev, ino)`, which the typing `stat` gave, together with the link's own path; on Windows the target's canonical path. A link whose target is already among the frame's links closes a cycle and is not entered; the rest of the walk continues. An identity hit on Unix is confirmed by comparing the two links' canonical paths, since some filesystems hand out inode numbers that are not unique; a walk without a cycle therefore resolves no canonical path. Yielded paths keep the link's path; the canonical path is used for the cycle test only.
+A link is read through with `follow_links`, and without it on a named path: one of a positive pattern's own static prefixes, or a directory on the way to one. The `named` matcher is the union of these paths, each written with the escapes a pattern of its own needs (GLOB_SPEC §4.1), so it folds case as the patterns do. The union's own static prefixes cannot stand in for them, since a shorter prefix covers the longer ones there: beside `**/*.md`, the union of `dist/**` has the prefix `""` alone. A link read through is typed by `stat`, which follows it, and a link to a directory is entered. Each frame carries the links entered to reach it, each with its target's identity: on Unix the target's `(dev, ino)`, which the typing `stat` gave, together with the link's own path; on Windows the target's canonical path. A link whose target is already among the frame's links closes a cycle and is not entered; the rest of the walk continues. An identity hit on Unix is confirmed by comparing the two links' canonical paths, since some filesystems hand out inode numbers that are not unique; a walk without a cycle therefore resolves no canonical path. Yielded paths keep the link's path; the canonical path is used for the cycle test only.
 
 The Rust walker keeps a frame's links as a shared list (`Links`, an `Arc` cons list): a child frame reached without a link shares its parent's list, and one reached through a link prepends to it, so each link is held once however many directories wait below it. The JS walker copies the array when it appends.
 
@@ -124,11 +124,11 @@ The cycle test bounds each route down, not the walk: a directory that links reac
 
 ## 8. Paths
 
-A child's absolute path is its parent's with one separator and the name (`join`, `with_sep`): no normalization, since only listed names and the guarded segments of §3 are appended to the resolved base. The JS walker inserts `/`, or `\` under a verbatim Windows path (`\\?\C:\…`), and nothing after a parent that already ends in a separator; the Rust walker lets `PathBuf::push` insert the platform's separator. Relative paths are built with `/` in both, so the matcher sees one spelling on every platform. The same string is the output: the JS walker's default result. In Rust it is the tail of the entry's absolute path, which every yielded path has after `base` and one separator: a `DirEntry` keeps that offset, and `relative()` borrows the tail, copying it only on Windows, where the separators in it are `\` and turn into `/`.
+A child's absolute path is its parent's with one separator and the name (`join`, `withSep`): no normalization, since only listed names and the guarded segments of §3 are appended to the resolved base. The JS walker inserts `/`, or `\` under a verbatim Windows path (`\\?\C:\…`), and nothing after a parent that already ends in a separator; the Rust walker lets `PathBuf::push` insert the platform's separator. Relative paths are built with `/` in both, so the matcher sees one spelling on every platform. The same string is the output: the JS walker's default result. In Rust it is the tail of the entry's absolute path, which every yielded path has after `base` and one separator: a `DirEntry` keeps that offset, and `relative()` borrows the tail, copying it only on Windows, where the separators in it are `\` and turn into `/`.
 
 ## 9. Complexity
 
-The walk reads each directory it enters once per route to it, and makes one `stat` per link read through, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most four times per directory (`ignore` without and with the `/`, `match_dir`, and in Rust the directory patterns with the `/`) and once or twice per file. Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
+The walk reads each directory it enters once per route to it, and makes one `stat` per link read through, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most five times per directory (`ignore` without and with the `/`, `named` for a link without `follow_links`, `match_dir`, and in Rust the directory patterns with the `/`) and at most three times per file. Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
 
 ## 10. Source map
 
@@ -136,9 +136,9 @@ The walk reads each directory it enters once per route to it, and makes one `sta
 | ------------------------------------------------------------------------------------------------ | -------------------------------------- |
 | `Walk`, `Frame`, `Reading`, `Rules::judge`, `Rules::visit`, `init_from_prefixes`, `read_next`     | `crates/globstar-walk/src/lib.rs`      |
 | `normalize_pattern`, `split_bangs`, `compile_union`, `check_length`, `lexical`                   | `crates/globstar-walk/src/lib.rs`      |
-| `Links`, `Link`, `link_to_descend`, `opens_as_another`, `listed`, `win32_rewrites`, `nothing_there`, `gone` | `crates/globstar-walk/src/lib.rs` |
+| `Links`, `Link`, `link_to_descend`, `listed`, `win32_rewrites`, `nothing_there`                     | `crates/globstar-walk/src/lib.rs`      |
 | `WalkOptions`, `DirEntry`, `WalkError`                                                            | `options.rs`, `entry.rs`, `error.rs`   |
 | `glob`, `globSync`, `prepare`, `initFromPrefixes`, `processDirents`                               | `packages/globstar-walk/src/walk.js`   |
 | `compileUnion`, `checkLength`, `listing`, `readEachEntry`                                         | `packages/globstar-walk/src/walk.js`   |
 | `normalizeOptions`, `normalizePattern`, `splitBangs`                                              | `packages/globstar-walk/src/options.js` |
-| `linkToDescend`, `realpath`, `opensAsAnother`, `listed`, `win32Rewrites`, `withSep`               | `packages/globstar-walk/src/walk.js`   |
+| `linkToDescend`, `realpath`, `listed`, `win32Rewrites`, `withSep`                                 | `packages/globstar-walk/src/walk.js`   |
