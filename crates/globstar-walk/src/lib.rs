@@ -205,16 +205,11 @@ impl Walk {
         })
     }
 
-    /// The absolute folder the walk is rooted at; every yielded path
-    /// starts with it.
     pub fn base(&self) -> &Path {
         &self.base
     }
 
-    // WALKER_SPEC §7: each part of a seed is judged as its folder's only
-    // entry, its `lstat` standing in for the listing.
     fn init_from_prefixes(&mut self) {
-        // A bad base fails whatever the patterns are.
         let base_error = match fs::metadata(&self.base) {
             Ok(meta) if meta.is_dir() => None,
             Ok(_) => Some(io::Error::new(
@@ -234,9 +229,6 @@ impl Walk {
             return;
         };
         let mut listings = Listings::new();
-        // The folders on the way to the previous prefix, each with its
-        // frame or none: in byte order the prefixes under a folder follow
-        // each other, so each folder is judged once.
         let mut trail: Vec<(PathBuf, Option<Frame>)> = Vec::new();
         for prefix in rules.matcher.static_prefixes() {
             let mut frame = Frame {
@@ -252,8 +244,6 @@ impl Walk {
             let Ok(text) = std::str::from_utf8(&prefix) else {
                 continue;
             };
-            // No walk from `base` reaches a `..`, `.` or empty part. On
-            // Windows `\` splits too, as a listing never holds `a\b`.
             let parts: Vec<&str> = text.split(path::is_separator).collect();
             if parts
                 .iter()
@@ -275,10 +265,6 @@ impl Walk {
                     trail.truncate(i);
                     trail.push((path.clone(), None));
                 }
-                // APFS opens an NFC spelling of a name stored NFD; Win32
-                // drops a trailing `.` or space, opens device names as
-                // devices and `C:` as a drive; NTFS opens a long name by its
-                // 8.3 short name.
                 let opens_another =
                     !name.is_ascii() || (cfg!(windows) && win32_rewrites(name.as_bytes()));
                 if opens_another && !listed(&mut listings, &frame.absolute, name) {
@@ -314,7 +300,6 @@ impl Walk {
                 }
             }
         }
-        // Popped: the first seed walks first (WALKER_SPEC §6.2).
         self.seed_results.reverse();
         self.stack.reverse();
     }
