@@ -8,13 +8,13 @@
 // `caseInsensitive` and `followSymlinks`.
 //
 // A reference written from WALKER_SPEC answers each walk: it lists the whole
-// tree with plain fs calls, no seeding and no pruning, and keeps what
-// `is_match` takes on the path while no ignore entry takes the path or a
-// folder above it. Checked: no path twice; nothing the reference leaves
-// out, nothing it keeps missing, except where the spec lets a seed and a
-// walk differ (§7 Case, §9.4); an error only at or below the locked
-// folder, and one whenever a kept file lies past it; Rust walks on after an
-// error; sync, async and Rust agree.
+// tree with plain fs calls, no seeding and no pruning, takes out each entry
+// an ignore entry matches with everything below it, and keeps what
+// `is_match` takes on the path. Checked: no path twice; nothing the
+// reference leaves out, nothing it keeps missing, except where the spec
+// lets a seed and a walk differ (§7 Case, §9.4); an error only at or below
+// the locked folder, and one whenever a kept file lies past it; Rust walks
+// on after an error; sync, async and Rust agree.
 //
 //   node scripts/fuzz-walk.mjs                     # 20 trees × 60 walks, seed 1
 //   node scripts/fuzz-walk.mjs --seed 7 --trees 300
@@ -318,26 +318,31 @@ function rules(c) {
   };
 }
 
-function hidden(r, rel) {
-  if (!r.ignore) return false;
-  if (r.ignore.match(rel)) return true;
-  const segs = rel.split("/");
-  for (let i = 1; i < segs.length; i++) {
-    const above = segs.slice(0, i).join("/");
-    if (r.ignore.match(above) || r.ignore.match(above + "/")) return true;
-  }
-  return false;
+// WALKER_SPEC §3.2: the tree as if each ignored entry, with everything
+// below it, were not there; a folder is asked about with a `/` as well.
+// A snapshot lists a folder before what is in it.
+function prune(r, nodes) {
+  if (!r.ignore) return nodes;
+  const gone = new Set();
+  return nodes.filter((n) => {
+    const parent = n.rel.slice(0, Math.max(0, n.rel.lastIndexOf("/")));
+    const out =
+      gone.has(parent) ||
+      r.ignore.match(n.rel) ||
+      (n.kind === "dir" && r.ignore.match(n.rel + "/"));
+    if (out) gone.add(n.rel);
+    return !out;
+  });
 }
 
 function select(r, nodes) {
   const files = new Set();
   const dirs = new Set();
-  for (const n of nodes) {
-    if (hidden(r, n.rel)) continue;
+  for (const n of prune(r, nodes)) {
     if (n.kind === "file") {
       if (r.files?.match(n.rel)) files.add(n.rel);
-    } else if (!r.ignore?.match(n.rel + "/")) {
-      if (r.all?.match(n.rel) || r.dirsOnly?.match(n.rel + "/")) dirs.add(n.rel);
+    } else if (r.all?.match(n.rel) || r.dirsOnly?.match(n.rel + "/")) {
+      dirs.add(n.rel);
     }
   }
   return { files, dirs };
@@ -391,6 +396,10 @@ function genCase(t) {
           "**/x.txt",
           "**/" + pick(DN) + "/",
           someFile(),
+          anyDir() + "/*",
+          anyDir() + "/?*",
+          someFile() + "/",
+          t.links.length ? pick(t.links) + pick(["", "/"]) : someFile(),
         ]),
       )
     : [];
@@ -570,8 +579,8 @@ async function fuzzTree(k) {
       const want = select(rule, nodes);
       const wantOpen = select(rule, all);
       const tops = routes(nodes);
-      const unreadable = nodes
-        .filter((n) => n.unreadable && !hidden(rule, n.rel) && !rule.ignore?.match(n.rel + "/"))
+      const unreadable = prune(rule, nodes)
+        .filter((n) => n.unreadable)
         .map((n) => n.rel);
       const seen = new Set(open.get("follow").map((n) => n.rel));
       const seenFolded = new Set(open.get("follow").map((n) => fold(n.rel)));

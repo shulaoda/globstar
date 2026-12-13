@@ -615,7 +615,7 @@ For a pattern `P` and a directory path `d`, `match_dir(P, d)` answers three ques
 
 The third implies the second.
 
-`d` is the directory's path, written without a trailing `/`. A pattern can also name a directory with one (`src/`, `**/node_modules/`), and `d · "/"` is a string of its own. `match_dir` does not answer for it; `is_match(P, d · "/")` does. The two are kept apart because uses read `d · "/"` differently. `*` and `**` match the empty string, so `src/*` and `src/**` both match `src/`. A consumer that selects directories does not take `src` for `src/*`, which names what is inside it, while one that ignores paths skips `src` whole for `src/**`.
+`d` is the directory's path, written without a trailing `/`. A pattern can also name a directory with one (`src/`, `**/node_modules/`), and `d · "/"` is a string of its own. `match_dir` does not answer for it; `is_match(P, d · "/")` does. The two are kept apart because uses read `d · "/"` differently. `*` and `**` match the empty string, so `src/*` and `src/**` both match `src/`. A consumer that selects directories does not take `src` for `src/*`, which names what is inside it, while one that ignores paths skips `src` whole for `src/*` and `src/**` alike.
 
 | Result               | `matches` | `may_match_below` | `matches_all_below` |
 | -------------------- | --------- | ----------------- | ------------------- |
