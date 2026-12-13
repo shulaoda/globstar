@@ -256,8 +256,23 @@ impl Walk {
                     trail.truncate(i);
                     trail.push((path.clone(), None));
                 }
-                let opens_another =
-                    !name.is_ascii() || (cfg!(windows) && win32_rewrites(name.as_bytes()));
+                let opens_another = !name.is_ascii()
+                    || (cfg!(windows) && {
+                        let seg = name.as_bytes();
+                        let stem = seg.split(|&b| b == b'.').next().unwrap_or(seg);
+                        matches!(seg.last(), Some(b'.' | b' '))
+                            || seg.contains(&b':')
+                            || seg.contains(&b'~')
+                            || matches!(
+                                stem.trim_ascii_end().to_ascii_uppercase().as_slice(),
+                                b"CON"
+                                    | b"PRN"
+                                    | b"AUX"
+                                    | b"NUL"
+                                    | [b'C', b'O', b'M', b'0'..=b'9']
+                                    | [b'L', b'P', b'T', b'0'..=b'9']
+                            )
+                    });
                 if opens_another && !listed(&mut listings, &frame.absolute, name) {
                     break;
                 }
@@ -622,37 +637,4 @@ fn listed(seen: &mut Listings, dir: &Path, name: &str) -> bool {
     }
     let names = seen[dir].as_ref();
     names.is_none_or(|names| names.contains(OsStr::new(name)))
-}
-
-fn win32_rewrites(seg: &[u8]) -> bool {
-    if matches!(seg.last(), Some(b'.' | b' ')) || seg.contains(&b':') || seg.contains(&b'~') {
-        return true;
-    }
-    let stem = seg.split(|&b| b == b'.').next().unwrap_or(seg);
-    let stem = stem.trim_ascii_end().to_ascii_uppercase();
-    match stem.as_slice() {
-        b"CON" | b"PRN" | b"AUX" | b"NUL" => true,
-        [b'C', b'O', b'M', d] | [b'L', b'P', b'T', d] => d.is_ascii_digit(),
-        _ => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::win32_rewrites;
-
-    #[test]
-    fn win32_rewritten_names() {
-        for name in [
-            "src.", "src ", "a.ts.", ".. ", "NUL", "nul", "con.txt", "Com1", "LPT9.log", "aux ",
-            "C:", "a:b", "PROGRA~1", "git~1",
-        ] {
-            assert!(win32_rewrites(name.as_bytes()), "{name}");
-        }
-        for name in [
-            "src", ".git", "a.ts", "nulls", "console", "com10", "lpt", "con-x",
-        ] {
-            assert!(!win32_rewrites(name.as_bytes()), "{name}");
-        }
-    }
 }

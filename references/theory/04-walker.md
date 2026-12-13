@@ -59,7 +59,7 @@ The Rust walker seeds on the first `next()`, so the seeds see the tree the walk 
 
 ### 3.1 Names that open another entry
 
-A name reaches an entry its directory lists under another spelling on a filesystem that ignores Unicode normalization (APFS opens an NFC spelling of a name stored NFD) and under Win32 for a name it rewrites: one that ends in `.` or a space, a device name (`CON`, `PRN`, `AUX`, `NUL`, `COMn`, `LPTn`, with any extension), one that holds a `:`, or one that holds a `~` (NTFS opens a long name by its 8.3 short name, `NODE_M~1`). Such a segment is accepted only when the directory lists it as written (`listed`, `win32_rewrites`); a directory that cannot be read leaves the decision to the `lstat`.
+A name reaches an entry its directory lists under another spelling on a filesystem that ignores Unicode normalization (APFS opens an NFC spelling of a name stored NFD) and under Win32 for a name it rewrites: one that ends in `.` or a space, a device name (`CON`, `PRN`, `AUX`, `NUL`, `COMn`, `LPTn`, with any extension), one that holds a `:`, or one that holds a `~` (NTFS opens a long name by its 8.3 short name, `NODE_M~1`). Such a segment is accepted only when the directory lists it as written (`listed`); a directory that cannot be read leaves the decision to the `lstat`.
 
 **Proposition 1 (seeding is invisible).** The files a seeded walk returns are the files a walk from the base returns, unless the filesystem opens a prefix's spelling as an entry of another case (WALKER_SPEC §7, Case) or permissions and path length differ (WALKER_SPEC §9.4).
 
@@ -133,9 +133,9 @@ The walk reads each directory it enters once per route to it, and makes one `sta
 | ------------------------------------------------------------------------------------------------ | -------------------------------------- |
 | `Walk`, `Frame`, `Reading`, `Rules::judge`, `Rules::visit`, `init_from_prefixes`, `read_next`     | `crates/globstar-walk/src/lib.rs`      |
 | `normalize_pattern`, `compile_union`, `check_length`                                             | `crates/globstar-walk/src/lib.rs`      |
-| `Links`, `Link`, `link_to_descend`, `listed`, `win32_rewrites`, `nothing_there`                     | `crates/globstar-walk/src/lib.rs`      |
+| `Links`, `Link`, `link_to_descend`, `listed`, `nothing_there`                     | `crates/globstar-walk/src/lib.rs`      |
 | `WalkOptions`, `DirEntry`, `WalkError`                                                            | `options.rs`, `entry.rs`, `error.rs`   |
 | `glob`, `globSync`, `prepare`, `initFromPrefixes`, `processDirents`                               | `packages/globstar-walk/src/walk.js`   |
 | `compileUnion`, `checkLength`, `listing`, `readEachEntry`                                         | `packages/globstar-walk/src/walk.js`   |
 | `normalizeOptions`, `normalizePattern`, `splitBangs`                                              | `packages/globstar-walk/src/options.js` |
-| `linkToDescend`, `realpath`, `listed`, `win32Rewrites`, `withSep`                                 | `packages/globstar-walk/src/walk.js`   |
+| `linkToDescend`, `realpath`, `listed`, `withSep`                                 | `packages/globstar-walk/src/walk.js`   |

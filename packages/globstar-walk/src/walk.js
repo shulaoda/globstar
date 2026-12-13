@@ -177,7 +177,11 @@ function initFromPrefixes(ctx) {
         trail.length = i;
         trail.push([abs, undefined]);
       }
-      const opensAnother = /[\u0080-\uffff]/.test(name) || (WINDOWS && win32Rewrites(name));
+      const opensAnother =
+        /[\u0080-\uffff]/.test(name) ||
+        (WINDOWS &&
+          (/[. ]$|[:~]/.test(name) ||
+            /^(?:CON|PRN|AUX|NUL|COM\d|LPT\d)[ \t\n\f\r]*$/i.test(name.split(".", 1)[0])));
       if (opensAnother && !listed(listings, frame.absolute, name)) break;
       let entry;
       try {
@@ -373,11 +377,6 @@ function listed(seen, dir, name) {
     seen.set(dir, names);
   }
   return names === null || names.has(name);
-}
-
-function win32Rewrites(name) {
-  if (name.endsWith(".") || name.endsWith(" ") || /[:~]/.test(name)) return true;
-  return /^(?:CON|PRN|AUX|NUL|COM\d|LPT\d)[ \t\n\f\r]*$/i.test(name.split(".", 1)[0]);
 }
 
 function withSep(parent) {
