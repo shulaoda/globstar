@@ -94,7 +94,6 @@ impl Walk {
             .dot(opts.dot)
             .case_insensitive(opts.case_insensitive);
 
-        // (written, normalized): an error names the pattern as written.
         let mut positives: Vec<(String, String)> = Vec::new();
         let mut negatives: Vec<(String, String)> = Vec::new();
         for pattern in patterns {
@@ -463,11 +462,8 @@ impl Iterator for Walk {
     }
 }
 
-// After the first `None`, `stack`, `reading` and `seed_results` stay empty.
 impl std::iter::FusedIterator for Walk {}
 
-// WALKER_SPEC §4.3, on what follows the `bangs` leading `!`s. The written
-// `""` stays, for the core to refuse.
 fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkError> {
     let rest = &raw[bangs..];
     if rest.starts_with('/') {
