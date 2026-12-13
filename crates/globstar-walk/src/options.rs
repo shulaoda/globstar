@@ -1,5 +1,4 @@
-use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Options of a [`Walk`](crate::Walk):
 ///
@@ -65,43 +64,8 @@ impl WalkOptions {
     }
 }
 
-impl From<&str> for WalkOptions {
-    fn from(base: &str) -> Self {
-        Self::new(base)
-    }
-}
-impl From<String> for WalkOptions {
-    fn from(base: String) -> Self {
-        Self::new(base)
-    }
-}
-impl From<&Path> for WalkOptions {
-    fn from(base: &Path) -> Self {
-        Self::new(base)
-    }
-}
-impl From<PathBuf> for WalkOptions {
-    fn from(base: PathBuf) -> Self {
-        Self::new(base)
-    }
-}
-impl From<&PathBuf> for WalkOptions {
-    fn from(base: &PathBuf) -> Self {
-        Self::new(base.as_path())
-    }
-}
-impl From<&String> for WalkOptions {
-    fn from(base: &String) -> Self {
-        Self::new(base.as_str())
-    }
-}
-impl From<&OsStr> for WalkOptions {
-    fn from(base: &OsStr) -> Self {
-        Self::new(base)
-    }
-}
-impl From<OsString> for WalkOptions {
-    fn from(base: OsString) -> Self {
+impl<P: Into<PathBuf>> From<P> for WalkOptions {
+    fn from(base: P) -> Self {
         Self::new(base)
     }
 }
