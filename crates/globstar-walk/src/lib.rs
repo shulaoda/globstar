@@ -473,24 +473,32 @@ fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkErro
     if rest.starts_with('/') {
         return Err(refused(raw, "cannot start with `/`"));
     }
-    let mut segs: Vec<&str> = Vec::new();
+    let mut out = String::with_capacity(rest.len());
     for seg in rest.split('/') {
         match seg {
             "" | "." => {}
-            ".." => match segs.pop() {
-                None => return Err(refused(raw, "cannot go above `base`")),
-                Some(name) if name.contains(['*', '?', '[', ']', '{', '}', '\\']) => {
+            ".." => {
+                let start = out.rfind('/').map_or(0, |i| i + 1);
+                let name = &out[start..];
+                if name.is_empty() {
+                    return Err(refused(raw, "cannot go above `base`"));
+                }
+                if name.contains(['*', '?', '[', ']', '{', '}', '\\']) {
                     return Err(refused(raw, "`..` must follow a name without wildcards"));
                 }
-                Some(_) => {}
-            },
-            _ => segs.push(seg),
+                out.truncate(start.saturating_sub(1));
+            }
+            _ => {
+                if !out.is_empty() {
+                    out.push('/');
+                }
+                out.push_str(seg);
+            }
         }
     }
-    if segs.is_empty() {
+    if out.is_empty() {
         return Ok(rest.is_empty().then(String::new));
     }
-    let mut out = segs.join("/");
     if rest.ends_with('/') || rest.ends_with("/.") || rest.ends_with("/..") {
         out.push('/');
     }
