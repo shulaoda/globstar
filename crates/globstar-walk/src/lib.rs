@@ -111,14 +111,6 @@ impl Walk {
             }
         }
 
-        let matcher = compile_union(&positives, compile_opts)?;
-        let folders: Vec<_> = positives
-            .iter()
-            .filter(|(_, body)| body.ends_with('/'))
-            .cloned()
-            .collect();
-        let dir_only = compile_union(&folders, compile_opts)?;
-        let mut ignore_patterns: Vec<(String, String)> = Vec::new();
         for raw in &opts.ignore {
             check_length(raw)?;
             if raw.starts_with('!') {
@@ -127,36 +119,80 @@ impl Walk {
             let Some(body) = normalize_pattern(raw, 0)? else {
                 continue;
             };
-            ignore_patterns.push((raw.clone(), body));
+            negatives.push((raw.clone(), body));
         }
-        ignore_patterns.extend(negatives);
-        let ignore = compile_union(&ignore_patterns, compile_opts)?;
+
+        let folders = positives
+            .iter()
+            .filter(|(_, body)| body.ends_with('/'))
+            .cloned()
+            .collect::<Vec<_>>();
+
+        let matcher = compile_union(&positives, compile_opts)?;
+        let dir_only = compile_union(&folders, compile_opts)?;
+        let ignore = compile_union(&negatives, compile_opts)?;
+        let named = if opts.follow_links {
+            None
+        } else {
+            let mut paths = Vec::new();
+            for (raw, body) in &positives {
+                let Ok(glob) = Glob::new_with(body, compile_opts) else {
+                    continue;
+                };
+                for prefix in glob.static_prefixes() {
+                    let Ok(prefix) = String::from_utf8(prefix) else {
+                        continue;
+                    };
+                    let mut literal = String::with_capacity(prefix.len());
+                    for (i, c) in prefix.char_indices() {
+                        if matches!(c, '*' | '?' | '\\' | '[' | '{') || (c == '!' && i == 0) {
+                            literal.push('\\');
+                        }
+                        literal.push(c);
+                    }
+                    let ends = literal.match_indices('/').map(|(i, _)| i);
+                    for end in ends.chain([literal.len()]).filter(|&end| end > 0) {
+                        paths.push((raw.clone(), literal[..end].to_string()));
+                    }
+                }
+            }
+            compile_union(&paths, compile_opts)?
+        };
+
         let given: &Path = if opts.base.as_os_str().is_empty() {
             Path::new(".")
         } else {
             &opts.base
         };
         let base = path::absolute(given)
-            .map(|p| lexical(&p))
+            .map(|p| {
+                let mut out = PathBuf::new();
+                for comp in p.components() {
+                    match comp {
+                        path::Component::CurDir => {}
+                        path::Component::ParentDir => {
+                            out.pop();
+                        }
+                        comp => out.push(comp),
+                    }
+                }
+                out
+            })
             .map_err(|source| WalkError::Io {
                 path: opts.base.clone(),
                 source,
             })?;
-        let named = if opts.follow_links {
-            None
-        } else {
-            compile_union(&named_paths(&positives, compile_opts), compile_opts)?
-        };
         let bytes = base.as_os_str().as_encoded_bytes();
         let rel_start =
             bytes.len() + usize::from(!bytes.last().is_some_and(|&b| path::is_separator(b.into())));
+
         let rules = matcher.map(|matcher| Rules {
             matcher,
+            named,
             ignore,
             dir_only,
-            follow_links: opts.follow_links,
-            named,
             rel_start,
+            follow_links: opts.follow_links,
         });
         Ok(Self {
             rules,
@@ -532,55 +568,25 @@ fn compile_union(
     if patterns.is_empty() {
         return Ok(None);
     }
-    let glob = Glob::union_with(patterns.iter().map(|(_, body)| body), opts);
-    glob.map(Some).map_err(|e| {
-        let (index, source) = match e {
-            GlobError::InMember { index, error } => (index, *error),
-            e => (0, e),
-        };
-        let (raw, body) = &patterns[index];
-        let mut reason = source.to_string();
-        if raw != body {
-            reason = format!("{reason} (read as '{body}')");
-        }
-        WalkError::InvalidPattern {
-            pattern: raw.clone(),
-            reason,
-            source: Some(source),
-        }
-    })
-}
-
-// Each pattern's own static prefixes and the folders on the way: the
-// union's drop a prefix that a shorter one covers.
-fn named_paths(patterns: &[(String, String)], opts: CompileOptions) -> Vec<(String, String)> {
-    let mut named = Vec::new();
-    for (raw, body) in patterns {
-        // It compiles: the union of the patterns did.
-        let Ok(glob) = Glob::new_with(body, opts) else {
-            continue;
-        };
-        for prefix in glob.static_prefixes() {
-            let Ok(prefix) = String::from_utf8(prefix) else {
-                continue;
+    Glob::union_with(patterns.iter().map(|(_, body)| body), opts)
+        .map(Some)
+        .map_err(|e| {
+            let (index, source) = match e {
+                GlobError::InMember { index, error } => (index, *error),
+                e => (0, e),
             };
-            // Escaped as a pattern of its own, where `,` `]` `}` are plain
-            // (GLOB_SPEC §4.1): `escape` escapes them for a brace too, and so
-            // could double a path past the length limit.
-            let mut literal = String::with_capacity(prefix.len());
-            for (i, c) in prefix.char_indices() {
-                if matches!(c, '*' | '?' | '\\' | '[' | '{') || (c == '!' && i == 0) {
-                    literal.push('\\');
-                }
-                literal.push(c);
+            let (raw, body) = &patterns[index];
+            let reason = if raw == body {
+                source.to_string()
+            } else {
+                format!("{source} (read as '{body}')")
+            };
+            WalkError::InvalidPattern {
+                pattern: raw.clone(),
+                reason,
+                source: Some(source),
             }
-            let ends = literal.match_indices('/').map(|(i, _)| i);
-            for end in ends.chain([literal.len()]).filter(|&end| end > 0) {
-                named.push((raw.clone(), literal[..end].to_string()));
-            }
-        }
-    }
-    named
+        })
 }
 
 fn folder_matches(glob: Option<&Glob>, rel: &mut Vec<u8>) -> bool {
@@ -665,21 +671,6 @@ fn win32_rewrites(seg: &[u8]) -> bool {
         [b'C', b'O', b'M', d] | [b'L', b'P', b'T', d] => d.is_ascii_digit(),
         _ => false,
     }
-}
-
-// As Node's `path.resolve`: `..` at the root stays at the root.
-fn lexical(p: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for comp in p.components() {
-        match comp {
-            path::Component::CurDir => {}
-            path::Component::ParentDir => {
-                out.pop();
-            }
-            comp => out.push(comp),
-        }
-    }
-    out
 }
 
 #[cfg(test)]

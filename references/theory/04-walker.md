@@ -27,7 +27,7 @@ The unit of work is a *frame*: a directory's absolute path, its path relative to
 
 **Compilation** (`compile_union`). The positive set, then the ignore set, each as one union; an ignore entry that starts with `!` after normalization is refused. A member that does not compile is reported as the caller wrote it, with the matcher's error (`InMember` names the member of a union) and, when normalization changed the member, a note naming the text the error's offsets refer to. The base is resolved and validated before the empty-positive-set return, so a bad base is reported whatever the patterns.
 
-**The base.** `path.resolve` in JS; `std::path::absolute` followed by a textual removal of `.` and `..` in Rust (`lexical`), so that both runtimes resolve one base string to one directory without consulting the filesystem.
+**The base.** `path.resolve` in JS; `std::path::absolute` followed by a textual removal of `.` and `..` in Rust, so that both runtimes resolve one base string to one directory without consulting the filesystem.
 
 ## 3. Seeding
 
@@ -135,7 +135,7 @@ The walk reads each directory it enters once per route to it, and makes one `sta
 | Symbol                                                                                           | File                                   |
 | ------------------------------------------------------------------------------------------------ | -------------------------------------- |
 | `Walk`, `Frame`, `Reading`, `Rules::judge`, `Rules::visit`, `init_from_prefixes`, `read_next`     | `crates/globstar-walk/src/lib.rs`      |
-| `normalize_pattern`, `compile_union`, `check_length`, `lexical`                                  | `crates/globstar-walk/src/lib.rs`      |
+| `normalize_pattern`, `compile_union`, `check_length`                                             | `crates/globstar-walk/src/lib.rs`      |
 | `Links`, `Link`, `link_to_descend`, `listed`, `win32_rewrites`, `nothing_there`                     | `crates/globstar-walk/src/lib.rs`      |
 | `WalkOptions`, `DirEntry`, `WalkError`                                                            | `options.rs`, `entry.rs`, `error.rs`   |
 | `glob`, `globSync`, `prepare`, `initFromPrefixes`, `processDirents`                               | `packages/globstar-walk/src/walk.js`   |

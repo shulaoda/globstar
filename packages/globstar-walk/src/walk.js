@@ -90,10 +90,6 @@ function prepare(patterns, optsInput) {
     (split.bangs & 1 ? negatives : positives).push({ raw, body: split.body });
   }
 
-  let matcher = compileUnion(positives, matcherOpts);
-  const files = positives.filter((p) => !p.body.endsWith("/"));
-  if (files.length < positives.length) matcher = compileUnion(files, matcherOpts);
-  const ignorePatterns = [];
   for (const raw of opts.ignore) {
     checkLength(raw);
     if (raw.startsWith("!")) {
@@ -107,10 +103,27 @@ function prepare(patterns, optsInput) {
     if (n.refused) {
       throw new WalkError("InvalidPattern", { pattern: raw, reason: REFUSED[n.refused] });
     }
-    ignorePatterns.push({ raw, body: n.body });
+    negatives.push({ raw, body: n.body });
   }
-  for (const n of negatives) ignorePatterns.push(n);
-  const ignore = compileUnion(ignorePatterns, matcherOpts);
+
+  let matcher = compileUnion(positives, matcherOpts);
+  const files = positives.filter((p) => !p.body.endsWith("/"));
+  if (files.length < positives.length) matcher = compileUnion(files, matcherOpts);
+  const ignore = compileUnion(negatives, matcherOpts);
+  let named = null;
+  if (!opts.followSymlinks) {
+    const paths = [];
+    for (const { raw, body } of positives) {
+      for (const bytes of compileMatcher(body, matcherOpts).staticPrefixes()) {
+        const prefix = Buffer.from(bytes)
+          .toString()
+          .replace(/^!|[*?\\[{]/g, "\\$&");
+        const ends = [...prefix.matchAll(/\//g)].map((m) => m.index).concat(prefix.length);
+        for (const end of ends) if (end > 0) paths.push({ raw, body: prefix.slice(0, end) });
+      }
+    }
+    named = compileUnion(paths, matcherOpts);
+  }
 
   let cwd;
   let cwdStat;
@@ -134,9 +147,7 @@ function prepare(patterns, optsInput) {
     cwd,
     followSymlinks: opts.followSymlinks,
     absolute: opts.absolute,
-    named: opts.followSymlinks
-      ? null
-      : compileUnion(namedPaths(positives, matcherOpts), matcherOpts),
+    named,
     seedFrames: [],
     seedResults: [],
   };
@@ -228,20 +239,6 @@ function processDirents(ctx, dirents, frame, results, descend) {
     }
     descend.push({ absolute: childAbs, relative: childRel, links: childLinks });
   }
-}
-
-function namedPaths(positives, opts) {
-  const named = [];
-  for (const { raw, body } of positives) {
-    for (const bytes of compileMatcher(body, opts).staticPrefixes()) {
-      const prefix = Buffer.from(bytes)
-        .toString()
-        .replace(/^!|[*?\\[{]/g, "\\$&");
-      const ends = [...prefix.matchAll(/\//g)].map((m) => m.index).concat(prefix.length);
-      for (const end of ends) if (end > 0) named.push({ raw, body: prefix.slice(0, end) });
-    }
-  }
-  return named;
 }
 
 function linkToDescend(links, abs, stat) {
