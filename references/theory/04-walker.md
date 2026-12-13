@@ -124,7 +124,7 @@ The cycle test bounds each route down, not the walk: a directory that links reac
 
 ## 8. Paths
 
-A child's absolute path is its parent's with one separator and the name (`join`, `with_sep`): no normalization, since only listed names and the guarded segments of §3 are appended to the resolved base. The JS walker inserts `/`, or `\` under a verbatim Windows path (`\\?\C:\…`), and nothing after a parent that already ends in a separator; the Rust walker lets `PathBuf::push` insert the platform's separator. Relative paths are built with `/` in both, so the matcher sees one spelling on every platform. The same string is the output: the JS walker's default result, and in Rust a copy kept in each `DirEntry` (`relative()`), one small allocation per yielded entry.
+A child's absolute path is its parent's with one separator and the name (`join`, `with_sep`): no normalization, since only listed names and the guarded segments of §3 are appended to the resolved base. The JS walker inserts `/`, or `\` under a verbatim Windows path (`\\?\C:\…`), and nothing after a parent that already ends in a separator; the Rust walker lets `PathBuf::push` insert the platform's separator. Relative paths are built with `/` in both, so the matcher sees one spelling on every platform. The same string is the output: the JS walker's default result. In Rust it is the tail of the entry's absolute path, which every yielded path has after `base` and one separator: a `DirEntry` keeps that offset, and `relative()` borrows the tail, copying it only on Windows, where the separators in it are `\` and turn into `/`.
 
 ## 9. Complexity
 

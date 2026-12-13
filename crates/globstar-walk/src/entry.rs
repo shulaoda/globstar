@@ -1,14 +1,16 @@
+use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// An entry [`Walk`](crate::Walk) yielded: its absolute path, its path
-/// below `base`, the [`FileType`](std::fs::FileType) the listing gave,
-/// and its depth below `base`.
+/// An entry [`Walk`](crate::Walk) yielded: its absolute path, the
+/// [`FileType`](std::fs::FileType) the listing gave, and its depth below
+/// `base`.
 #[derive(Debug, Clone)]
 pub struct DirEntry {
     pub(crate) path: PathBuf,
-    pub(crate) relative: Box<str>,
+    /// Where the path below `base` starts in `path`.
+    pub(crate) skip: usize,
     pub(crate) file_type: std::fs::FileType,
     pub(crate) is_dir: bool,
     pub(crate) depth: usize,
@@ -29,9 +31,18 @@ impl DirEntry {
 
     /// The entry's path below `base`, `/`-separated on every platform:
     /// the text the patterns matched (`src/a.ts`). It never starts with
-    /// `./` or `../`, since no walked path leaves `base`.
-    pub fn relative(&self) -> &str {
-        &self.relative
+    /// `./` or `../`, since no walked path leaves `base`. Borrowed from
+    /// the end of [`path`](Self::path); copied only on Windows, when it
+    /// holds more than one name, to turn its `\` separators into `/`.
+    pub fn relative(&self) -> Cow<'_, str> {
+        let below = &self.path.as_os_str().as_encoded_bytes()[self.skip..];
+        // Only names that are UTF-8 are walked (WALKER_SPEC §6.1).
+        let below = std::str::from_utf8(below).expect("a walked path is UTF-8 below base");
+        if cfg!(windows) && below.contains('\\') {
+            Cow::Owned(below.replace('\\', "/"))
+        } else {
+            Cow::Borrowed(below)
+        }
     }
 
     /// The last component of the path; the whole path when it has none

@@ -123,7 +123,7 @@ pub struct Walk {
     /// The seeds' entries and errors, popped, so stored in reverse.
     ready: Vec<Result<DirEntry, WalkError>>,
     /// Scratch: the relative path of the entry being judged.
-    rel: String,
+    rel: Vec<u8>,
 }
 
 /// A folder being read: its entries stream out as `read_dir` yields
@@ -141,7 +141,7 @@ struct Reading {
 struct Frame {
     absolute: PathBuf,
     /// From `base`, with `/`; empty for `base` itself.
-    relative: String,
+    relative: Vec<u8>,
     /// `base` is 0.
     depth: usize,
     links: Links,
@@ -184,6 +184,9 @@ struct Rules {
     /// Without `follow_links`, the paths the patterns spell out, where a
     /// link is still read through (WALKER_SPEC §10).
     named: Option<Glob>,
+    /// The length of `base` and the separator after it, which every
+    /// yielded path starts with.
+    skip: usize,
 }
 
 /// An entry as its folder lists it.
@@ -283,12 +286,16 @@ impl Walk {
         } else {
             compile_union(&named_paths(&positives, compile_opts), compile_opts)?
         };
+        let bytes = base.as_os_str().as_encoded_bytes();
+        let skip =
+            bytes.len() + usize::from(!bytes.last().is_some_and(|&b| path::is_separator(b.into())));
         let rules = matcher.map(|matcher| Rules {
             matcher,
             ignore,
             dirs,
             follow_links: opts.follow_links,
             named,
+            skip,
         });
         Ok(Self {
             rules,
@@ -297,7 +304,7 @@ impl Walk {
             stack: Vec::new(),
             reading: None,
             ready: Vec::new(),
-            rel: String::new(),
+            rel: Vec::new(),
         })
     }
 
@@ -353,7 +360,7 @@ impl Walk {
         for prefix in rules.matcher.static_prefixes() {
             let mut frame = Frame {
                 absolute: self.base.clone(),
-                relative: String::new(),
+                relative: Vec::new(),
                 depth: 0,
                 links: Links::default(),
             };
@@ -451,7 +458,7 @@ impl Rules {
         &self,
         entry: io::Result<fs::DirEntry>,
         frame: &Frame,
-        rel: &mut String,
+        rel: &mut Vec<u8>,
         children: &mut Vec<Frame>,
     ) -> Result<Option<DirEntry>, WalkError> {
         // An error names the folder being read.
@@ -484,7 +491,7 @@ impl Rules {
         &self,
         frame: &Frame,
         listed: Listed,
-        rel: &mut String,
+        rel: &mut Vec<u8>,
         children: &mut Vec<Frame>,
     ) -> Option<DirEntry> {
         let Listed {
@@ -493,31 +500,22 @@ impl Rules {
         // A name that is not UTF-8 is skipped (WALKER_SPEC §6.1).
         let text = name.to_str()?;
         rel.clear();
-        rel.push_str(&frame.relative);
+        rel.extend_from_slice(&frame.relative);
         if !frame.relative.is_empty() {
-            rel.push('/');
+            rel.push(b'/');
         }
-        rel.push_str(text);
+        rel.extend_from_slice(text.as_bytes());
 
         // Before any stat: an ignored symlink costs no resolution.
-        if self
-            .ignore
-            .as_ref()
-            .is_some_and(|ig| ig.is_match(rel.as_bytes()))
-        {
+        if self.ignore.as_ref().is_some_and(|ig| ig.is_match(rel)) {
             return None;
         }
         let path = || join(&frame.absolute, name);
         // A symlink read through takes its target's type; one not read
         // through, or that resolves to nothing, stays a link, yielded like
         // a file.
-        let reads_through = || {
-            self.follow_links
-                || self
-                    .named
-                    .as_ref()
-                    .is_some_and(|n| n.is_match(rel.as_bytes()))
-        };
+        let reads_through =
+            || self.follow_links || self.named.as_ref().is_some_and(|n| n.is_match(rel));
         let target = (file_type.is_symlink() && reads_through())
             .then(|| fs::metadata(path()).ok())
             .flatten();
@@ -526,9 +524,9 @@ impl Rules {
             return None;
         }
         let depth = frame.depth + 1;
-        let entry = |path, relative: &str| DirEntry {
+        let entry = |path| DirEntry {
             path,
-            relative: relative.into(),
+            skip: self.skip,
             file_type,
             is_dir: typed.is_dir(),
             depth,
@@ -536,19 +534,16 @@ impl Rules {
             metadata: listed.metadata.clone(),
         };
         if !typed.is_dir() {
-            return self
-                .matcher
-                .is_match(rel.as_bytes())
-                .then(|| entry(path(), rel));
+            return self.matcher.is_match(rel).then(|| entry(path()));
         }
         // Asked with its `/`, a folder is pruned by an ignore entry that
         // matches it so, as `d/`, `d/**` and `d/*` do (WALKER_SPEC §3.2).
         if folder_matches(self.ignore.as_ref(), rel) {
             return None;
         }
-        let dir_match = self.matcher.match_dir(rel.as_bytes());
-        let emitted = (dir_match.matches() || folder_matches(self.dirs.as_ref(), rel))
-            .then(|| entry(path(), rel));
+        let dir_match = self.matcher.match_dir(rel);
+        let emitted =
+            (dir_match.matches() || folder_matches(self.dirs.as_ref(), rel)).then(|| entry(path()));
         if !dir_match.may_match_below() {
             return emitted;
         }
@@ -755,10 +750,10 @@ fn named_paths(patterns: &[(String, String)], opts: CompileOptions) -> Vec<(Stri
 }
 
 /// Does `glob` match the folder `rel`, asked with its `/`?
-fn folder_matches(glob: Option<&Glob>, rel: &mut String) -> bool {
+fn folder_matches(glob: Option<&Glob>, rel: &mut Vec<u8>) -> bool {
     glob.is_some_and(|g| {
-        rel.push('/');
-        let hit = g.is_match(rel.as_bytes());
+        rel.push(b'/');
+        let hit = g.is_match(rel);
         rel.pop();
         hit
     })

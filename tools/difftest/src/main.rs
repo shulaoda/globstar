@@ -165,7 +165,7 @@ fn walk(cols: &[&str]) -> String {
     let mut out = String::from("ok");
     for item in w {
         let (tag, rel) = match &item {
-            Ok(e) if e.path() != root.join(e.relative()) => {
+            Ok(e) if e.path() != root.join(&*e.relative()) => {
                 return format!("err:relative {} at {}", e.relative(), e.path().display());
             }
             Ok(e) => (
