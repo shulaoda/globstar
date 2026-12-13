@@ -10,7 +10,7 @@ Both need Node 22 or newer.
 ## `@globstar/core` {#globstar-core}
 
 ```js
-import { globstar, compileMatcher, DirMatch, GlobError } from "@globstar/core";
+import { globstar, compileMatcher, escape, DirMatch, GlobError } from "@globstar/core";
 ```
 
 ### `globstar(patterns, options?)`
@@ -64,6 +64,21 @@ interface GlobstarOptions {
 | `caseInsensitive` | `false` | When `true`, the ASCII letters match in either case. Other characters must be the same. |
 
 See [Matching paths](../guide/matching.md#options). An option set to `undefined` keeps its default. An unknown option (`nocase`) or a value that is not a boolean (`"false"`) throws a `TypeError`, so a typo never goes unnoticed.
+
+### `escape(text)`
+
+Returns the pattern that matches `text` and nothing else: a `\` goes before each of `* ? [ ] { } , \` and before a `!` at the start. Use it to put a name or a folder you did not write into a pattern.
+
+```ts
+function escape(text: string): string;
+```
+
+```js
+escape("my[app]"); // "my\\[app\\]"
+globstar(`${escape("my[app]")}/**`)("my[app]/src/a.ts"); // true
+```
+
+Throws a `TypeError` when `text` is not a string. On Windows, where `\` is a separator in a path, each `\` becomes `/`, so a native path goes in as it is. See [Escaping a whole string](../guide/syntax.md#escape).
 
 ### `DirMatch`
 

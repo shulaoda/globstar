@@ -8,7 +8,7 @@ Two crates, both free of `unsafe` code. `globstar` has no dependencies, and `glo
 ## `globstar` {#globstar}
 
 ```rust
-use globstar::{CompileOptions, DirMatch, Glob, GlobError, Matcher};
+use globstar::{CompileOptions, DirMatch, Glob, GlobError, Matcher, escape};
 ```
 
 ### `Glob`
@@ -66,6 +66,22 @@ assert!(!glob.is_match(b".notes.md"));
 | `case_insensitive` | `false` | When `true`, the ASCII letters match in either case. Other bytes must be the same. |
 
 The struct is `#[non_exhaustive]`: build it from `default()` with the two setters. See [Matching paths](../guide/matching.md#options).
+
+### `escape`
+
+```rust
+pub fn escape(text: &str) -> Cow<'_, str>;
+```
+
+Returns the pattern that matches `text` and nothing else: a `\` goes before each of `* ? [ ] { } , \` and before a `!` at the start. Use it to put a name or a folder you did not write into a pattern. When it changes nothing, it returns `text` itself, without a copy.
+
+```rust
+assert_eq!(escape("my[app]"), r"my\[app\]");
+let glob = Glob::new(&format!("{}/**", escape("my[app]")))?;
+assert!(glob.is_match(b"my[app]/src/main.rs"));
+```
+
+On Windows, where `\` is a separator in a path, each `\` becomes `/`, so a native path goes in as it is. See [Escaping a whole string](../guide/syntax.md#escape).
 
 ### `DirMatch`
 

@@ -132,6 +132,27 @@ A `]` or `}` with nothing open is already plain, and so is a `!` anywhere but th
 In a JavaScript string, `\` is an escape too, so the pattern `\*.md` is written `"\\*.md"` (or `` String.raw`\*.md` ``). In Rust, use a raw string: `r"\*.md"`.
 :::
 
+### Escaping a whole string {#escape}
+
+To match a name or a path you did not write, such as a folder from the system, let `escape` add the backslashes. It puts a `\` before `* ? [ ] { } , \` and before a `!` at the start, so the result matches that string and nothing else, even as an item of a brace.
+
+```js
+import { escape, globstar } from "@globstar/core";
+
+const root = "/work/my[app]";
+escape(root); // "/work/my\\[app\\]"
+const inRoot = globstar(`${escape(root)}/**/*.ts`);
+inRoot("/work/my[app]/src/a.ts"); // true
+```
+
+```rust
+let root = "/work/my[app]";
+let glob = Glob::new(&format!("{}/**/*.rs", globstar::escape(root)))?;
+assert!(glob.is_match(b"/work/my[app]/src/main.rs"));
+```
+
+On Windows, `\` is a separator in a path, so `escape` writes each one as `/`, and a native path goes in as it is: `escape("C:\\work\\my[app]")` gives `"C:/work/my\\[app\\]"`.
+
 ## Edge cases
 
 ### Special characters
