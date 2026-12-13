@@ -331,24 +331,33 @@ fn walker_base_locked_to_construct_time_cwd() {
     assert_eq!(paths, [here.join("only_in_t1.rs")]);
 }
 
-// A caller that forwards user input as patterns relies on `base` as a
-// sandbox: a leading `/` is not an absolute path.
+// WALKER_SPEC §4.3: a pattern is relative to `base`, so one that starts
+// with `/` is refused rather than read as `base/...` or as an absolute path.
 #[test]
-fn walker_leading_slash_stays_within_base() {
-    let t_sandbox = TmpTree::new("leading_slash_sandbox", &["x.ts"]);
-    let t_escape = TmpTree::new("leading_slash_escape_target", &["escape_me.ts"]);
-
-    let pattern = format!("{}/*.ts", t_escape.root().display());
-    let got = collect_rel(
-        Walk::new(&pattern, t_sandbox.root()).expect("construct walker"),
-        t_sandbox.root(),
-    );
-
-    assert!(
-        got.is_empty(),
-        "leading `/` in pattern must not let the walker escape opts.base; \
-         escape target's files must not be yielded. got: {got:?}"
-    );
+fn walker_refuses_a_leading_slash() {
+    let t = TmpTree::new("leading_slash", &["x.ts"]);
+    let outside = format!("{}/*.ts", t.root().display());
+    for p in [
+        "/x.ts",
+        "//x.ts",
+        "/",
+        "//",
+        "!/x.ts",
+        "!!/x.ts",
+        outside.as_str(),
+    ] {
+        let err = Walk::from_patterns(["**", p], t.root()).unwrap_err();
+        let (pattern, _, source) = invalid(&err);
+        assert_eq!(pattern, p);
+        assert!(source.is_none());
+        assert!(err.to_string().contains("cannot start with `/`"), "{err}");
+    }
+    let opts = WalkOptions {
+        ignore: vec!["/x.ts".to_string()],
+        ..WalkOptions::new(t.root())
+    };
+    let err = Walk::new("**", opts).unwrap_err();
+    assert_eq!(invalid(&err).0, "/x.ts");
 }
 
 #[test]
@@ -1196,18 +1205,18 @@ fn walker_skips_a_subtree_the_ignore_covers() {
 #[test]
 fn walker_counts_only_the_leading_bangs() {
     let t = TmpTree::new("bang_lead", &["x", "y", "d/z"]);
-    assert_eq!(t.walk(&["**", "!/x"]), set(&["y", "d", "d/z"]));
+    assert_eq!(t.walk(&["**", "!./x"]), set(&["y", "d", "d/z"]));
     assert_eq!(t.walk(&["**", "!./d/**"]), set(&["x", "y"]));
     assert_eq!(t.walk(&["!!x"]), set(&["x"]));
-    assert_eq!(t.walk(&["x", "!.", "!/", "!!/."]), set(&["x"]));
+    assert_eq!(t.walk(&["x", "!.", "!./", "!!./."]), set(&["x"]));
 }
 
-// A `!` that comes after a leading `/` or `./` is refused, not guessed at.
+// A `!` that comes after a leading `./` is refused, not guessed at.
 #[test]
 fn walker_refuses_a_bang_that_does_not_come_first() {
     let t = TmpTree::new("bang_late", &["x"]);
-    let long = "!/".repeat(32_000) + "x";
-    for p in ["/!x", "!/!x", "!./!x", "./!x", long.as_str()] {
+    let long = "!./".repeat(21_000) + "x";
+    for p in ["./!x", "!./!x", ".//!x", long.as_str()] {
         let start = std::time::Instant::now();
         let err = Walk::from_patterns(["**", p], t.root()).unwrap_err();
         assert!(start.elapsed().as_millis() < 500, "{:?}", start.elapsed());
@@ -1219,13 +1228,13 @@ fn walker_refuses_a_bang_that_does_not_come_first() {
 }
 
 // Counted in bytes as written, before the `!` split and normalizing, so a
-// `/` run cannot hide the length, and the message quotes a head only.
+// `./` run cannot hide the length, and the message quotes a head only.
 #[test]
 fn walker_refuses_a_pattern_too_long_as_written() {
     use globstar::error::MAX_PATTERN_LEN;
     let t = TmpTree::new("too_long", &["x"]);
     let huge = format!("/[{}", "a".repeat(1 << 20));
-    let padded = "/".repeat(MAX_PATTERN_LEN) + "x";
+    let padded = "./".repeat(MAX_PATTERN_LEN / 2) + "x";
     let wide = "é".repeat(MAX_PATTERN_LEN / 2) + "x";
     let cases = [
         (&huge, false),
@@ -1252,7 +1261,7 @@ fn walker_refuses_a_pattern_too_long_as_written() {
         assert!(matches!(source, Some(globstar::GlobError::TooLong { .. })));
         assert!(err.to_string().len() < 200, "{err}");
     }
-    let fits = "/".repeat(MAX_PATTERN_LEN - 1) + "x";
+    let fits = "./".repeat(MAX_PATTERN_LEN / 2 - 1) + "x";
     let wide_fits = "é".repeat(MAX_PATTERN_LEN / 2);
     assert_eq!(t.walk(&[&fits, &wide_fits]), set(&["x"]));
     // A named path is written with no escape its pattern lacks: a `,`
@@ -1308,12 +1317,6 @@ fn walker_pattern_error_keeps_its_glob_error() {
         source.downcast_ref::<globstar::GlobError>(),
         Some(globstar::GlobError::InvalidRange { .. })
     ));
-}
-
-#[test]
-fn walker_slash_only_pattern_is_dropped() {
-    let t = TmpTree::new("slash_only", &["a.txt"]);
-    assert_eq!(t.walk(&["*.txt", "//"]), set(&["a.txt"]));
 }
 
 // WALKER_SPEC §7: a seed reaches only what a root walk lists, under the

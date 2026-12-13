@@ -110,6 +110,12 @@ function charIndex(text: string, byte: number): number {
   return index;
 }
 
+const REFUSED = {
+  LeadingSlash: "Patterns are relative to the folder walked, so drop this `/`.",
+  MisplacedBang:
+    "A `!` only counts at the very start. Write `\\!` to match a name that starts with `!`.",
+};
+
 interface Member {
   line: number;
   body: string;
@@ -124,16 +130,10 @@ const compiled = computed(() => {
   for (const [line, raw] of patternLines.value.entries()) {
     const split = raw === "" ? null : splitBangs(raw);
     if (split === null) continue;
-    if (split.body.startsWith("!")) {
-      const at = raw.indexOf("!", split.bangs);
-      const message =
-        "A `!` only counts at the very start. Write `\\!` to match a name that starts with `!`.";
-      return {
-        selector: null,
-        excluder: null,
-        lines: 0,
-        problem: { line, text: raw, at, message },
-      };
+    if (split.refused) {
+      const message = REFUSED[split.refused];
+      const problem = { line, text: raw, at: split.at, message };
+      return { selector: null, excluder: null, lines: 0, problem };
     }
     (split.bangs % 2 ? exclude : select).push({ line, body: split.body });
   }

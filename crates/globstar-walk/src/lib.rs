@@ -101,17 +101,18 @@ impl Walk {
             let raw = pattern.as_ref();
             check_length(raw)?;
             let bangs = raw.bytes().take_while(|&b| b == b'!').count();
+            if raw[bangs..].starts_with('/') {
+                return Err(refused(raw, LEADING_SLASH));
+            }
             let Some(body) = normalize_pattern(&raw[bangs..]) else {
                 continue;
             };
             if body.starts_with('!') {
-                return Err(WalkError::InvalidPattern {
-                    pattern: raw.to_string(),
-                    reason: "`!` must come first in a pattern; write `\\!` for a name \
-                             that starts with `!`"
-                        .to_string(),
-                    source: None,
-                });
+                return Err(refused(
+                    raw,
+                    "`!` must come first in a pattern; write `\\!` for a name that \
+                     starts with `!`",
+                ));
             }
             let entry = (raw.to_string(), body);
             if bangs & 1 == 1 {
@@ -131,18 +132,19 @@ impl Walk {
         let mut ignore_patterns: Vec<(String, String)> = Vec::new();
         for raw in &opts.ignore {
             check_length(raw)?;
+            if raw.starts_with('/') {
+                return Err(refused(raw, LEADING_SLASH));
+            }
             let Some(body) = normalize_pattern(raw) else {
                 continue;
             };
             if body.starts_with('!') {
-                return Err(WalkError::InvalidPattern {
-                    pattern: raw.clone(),
-                    reason: "an ignore entry cannot start with `!` (it would ignore \
-                             everything else); list what to ignore, and write `\\!` \
-                             for a name that starts with `!`"
-                        .to_string(),
-                    source: None,
-                });
+                return Err(refused(
+                    raw,
+                    "an ignore entry cannot start with `!` (it would ignore everything \
+                     else); list what to ignore, and write `\\!` for a name that starts \
+                     with `!`",
+                ));
             }
             ignore_patterns.push((raw.clone(), body));
         }
@@ -481,9 +483,8 @@ impl std::iter::FusedIterator for Walk {}
 
 // WALKER_SPEC §4.3. The written `""` stays, for the core to refuse.
 fn normalize_pattern(raw: &str) -> Option<String> {
-    let s = raw.trim_start_matches('/');
-    let trailing = s.ends_with('/') || s.ends_with("/.");
-    let segs: Vec<&str> = s
+    let trailing = raw.ends_with('/') || raw.ends_with("/.");
+    let segs: Vec<&str> = raw
         .split('/')
         .filter(|seg| !seg.is_empty() && *seg != ".")
         .collect();
@@ -495,6 +496,17 @@ fn normalize_pattern(raw: &str) -> Option<String> {
         out.push('/');
     }
     Some(out)
+}
+
+const LEADING_SLASH: &str = "a pattern is relative to `base`, so it cannot start with `/`; \
+                             drop the `/`, or pass that folder as `base`";
+
+fn refused(raw: &str, reason: &str) -> WalkError {
+    WalkError::InvalidPattern {
+        pattern: raw.to_string(),
+        reason: reason.to_string(),
+        source: None,
+    }
 }
 
 fn check_length(raw: &str) -> Result<(), WalkError> {

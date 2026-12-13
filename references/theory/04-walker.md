@@ -19,9 +19,9 @@ The unit of work is a *frame*: a directory's absolute path, its path relative to
 
 ## 2. Preprocessing
 
-**Normalization** (`normalize_pattern`, WALKER_SPEC §4.3). The leading `/`s are removed, runs of `/` collapse, `.` segments are dropped, and a last `.` becomes a trailing `/`. A pattern that normalizes to nothing selects nothing and is dropped; the written empty string is kept for the matcher to refuse.
+**Normalization** (`normalize_pattern`, WALKER_SPEC §4.3). A pattern that starts with `/` is refused before it gets here. Runs of `/` collapse, `.` segments are dropped, and a last `.` becomes a trailing `/`. A pattern that normalizes to nothing selects nothing and is dropped; the written empty string is kept for the matcher to refuse.
 
-**The `!` split** (`splitBangs`, WALKER_SPEC §4.2). The pattern's leading `!`s are counted and removed, and the rest is normalized; a body that still starts with `!` is refused. The parity of the count routes the body to the positive or the ignore set. Each body keeps the text it came from, for error messages.
+**The `!` split** (`splitBangs`, WALKER_SPEC §4.2). The pattern's leading `!`s are counted and removed, and the rest is normalized; a rest that starts with `/`, or a body that still starts with `!`, is refused. The parity of the count routes the body to the positive or the ignore set. Each body keeps the text it came from, for error messages.
 
 **Length** (`check_length`, WALKER_SPEC §9.2). A written pattern or ignore entry longer than 65,536 bytes is refused before it is normalized, and named by its first 64 characters. The JS walker measures UTF-8 bytes only for a string that could be that long (more than a third of the limit in UTF-16 units).
 

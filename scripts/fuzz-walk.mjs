@@ -265,12 +265,11 @@ function linkReader(c) {
   };
 }
 
-// WALKER_SPEC §4.3: no leading `/`, no empty or `.` segment, a last `.`
+// WALKER_SPEC §4.3: no empty or `.` segment, a last `.`
 // read as a trailing `/`; null when nothing is left.
 function normalize(raw) {
-  const s = raw.replace(/^\/+/, "");
-  const trailing = s.endsWith("/") || s.endsWith("/.");
-  const segs = s.split("/").filter((x) => x !== "" && x !== ".");
+  const trailing = raw.endsWith("/") || raw.endsWith("/.");
+  const segs = raw.split("/").filter((x) => x !== "" && x !== ".");
   if (segs.length === 0) return raw === "" ? "" : null;
   return segs.join("/") + (trailing ? "/" : "");
 }
@@ -278,6 +277,7 @@ function normalize(raw) {
 // WALKER_SPEC §4.2: the leading `!`s counted, the rest normalized.
 function split(raw) {
   const bangs = /^!*/.exec(raw)[0].length;
+  if (raw[bangs] === "/") return null;
   const body = normalize(raw.slice(bangs));
   return body === null ? null : { bangs, body };
 }
@@ -363,11 +363,11 @@ function genCase(t) {
       );
     else if (how === 10)
       patterns.push(`{${anyDir()},${anyDir()}}/${pick(["*", "x.txt", "**/*.ts"])}`);
-    else if (how === 11) patterns.push(pick(["./", "/", "//", ""]) + d + "/" + pick(FN));
+    else if (how === 11) patterns.push(pick(["./", ".//", ""]) + d + "/" + pick(FN));
     else if (how === 12) patterns.push(d + "/" + pick(DN) + "/" + pick(FN));
     else if (how === 13) patterns.push("x�/" + pick(["*", "in.txt"]));
     else if (how === 14 && chance(0.1))
-      patterns.push(pick(["[z-a]", "{a", "!", "\\", "/!x", "!/!x"]));
+      patterns.push(pick(["[z-a]", "{a", "!", "\\", "/x", "!/x", "./!x"]));
     else patterns.push(d + "/" + pick(DN) + "/" + pick(DN) + "/" + pick(FN));
   }
   const ignore = chance(0.35)

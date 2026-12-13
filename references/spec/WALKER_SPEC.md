@@ -129,8 +129,8 @@ The patterns are a string or an iterable of strings (an array, a set), read once
 Each pattern of the input is routed by its leading run of `!`:
 
 1. The `!`s at the very start of the pattern are counted and removed.
-2. The rest is normalized (§4.3), which makes `!./x` and `!/x` read as `!x`. A pattern with nothing left (`!/`, `!.`) is dropped, as §4.3 drops `/` and `.`.
-3. A body that still starts with `!` is the error `InvalidPattern` (§9.2): a `!` counts only at the very start, so `/!x`, `./!x` and `!/!x` are refused rather than read one way or the other.
+2. The rest is normalized (§4.3), which makes `!./x` read as `!x`. A pattern with nothing left (`!./`, `!.`) is dropped, as §4.3 drops `./` and `.`.
+3. A body that still starts with `!` is the error `InvalidPattern` (§9.2): a `!` counts only at the very start, so `./!x` and `!./!x` are refused rather than read one way or the other.
 4. An odd count sends the body to the ignore set, an even count to the positive set. This is the parity rule of GLOB_SPEC §11.1.
 
 | Input           | `!` count | Body           | Set      |
@@ -147,15 +147,14 @@ So `["src/**/*.ts", "!**/*.test.ts"]` is equivalent to `["src/**/*.ts"]` with `i
 
 Each pattern, positive or ignore, from the input or from the `ignore` option, is normalized before compilation, so that patterns are spelled as walked relative paths are spelled:
 
-- A leading run of `/` is removed. `/a/b/*.ts` becomes `a/b/*.ts`, and `//foo` becomes `foo`.
 - A run of `/` collapses to one. `a//b/*` becomes `a/b/*`.
 - A plain `.` segment is removed, since a listing never yields `.`. `./src/**` becomes `src/**`, and `a/./b` becomes `a/b`.
 - A last `.` names the directory before it and becomes a trailing `/`. `d/.` becomes `d/`, and `*/.` matches no file.
-- A pattern that normalizes to nothing (`.`, `./`, `/`) matches nothing and is dropped.
+- A pattern that normalizes to nothing (`.`, `./`) matches nothing and is dropped.
 
 The empty pattern is not dropped. It does not compile (`Empty`, GLOB_SPEC §6.1), and neither does a pattern that is nothing but `!`s. An escaped form (`\.`) is untouched. A `/` in a pattern is always structural (`\/` is an error, GLOB_SPEC §4.2), so the textual rewrite is exact.
 
-Patterns are scoped to `cwd`. The removal of the leading `/` keeps every static prefix (§7) relative to `cwd`. An absolute filesystem path cannot be walked through the pattern, so a caller who wants to walk `/etc` passes `cwd: "/etc"`.
+Patterns are scoped to `cwd`. A pattern, or what follows its leading `!`s, that starts with `/` is the error `InvalidPattern` (§9.2). Such a pattern could mean `cwd` itself, as `/build` does in a `.gitignore`, or the filesystem root, as it does in walkers that take absolute paths; the walker reads it as neither. A caller who wants to walk `/etc` passes `cwd: "/etc"`.
 
 ### 4.4 Compilation
 
@@ -266,9 +265,9 @@ The synchronous operation throws the error, and the asynchronous one rejects its
 
 ### 9.2 `InvalidPattern`
 
-Raised before any read, when a positive or `ignore` pattern does not compile, is too long as written, is a pattern whose `!` does not come first (§4.2), or is an `ignore` entry that starts with `!` (§3.2). The matcher's error (GLOB_SPEC §6) is the cause. The last two cases have none.
+Raised before any read, when a positive or `ignore` pattern does not compile, is too long as written, starts with `/` (§4.3), is a pattern whose `!` does not come first (§4.2), or is an `ignore` entry that starts with `!` (§3.2). The matcher's error (GLOB_SPEC §6) is the cause. The last three cases have none.
 
-A pattern or `ignore` entry longer than 65,536 bytes of UTF-8 as written is refused before the split of §4.2 and the normalization of §4.3, which could hide its length (`/` repeated 100,000 times and then `x` normalizes to `x`). The `cause` is the matcher's `TooLong` for that length, and the `pattern` field holds the first 64 characters of the text followed by `…`. Every pattern an error quotes is therefore within the limit.
+A pattern or `ignore` entry longer than 65,536 bytes of UTF-8 as written is refused before the split of §4.2 and the normalization of §4.3, which could hide its length (`./` repeated 50,000 times and then `x` normalizes to `x`). The `cause` is the matcher's `TooLong` for that length, and the `pattern` field holds the first 64 characters of the text followed by `…`. Every pattern an error quotes is therefore within the limit.
 
 ### 9.3 `Io`
 

@@ -46,11 +46,8 @@ export function normalizeOptions(input) {
 }
 
 export function normalizePattern(raw) {
-  let i = 0;
-  while (i < raw.length && raw.charCodeAt(i) === 0x2f) i++;
-  const s = raw.slice(i);
-  const trailingSlash = s.endsWith("/") || s.endsWith("/.");
-  const segs = s.split("/").filter((seg) => seg !== "" && seg !== ".");
+  const trailingSlash = raw.endsWith("/") || raw.endsWith("/.");
+  const segs = raw.split("/").filter((seg) => seg !== "" && seg !== ".");
   if (segs.length === 0) return raw === "" ? "" : null;
   return segs.join("/") + (trailingSlash ? "/" : "");
 }
@@ -58,6 +55,9 @@ export function normalizePattern(raw) {
 export function splitBangs(raw) {
   let bangs = 0;
   while (bangs < raw.length && raw.charCodeAt(bangs) === 0x21) bangs++;
+  if (raw.charCodeAt(bangs) === 0x2f) return { bangs, refused: "LeadingSlash", at: bangs };
   const body = normalizePattern(raw.slice(bangs));
-  return body === null ? null : { bangs, body };
+  if (body === null) return null;
+  if (body.startsWith("!")) return { bangs, refused: "MisplacedBang", at: raw.indexOf("!", bangs) };
+  return { bangs, body };
 }

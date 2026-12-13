@@ -84,11 +84,8 @@ function prepare(patterns, optsInput) {
     checkLength(raw);
     const split = splitBangs(raw);
     if (split === null) continue;
-    if (split.body.startsWith("!")) {
-      throw new WalkError("InvalidPattern", {
-        pattern: raw,
-        reason: "`!` must come first in a pattern; write `\\!` for a name that starts with `!`",
-      });
+    if (split.refused) {
+      throw new WalkError("InvalidPattern", { pattern: raw, reason: REFUSED[split.refused] });
     }
     (split.bangs & 1 ? negatives : positives).push({ raw, body: split.body });
   }
@@ -99,6 +96,9 @@ function prepare(patterns, optsInput) {
   const ignorePatterns = [];
   for (const raw of opts.ignore) {
     checkLength(raw);
+    if (raw.startsWith("/")) {
+      throw new WalkError("InvalidPattern", { pattern: raw, reason: REFUSED.LeadingSlash });
+    }
     const n = normalizePattern(raw);
     if (n === null) continue;
     if (n.startsWith("!")) {
@@ -348,6 +348,12 @@ function compileUnion(patterns, opts) {
     throw new WalkError("InvalidPattern", { pattern: raw, reason, cause: e });
   }
 }
+
+const REFUSED = {
+  LeadingSlash:
+    "a pattern is relative to `cwd`, so it cannot start with `/`; drop the `/`, or pass that folder as `cwd`",
+  MisplacedBang: "`!` must come first in a pattern; write `\\!` for a name that starts with `!`",
+};
 
 function checkLength(raw) {
   if (raw.length <= MAX_PATTERN_LEN / 3) return;

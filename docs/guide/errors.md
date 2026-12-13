@@ -106,7 +106,7 @@ The constants are exported from `@globstar/core`, and from `globstar::error` in 
 
 Nothing else is limited. Every pattern within these two limits compiles, and the time and memory it takes grow in step with its length, however many braces it has. Patterns in a list do not share the limits.
 
-- The size counts UTF-8 bytes: 32,768 `é` (65,536 bytes) compile; one more does not. The walkers count a pattern as you wrote it, before they drop a leading `/` or `!`.
+- The size counts UTF-8 bytes: 32,768 `é` (65,536 bytes) compile; one more does not. The walkers count a pattern as you wrote it, before they drop a leading `!` or `./`.
 - Nesting counts braces inside braces, including a `{` with no comma. Braces side by side do not nest.
 
 ## Walker errors

@@ -17,10 +17,11 @@ pub enum WalkError {
         pattern: String,
         /// Ends with `(in '…', as the walker reads it)` when the walker
         /// changed the pattern before reading it, for example by removing a
-        /// leading `/` or `!`.
+        /// leading `!` or `./`.
         reason: String,
-        /// The matcher's error. `None` for an `ignore` entry that starts
-        /// with `!`, which the walker refuses itself.
+        /// The matcher's error. `None` when the walker refuses the pattern
+        /// itself: one that starts with `/`, a `!` that does not come
+        /// first, or an `ignore` entry that starts with `!`.
         source: Option<globstar::GlobError>,
     },
 

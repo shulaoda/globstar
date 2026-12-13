@@ -127,7 +127,7 @@ await check("patterns normalize ./ and //", async () => {
     await expectBoth(root, [pat], {}, ["a/b/x.txt"], `pattern ${pat} emits clean spelling`);
   }
   await expectBoth(root, ["."], {}, [], "bare `.` matches nothing");
-  await expectBoth(root, ["a/b/*.txt", "//"], {}, ["a/b/x.txt"], "`//` member is dropped");
+  await expectBoth(root, ["a/b/*.txt", "./"], {}, ["a/b/x.txt"], "`./` member is dropped");
 });
 
 await check("seed emits looping symlink like walk", async () => {
@@ -216,15 +216,31 @@ await check("any iterable is a pattern list", async () => {
 
 await check("only the leading bangs count", async () => {
   const root = tmpTree("banglead", ["x", "y", "d/z"]);
-  await expectBoth(root, ["**", "!/x"], {}, ["d/z", "y"], "!/x");
+  await expectBoth(root, ["**", "!./x"], {}, ["d/z", "y"], "!./x");
   await expectBoth(root, ["**", "!./d/**"], {}, ["x", "y"], "!./d/**");
   await expectBoth(root, ["!!x"], {}, ["x"], "!!x");
-  await expectBoth(root, ["x", "!.", "!/", "!!/."], {}, ["x"], "!. !/ !!/.");
+  await expectBoth(root, ["x", "!.", "!./", "!!./."], {}, ["x"], "!. !./ !!./.");
+});
+
+await check("a leading slash is refused", async () => {
+  const root = tmpTree("leadslash", ["x.ts"]);
+  const outside = root.replaceAll("\\", "/") + "/*.ts";
+  const refusedAs = (p) => (e) =>
+    e instanceof WalkError &&
+    e.kind === "InvalidPattern" &&
+    e.pattern === p &&
+    e.cause === undefined &&
+    e.message.includes("cannot start with `/`");
+  for (const p of ["/x.ts", "//x.ts", "/", "//", "!/x.ts", "!!/x.ts"]) {
+    await throwsBoth(["**", p], { cwd: root }, refusedAs(p));
+  }
+  if (process.platform !== "win32") await throwsBoth([outside], { cwd: root }, refusedAs(outside));
+  await throwsBoth(["**"], { cwd: root, ignore: ["/x.ts"] }, refusedAs("/x.ts"));
 });
 
 await check("a bang that does not come first is refused", async () => {
   const root = tmpTree("banglate", ["x"]);
-  for (const p of ["/!x", "!/!x", "!./!x", "./!x", "!/".repeat(32000) + "x"]) {
+  for (const p of ["./!x", "!./!x", ".//!x", "!./".repeat(21000) + "x"]) {
     const refused = (e) =>
       e instanceof WalkError &&
       e.kind === "InvalidPattern" &&
@@ -241,7 +257,7 @@ await check("a pattern too long as written is refused", async () => {
   const root = tmpTree("toolong", ["x"]);
   const max = 65536;
   const huge = "/[" + "a".repeat(1 << 20);
-  const padded = "/".repeat(max) + "x";
+  const padded = "./".repeat(max / 2) + "x";
   const wide = "é".repeat(max / 2) + "x";
   for (const [written, inIgnore] of [
     [huge, false],
@@ -265,7 +281,7 @@ await check("a pattern too long as written is refused", async () => {
     );
     assert.ok(performance.now() - start < 500, `${written.length} chars took too long to refuse`);
   }
-  const fits = ["/".repeat(max - 1) + "x", "é".repeat(max / 2)];
+  const fits = ["./".repeat(max / 2 - 1) + "x", "é".repeat(max / 2)];
   await expectBoth(root, fits, {}, ["x"], "at the limit");
   const commas = ",".repeat(40000) + "/*";
   const named = { followSymlinks: false };

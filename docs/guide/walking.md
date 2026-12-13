@@ -58,7 +58,7 @@ for entry in Walk::new("src/**/*.ts", "app")? {
 
 The walk starts in the current folder. Pass `cwd` (in Rust, the second argument of `Walk::new`) to walk another one.
 
-Patterns are relative to that folder, and they cannot leave it. A leading `/` is dropped, so `/src/*.ts` means `src/*.ts`. To walk `/etc`, pass `cwd: "/etc"`.
+Patterns are relative to that folder, and they cannot leave it. A pattern that starts with `/`, like `/src/*.ts`, is an `InvalidPattern` error: write `src/*.ts`. To walk `/etc`, pass `cwd: "/etc"`.
 
 A `cwd` that does not exist, or that is a file, is an error. You never get an empty list because of a typo in it.
 

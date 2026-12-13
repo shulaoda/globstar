@@ -58,11 +58,13 @@ export function globSync(patterns: string | Iterable<string>, options?: GlobOpti
 /**
  * Thrown by {@link globSync}, and the reason {@link glob} rejects.
  *
- * - `"InvalidPattern"`: a pattern does not compile. `.pattern` is the
+ * - `"InvalidPattern"`: a pattern is not valid. `.pattern` is the
  *   pattern as written (its first 64 characters and `…` when over
- *   `MAX_PATTERN_LEN` bytes), `.reason` the parser's message, `.cause`
- *   the `GlobError`, whose offsets count in the pattern as the walker
- *   read it (none for an ignore entry that starts with `!`).
+ *   `MAX_PATTERN_LEN` bytes), `.reason` says what is wrong, `.cause`
+ *   is the `GlobError`, whose offsets count in the pattern as the walker
+ *   read it. There is no `.cause` when the walker refuses the pattern
+ *   itself: one that starts with `/`, a `!` that does not come first,
+ *   or an ignore entry that starts with `!`.
  * - `"Io"`: a folder or path could not be read (a missing `cwd`,
  *   `EACCES`). `.path` names it and `.cause` is the Node error. A folder
  *   removed after its parent listed it is left out, not an error.
