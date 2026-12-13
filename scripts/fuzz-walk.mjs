@@ -306,7 +306,7 @@ function rules(c) {
     if (n !== null) ign.push(n);
   }
   return {
-    files: compile(pos.filter((p) => !p.endsWith("/"))),
+    positive: compile(pos),
     ignore: compile(ign),
   };
 }
@@ -331,7 +331,7 @@ function prune(r, nodes) {
 function select(r, nodes) {
   const files = new Set();
   for (const n of prune(r, nodes)) {
-    if (n.kind === "file" && r.files?.match(n.rel)) files.add(n.rel);
+    if (n.kind === "file" && r.positive?.match(n.rel)) files.add(n.rel);
   }
   return files;
 }
@@ -595,7 +595,7 @@ async function fuzzTree(k) {
       // §7 Case: under caseInsensitive, a file that no static prefix
       // reaches byte for byte may be missing.
       const prefixes = (m) => (m ? m.staticPrefixes().map((b) => Buffer.from(b).toString()) : []);
-      const heads = prefixes(rule.files);
+      const heads = prefixes(rule.positive);
       const reachable = (f) => heads.some((p) => p === "" || f === p || f.startsWith(p + "/"));
       const missOk = (f) => c.ci && !reachable(f);
       const errorDue =

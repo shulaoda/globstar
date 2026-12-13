@@ -106,9 +106,7 @@ function prepare(patterns, optsInput) {
     negatives.push({ raw, body: n.body });
   }
 
-  let matcher = compileUnion(positives, matcherOpts);
-  const files = positives.filter((p) => !p.body.endsWith("/"));
-  if (files.length < positives.length) matcher = compileUnion(files, matcherOpts);
+  const matcher = compileUnion(positives, matcherOpts);
   const ignore = compileUnion(negatives, matcherOpts);
   let named = null;
   if (!opts.followSymlinks) {

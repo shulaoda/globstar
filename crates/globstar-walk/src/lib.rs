@@ -121,16 +121,7 @@ impl Walk {
             negatives.push((raw.clone(), body));
         }
 
-        let files = positives
-            .iter()
-            .filter(|(_, body)| !body.ends_with('/'))
-            .cloned()
-            .collect::<Vec<_>>();
-
-        let mut matcher = compile_union(&positives, compile_opts)?;
-        if files.len() < positives.len() {
-            matcher = compile_union(&files, compile_opts)?;
-        }
+        let matcher = compile_union(&positives, compile_opts)?;
         let ignore = compile_union(&negatives, compile_opts)?;
         let named = if opts.follow_links {
             None
