@@ -53,6 +53,7 @@ Every other byte matches itself.
 - Directory matching: the operation `match_dir` and the meaning of its six results (§15).
 - Unions: the disjunction of several patterns (§16).
 - Static prefixes: the literal heads every match of a pattern starts with (§17).
+- Two operations on pattern text: `escape`, the pattern for a string, and `split_prefix`, a pattern cut at its literal head (§4.6, §4.7).
 
 Filesystem traversal is the subject of [WALKER_SPEC.md](./WALKER_SPEC.md).
 
@@ -216,6 +217,44 @@ A pattern longer than 65,536 bytes of UTF-8 is the error `TooLong` (§6.1).
 - The scoped bytes are escaped outside a scope too, so the result keeps its meaning as a brace branch: `{` · `escape(a)` · `,` · `escape(b)` · `}` matches `a` and `b`.
 - An empty `s` gives the empty pattern, the error `Empty` (§6.1).
 - The pattern for one string differs between platforms, as the answer for one path does (§14.4).
+
+### 4.7 Splitting off the literal head
+
+`split_prefix(P)` cuts `P` before the first segment that is not literal, and gives three parts. The *body* is `P` without its leading `!` run.
+
+- `negated` is the leading `!` run read by parity (§4.3, §11.1).
+- `prefix` is the body's text before the cut, with each escape resolved (§4.2). It is a path, not a pattern.
+- `rest` is the body's text from the cut on, as written.
+
+A segment is literal when it holds literal bytes alone (§7.1): no `*`, `?`, class or brace. A single-branch brace is literal (§10.4), and so are `]`, `}` and `,` outside a scope (§4.1). On Windows a segment that holds an escaped `\` matches nothing (§4.2), and it is not literal here.
+
+| Pattern             | `negated` | `prefix`       | `rest`           |
+| ------------------- | --------- | -------------- | ---------------- |
+| `src/**/*.ts`       | false     | `src/`         | `**/*.ts`        |
+| `src/index.ts`      | false     | `src/index.ts` |                  |
+| `**/*.ts`           | false     |                | `**/*.ts`        |
+| `/*`                | false     | `/`            | `*`              |
+| `{src,lib}/*.ts`    | false     |                | `{src,lib}/*.ts` |
+| `{a}/x/*.ts`        | false     | `{a}/x/`       | `*.ts`           |
+| `a\*b/*.ts`         | false     | `a*b/`         | `*.ts`           |
+| `!src/**/*.test.ts` | true      | `src/`         | `**/*.test.ts`   |
+| `a/!b*`             | false     | `a/`           | `\!b*`           |
+
+- The cut follows a `/`, so a non-empty `prefix` ends in `/` and `rest` begins a segment. A body whose segments are all literal is all `prefix`, with an empty `rest`.
+- Braces are not expanded. A brace ends the head even when its branches are literal. `static_prefixes` gives a head for each expansion instead (§17).
+- A `rest` that would begin with `!` is written with a `\` before it (§11.3), so `rest` is never negated.
+- A `P` that does not compile raises its error (§6.1).
+
+With `N` the string `!` when `negated` and the empty string otherwise:
+
+```
+P        ≡  N · escape(prefix) · rest
+L(body)  =  { prefix · r : r ∈ L(rest) }        ; { prefix } when rest is empty
+```
+
+The cut keeps every construct's reading, since the language is compositional (§2.4). A `**` that begins `rest` begins a segment there as it did after the `/` (§9.1), and so does the first segment start under dot protection (§12). With `case_insensitive`, a path of `L(body)` may also differ from `prefix` in case (§13). On Windows it may also differ in which of `/` and `\` each separator is (§14.4).
+
+So `P` moves to another directory `D` as `N · escape(q) · rest`, where `q` is `prefix` joined to `D` as a path, with `.` and `..` resolved.
 
 ## 5. Grammar and Equivalences
 
@@ -797,6 +836,7 @@ Each brace expansion of `P` (§10.1) gives one prefix: its literal head up to it
 - A prefix is spelled as the pattern is. It keeps the pattern's case (a case-insensitive match may differ in case, §13) and has `/` for every separator (on Windows a matching path may hold `\`, §14.4).
 - On Windows an escaped `\` matches nothing (§4.2). An expansion with one among the literal bytes it begins with gives no prefix, and a pattern whose expansions all do has an empty set. One after a wildcard or a class is not looked for: `src/*\\x` gives `{ "src" }`, which is still sound.
 - Where the braces of a head are too many to follow within a fixed budget, the head ends at an earlier segment boundary. A shorter prefix is still sound.
+- `split_prefix` cuts the pattern text instead, at one head without expanding braces (§4.7).
 
 ## Appendix A: Differences from Other Tools
 
@@ -839,6 +879,7 @@ Versions compared: Bash 5.2.37, picomatch 4.0.7, globset 0.4.22 (with `literal_s
 | Segment                | A run of non-separator bytes between separators; a path is segments joined by single separators (§2.3).          |
 | Segment start          | Position 0, or a position right after a separator (§2.3).                                                        |
 | `L(P)`                 | The set of paths a pattern denotes under the options in force (§2.4).                                            |
+| `split_prefix`         | A pattern cut before its first segment that is not literal: `negated`, `prefix` and `rest` (§4.7).               |
 | Globstar               | A `**` that owns a whole segment (§9.1). Any other `**` is a star.                                               |
 | Expansion              | One pattern obtained by choosing a branch in every brace (§10.1); a pattern denotes the union of its expansions. |
 | Dot-protected position | A `.` at a segment start, under `dot = false` (§12). No wildcard consumes it.                                    |

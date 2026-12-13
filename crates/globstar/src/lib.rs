@@ -49,7 +49,7 @@ mod union;
 
 pub use dir_match::DirMatch;
 pub use error::GlobError;
-pub use parse::escape;
+pub use parse::{Split, escape, split_prefix};
 
 use std::collections::HashSet;
 

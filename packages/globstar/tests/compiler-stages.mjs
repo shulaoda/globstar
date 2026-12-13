@@ -13,7 +13,7 @@ import {
   N_SEPARATOR,
   N_STAR,
 } from "../src/parse/ast.js";
-import { escape, parse } from "../src/parse/parser.js";
+import { escape, parse, splitPrefix } from "../src/parse/parser.js";
 import { buildEngine, compileMatcher } from "../src/glob.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -103,6 +103,80 @@ console.log("✓ shared parser golden cases");
   }
 }
 console.log("✓ an escaped string matches itself alone");
+
+{
+  const windows = process.platform === "win32";
+  for (const [pattern, negated, prefix, rest] of [
+    ["src/**/*.ts", false, "src/", "**/*.ts"],
+    ["src/index.ts", false, "src/index.ts", ""],
+    ["src/*/", false, "src/", "*/"],
+    ["**/*.ts", false, "", "**/*.ts"],
+    ["a*/b.ts", false, "", "a*/b.ts"],
+    ["../shared/src/*", false, "../shared/src/", "*"],
+    ["/*", false, "/", "*"],
+    ["{src,lib}/*.ts", false, "", "{src,lib}/*.ts"],
+    ["{a}/x/*.ts", false, "{a}/x/", "*.ts"],
+    ["{a/*}", false, "{a/", "*}"],
+    [String.raw`a\*b/*.ts`, false, "a*b/", "*.ts"],
+    ["!src/**/*.test.ts", true, "src/", "**/*.test.ts"],
+    ["!!src/*.ts", false, "src/", "*.ts"],
+    [String.raw`!\!a/*`, true, "!a/", "*"],
+    ["a/!b*", false, "a/", String.raw`\!b*`],
+    ["é/日本/*", false, "é/日本/", "*"],
+    [
+      String.raw`a\\b/*`,
+      false,
+      windows ? "" : String.raw`a\b/`,
+      windows ? String.raw`a\\b/*` : "*",
+    ],
+  ]) {
+    assert.deepEqual(splitPrefix(pattern), { negated, prefix, rest }, JSON.stringify(pattern));
+  }
+  assert.throws(() => splitPrefix("src/[ab"), { name: "GlobError", kind: "UnterminatedClass" });
+  assert.throws(() => splitPrefix(null), {
+    name: "TypeError",
+    message: "pattern must be a string, got null",
+  });
+
+  // Every pattern of one to three of these tokens that compiles, on every
+  // path of up to three of these characters: the parts give the pattern
+  // back, the body is `prefix` and then what `rest` matches, and `rest` is
+  // never negated and has no literal head of its own.
+  const every = (items) => {
+    const all = [""];
+    let last = [""];
+    for (let n = 0; n < 3; n++) {
+      last = last.flatMap((s) => items.map((c) => s + c));
+      all.push(...last);
+    }
+    return all;
+  };
+  const paths = every(["a", "b", "/", "*", "!", "{", "}", "\\"]);
+  for (const pattern of every(["a", "/", "*", "**", "[a]", "{a,b}", "{a}", "\\*", "!", "\\\\"])) {
+    let m;
+    try {
+      m = compileMatcher(pattern);
+    } catch {
+      continue;
+    }
+    const s = splitPrefix(pattern);
+    const joined = compileMatcher((s.negated ? "!" : "") + escape(s.prefix) + s.rest);
+    assert.ok(!s.rest.startsWith("!"), JSON.stringify(pattern));
+    const rest = s.rest === "" ? null : compileMatcher(s.rest);
+    if (rest !== null) assert.equal(splitPrefix(s.rest).prefix, "", JSON.stringify(pattern));
+    for (const p of paths) {
+      const at = `${JSON.stringify(pattern)} on ${JSON.stringify(p)}`;
+      const hit = m.match(p);
+      assert.equal(joined.match(p), hit, at);
+      const q = windows ? p.replaceAll("\\", "/") : p;
+      const inBody =
+        q.startsWith(s.prefix) &&
+        (rest === null ? q === s.prefix : rest.match(q.slice(s.prefix.length)));
+      assert.equal(inBody, hit !== s.negated, at);
+    }
+  }
+}
+console.log("✓ a split pattern gives itself back");
 
 const prefixesOf = (patterns, options) =>
   compileMatcher(patterns, options)

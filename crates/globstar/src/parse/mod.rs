@@ -54,6 +54,67 @@ pub fn escape(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Split<'a> {
+    pub negated: bool,
+    pub prefix: Cow<'a, str>,
+    pub rest: Cow<'a, str>,
+}
+
+// No class or brace comes before the literal run ends, and an escaped `/`
+// is an error, so the run's `n`th separator is the `n`th `/` of the text.
+// On Windows an escaped `\` matches nothing, so its segment starts `rest`.
+pub fn split_prefix(pattern: &str) -> Result<Split<'_>, GlobError> {
+    let ast = parse(pattern.as_bytes())?;
+    let body = pattern.trim_start_matches('!');
+    let nodes = ast.body.seq();
+    let literal = nodes
+        .iter()
+        .take_while(|n| match n {
+            Node::Literal(bytes) => !(cfg!(windows) && bytes.contains(&b'\\')),
+            Node::Separator => true,
+            _ => false,
+        })
+        .count();
+    let cut = if literal == nodes.len() {
+        body.len()
+    } else {
+        let seps = nodes[..literal]
+            .iter()
+            .filter(|n| matches!(n, Node::Separator))
+            .count();
+        body.match_indices('/')
+            .take(seps)
+            .last()
+            .map_or(0, |(i, _)| i + 1)
+    };
+    let (head, tail) = body.split_at(cut);
+    let prefix = if head.contains('\\') {
+        let mut text = String::with_capacity(head.len());
+        let mut chars = head.chars();
+        while let Some(c) = chars.next() {
+            text.push(if c == '\\' {
+                chars.next().unwrap_or(c)
+            } else {
+                c
+            });
+        }
+        Cow::Owned(text)
+    } else {
+        Cow::Borrowed(head)
+    };
+    let rest = if tail.starts_with('!') {
+        Cow::Owned(format!("\\{tail}"))
+    } else {
+        Cow::Borrowed(tail)
+    };
+    Ok(Split {
+        negated: ast.negated,
+        prefix,
+        rest,
+    })
+}
+
 struct Parser<'a> {
     input: &'a [u8],
     pos: usize,

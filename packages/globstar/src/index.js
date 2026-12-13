@@ -1,5 +1,5 @@
 export { globstar, compileMatcher } from "./glob.js";
-export { escape } from "./parse/parser.js";
+export { escape, splitPrefix } from "./parse/parser.js";
 export {
   DirMatch,
   MATCH,

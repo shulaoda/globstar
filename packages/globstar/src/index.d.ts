@@ -173,6 +173,36 @@ export function compileMatcher(
  */
 export function escape(text: string): string;
 
+/** A pattern cut by {@link splitPrefix}. */
+export interface Split {
+  /** The pattern starts with an odd run of `!`: `prefix` and `rest` describe what it excludes. */
+  negated: boolean;
+  /** The literal segments before the cut, escapes removed: a path, ending in `/` unless empty. */
+  prefix: string;
+  /** The pattern from the cut on, never negated; empty when every segment is literal. */
+  rest: string;
+}
+
+/**
+ * `pattern` cut where its first segment with a wildcard, a class or a
+ * brace starts (GLOB_SPEC §4.7). Braces are not expanded, and a leading
+ * `!` run is read apart. The parts give the pattern back:
+ * `(negated ? "!" : "") + escape(prefix) + rest` matches what `pattern`
+ * does, so a pattern moves to another folder by joining that folder to
+ * `prefix` first.
+ *
+ * ```ts
+ * splitPrefix("../shared/src/*.ts");
+ * // { negated: false, prefix: "../shared/src/", rest: "*.ts" }
+ * splitPrefix("!src/*.test.ts");
+ * // { negated: true, prefix: "src/", rest: "*.test.ts" }
+ * ```
+ *
+ * Throws a {@link GlobError} when `pattern` does not compile, and a
+ * `TypeError` when it is not a string.
+ */
+export function splitPrefix(pattern: string): Split;
+
 /**
  * Thrown by {@link globstar} / {@link compileMatcher} when a pattern
  * fails to compile. `.kind` carries the specific failure mode.

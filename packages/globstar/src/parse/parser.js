@@ -34,6 +34,14 @@ const SPECIAL = new Uint8Array(256);
 for (const b of [BACKSLASH, SLASH, QUESTION, STAR, LBRACK, LBRACE, COMMA, RBRACE]) SPECIAL[b] = 1;
 
 export function parse(input) {
+  if (typeof input !== "string") {
+    throw new TypeError(`pattern must be a string, got ${input === null ? "null" : typeof input}`);
+  }
+  if (!input.isWellFormed()) {
+    throw new TypeError(
+      `pattern must be well-formed UTF-16, got a lone surrogate at index ${input.search(/\p{Cs}/u)}`,
+    );
+  }
   if (input.length > MAX_PATTERN_LEN) {
     throw new GlobError("TooLong", { len: utf8Length(input), max: MAX_PATTERN_LEN });
   }
@@ -57,6 +65,28 @@ export function escape(text) {
   }
   const path = IS_WINDOWS_SEP ? text.replaceAll("\\", "/") : text;
   return path.replace(/^!|[*?\\[\]{},]/g, "\\$&");
+}
+
+export function splitPrefix(pattern) {
+  const { body, isNegated } = parse(pattern);
+  const text = pattern.replace(/^!+/, "");
+  const nodes = seq(body);
+  let literal = 0;
+  let seps = 0;
+  for (const n of nodes) {
+    if (n.tag === N_SEPARATOR) seps++;
+    else if (n.tag !== N_LITERAL || (IS_WINDOWS_SEP && n.str.includes("\\"))) break;
+    literal++;
+  }
+  let cut = 0;
+  if (literal === nodes.length) cut = text.length;
+  else for (let k = 0; k < seps; k++) cut = text.indexOf("/", cut) + 1;
+  const rest = text.slice(cut);
+  return {
+    negated: isNegated,
+    prefix: text.slice(0, cut).replace(/\\(.)/gsu, "$1"),
+    rest: rest[0] === "!" ? "\\" + rest : rest,
+  };
 }
 
 function parseSequence(state, depth) {

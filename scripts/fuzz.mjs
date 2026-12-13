@@ -13,7 +13,7 @@
 // verdict holds for the directory and the paths below it. So do the
 // spec's cheaper rules, on every case but a prefix one (`ruleFailure`),
 // among them that `escape` turns each path into a pattern matching that
-// path alone.
+// path alone, and that a pattern's `splitPrefix` parts give it back.
 // A single pattern answers as `reference.mjs`, a matcher written from the
 // spec alone, off Windows: a bug in both twins passes every check but this.
 // Half the union and prefix cases are variants of one member, and their
@@ -45,7 +45,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileMatcher } from "../packages/globstar/src/glob.js";
 import { GlobError } from "../packages/globstar/src/error.js";
-import { escape } from "../packages/globstar/src/parse/parser.js";
+import { escape, splitPrefix } from "../packages/globstar/src/parse/parser.js";
 import { DirMatch } from "../packages/globstar/src/dir-match.js";
 import { compileRef } from "./reference.mjs";
 
@@ -396,6 +396,23 @@ function ruleFailure(c) {
       if (!DirMatch.mayMatchBelow(v) && (DirMatch.matches(w) || DirMatch.matchesAllBelow(w))) {
         return said;
       }
+    }
+  }
+  if (typeof target === "string") {
+    const s = splitPrefix(target);
+    const said = `splitPrefix(${JSON.stringify(target)}) gives ${JSON.stringify(s)}`;
+    const joined = compile((s.negated ? "!" : "") + escape(s.prefix) + s.rest);
+    const rest = s.rest === "" ? null : compile(s.rest);
+    if (joined === null || s.rest.startsWith("!") || (rest === null && s.rest !== "")) return said;
+    if (rest !== null && splitPrefix(s.rest).prefix !== "") return `${said}: rest has a head`;
+    for (const p of paths) {
+      const at = ` on ${JSON.stringify(p)}`;
+      const hit = m.match(p);
+      if (joined.match(p) !== hit) return `${said}: joined back it answers ${!hit}${at}`;
+      const inBody =
+        p.startsWith(s.prefix) &&
+        (rest === null ? p === s.prefix : rest.match(p.slice(s.prefix.length)));
+      if (!c.ci && !WINDOWS && inBody !== (hit !== s.negated)) return `${said}: not the body${at}`;
     }
   }
   if (Array.isArray(target) && target.length > 1 && target.length <= 12) {

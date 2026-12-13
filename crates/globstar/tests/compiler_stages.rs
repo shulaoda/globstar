@@ -2,14 +2,15 @@
 //! suite reads too: its AST (`fixtures/compiler-stages.tsv`) and the
 //! shape of its matcher (`fixtures/engine-shapes.tsv`). A slower routing
 //! still answers right, so only the shapes see it. And the way back: the
-//! pattern `escape` writes for a string.
+//! pattern `escape` writes for a string, and the parts `split_prefix`
+//! cuts a pattern into.
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
 use globstar::parse::ast::Node;
 use globstar::parse::parse;
-use globstar::{Glob, escape};
+use globstar::{Glob, escape, split_prefix};
 
 const AST_CASES: &str = include_str!("../../../fixtures/compiler-stages.tsv");
 const SHAPE_CASES: &str = include_str!("../../../fixtures/engine-shapes.tsv");
@@ -135,6 +136,102 @@ fn an_escaped_string_matches_itself_alone() {
                 t == s
             };
             assert_eq!(glob.is_match(t.as_bytes()), same, "escape({s:?}) on {t:?}");
+        }
+    }
+}
+
+#[test]
+fn a_split_pattern_gives_itself_back() {
+    let windows = cfg!(windows);
+    for (pattern, negated, prefix, rest) in [
+        ("src/**/*.ts", false, "src/", "**/*.ts"),
+        ("src/index.ts", false, "src/index.ts", ""),
+        ("src/*/", false, "src/", "*/"),
+        ("**/*.ts", false, "", "**/*.ts"),
+        ("a*/b.ts", false, "", "a*/b.ts"),
+        ("../shared/src/*", false, "../shared/src/", "*"),
+        ("/*", false, "/", "*"),
+        ("{src,lib}/*.ts", false, "", "{src,lib}/*.ts"),
+        ("{a}/x/*.ts", false, "{a}/x/", "*.ts"),
+        ("{a/*}", false, "{a/", "*}"),
+        (r"a\*b/*.ts", false, "a*b/", "*.ts"),
+        ("!src/**/*.test.ts", true, "src/", "**/*.test.ts"),
+        ("!!src/*.ts", false, "src/", "*.ts"),
+        (r"!\!a/*", true, "!a/", "*"),
+        ("a/!b*", false, "a/", r"\!b*"),
+        ("é/日本/*", false, "é/日本/", "*"),
+        (
+            r"a\\b/*",
+            false,
+            if windows { "" } else { r"a\b/" },
+            if windows { r"a\\b/*" } else { "*" },
+        ),
+    ] {
+        let s = split_prefix(pattern).unwrap();
+        let got = (s.negated, &*s.prefix, &*s.rest);
+        assert_eq!(got, (negated, prefix, rest), "{pattern:?}");
+    }
+    let s = split_prefix("src/**/*.ts").unwrap();
+    assert!(matches!(
+        (s.prefix, s.rest),
+        (Cow::Borrowed(_), Cow::Borrowed(_))
+    ));
+    let s = split_prefix(r"a\*b/!c*").unwrap();
+    assert!(matches!((s.prefix, s.rest), (Cow::Owned(_), Cow::Owned(_))));
+    assert_eq!(
+        split_prefix("src/[ab"),
+        Err(Glob::new("src/[ab").unwrap_err())
+    );
+
+    // Every pattern of one to three of these tokens that compiles, on every
+    // path of up to three of these characters: the parts give the pattern
+    // back, the body is `prefix` and then what `rest` matches, and `rest`
+    // is never negated and has no literal head of its own.
+    let every = |items: &[&str]| {
+        let mut all = vec![String::new()];
+        let mut last = vec![String::new()];
+        for _ in 0..3 {
+            last = last
+                .iter()
+                .flat_map(|s| items.iter().map(move |c| format!("{s}{c}")))
+                .collect();
+            all.extend(last.iter().cloned());
+        }
+        all
+    };
+    let paths = every(&["a", "b", "/", "*", "!", "{", "}", "\\"]);
+    for pattern in every(&[
+        "a", "/", "*", "**", "[a]", "{a,b}", "{a}", r"\*", "!", r"\\",
+    ]) {
+        let Ok(glob) = Glob::new(&pattern) else {
+            continue;
+        };
+        let s = split_prefix(&pattern).unwrap();
+        let bang = if s.negated { "!" } else { "" };
+        let joined = Glob::new(&format!("{bang}{}{}", escape(&s.prefix), s.rest)).unwrap();
+        assert!(!s.rest.starts_with('!'), "{pattern:?}");
+        let rest = (!s.rest.is_empty()).then(|| Glob::new(&s.rest).unwrap());
+        if rest.is_some() {
+            assert_eq!(split_prefix(&s.rest).unwrap().prefix, "", "{pattern:?}");
+        }
+        for path in &paths {
+            let hit = glob.is_match(path.as_bytes());
+            assert_eq!(
+                joined.is_match(path.as_bytes()),
+                hit,
+                "{pattern:?} on {path:?}"
+            );
+            let path = if windows {
+                path.replace('\\', "/")
+            } else {
+                path.clone()
+            };
+            let in_body = match (path.strip_prefix(&*s.prefix), &rest) {
+                (Some(r), Some(rest)) => rest.is_match(r.as_bytes()),
+                (Some(r), None) => r.is_empty(),
+                (None, _) => false,
+            };
+            assert_eq!(in_body, hit != s.negated, "{pattern:?} on {path:?}");
         }
     }
 }

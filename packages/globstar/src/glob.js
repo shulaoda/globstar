@@ -27,16 +27,6 @@ export function compileMatcher(patterns, options) {
   const seen = given.length > 1 ? new Set() : null;
   for (let i = 0; i < given.length; i++) {
     const pattern = given[i];
-    if (typeof pattern !== "string") {
-      throw new TypeError(
-        `pattern must be a string, got ${pattern === null ? "null" : typeof pattern}`,
-      );
-    }
-    if (!pattern.isWellFormed()) {
-      throw new TypeError(
-        `pattern must be well-formed UTF-16, got a lone surrogate at index ${pattern.search(/\p{Cs}/u)}`,
-      );
-    }
     if (seen !== null) {
       if (seen.has(pattern)) continue;
       seen.add(pattern);
