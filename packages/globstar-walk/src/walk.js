@@ -349,7 +349,8 @@ function compileUnion(patterns, opts) {
 
 const REFUSED = {
   LeadingSlash: "cannot start with `/`; patterns are relative to `cwd`",
-  DotDot: "cannot contain `..`; patterns are relative to `cwd`",
+  AboveBase: "cannot go above `cwd`",
+  DotDotAfterWildcard: "`..` must follow a name without wildcards",
   MisplacedBang: "`!` must come first; write `\\!` to match a `!`",
 };
 

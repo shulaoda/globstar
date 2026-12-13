@@ -47,11 +47,20 @@ export function normalizeOptions(input) {
 
 export function normalizePattern(raw) {
   if (raw.startsWith("/")) return { refused: "LeadingSlash", at: 0 };
-  const up = ("/" + raw + "/").indexOf("/../");
-  if (up !== -1) return { refused: "DotDot", at: up };
-  const trailingSlash = raw.endsWith("/") || raw.endsWith("/.");
-  const segs = raw.split("/").filter((seg) => seg !== "" && seg !== ".");
+  const segs = [];
+  let at = 0;
+  for (const seg of raw.split("/")) {
+    if (seg === "..") {
+      const name = segs.pop();
+      if (name === undefined) return { refused: "AboveBase", at };
+      if (/[*?[\]{}\\]/.test(name)) return { refused: "DotDotAfterWildcard", at };
+    } else if (seg !== "" && seg !== ".") {
+      segs.push(seg);
+    }
+    at += seg.length + 1;
+  }
   if (segs.length === 0) return raw === "" ? { body: "" } : null;
+  const trailingSlash = raw.endsWith("/") || raw.endsWith("/.") || raw.endsWith("/..");
   return { body: segs.join("/") + (trailingSlash ? "/" : "") };
 }
 

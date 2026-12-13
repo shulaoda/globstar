@@ -19,7 +19,7 @@ pub enum WalkError {
         /// before reading it, for example by removing a leading `!` or `./`.
         reason: String,
         /// The matcher's error. `None` when the walker refuses the pattern
-        /// itself, as one that starts with `/` or goes up with `..`.
+        /// itself, as one that starts with `/` or goes above `base` with `..`.
         source: Option<globstar::GlobError>,
     },
 

@@ -238,29 +238,54 @@ await check("a leading slash is refused", async () => {
   await throwsBoth(["**"], { cwd: root, ignore: ["/x.ts"] }, refusedAs("/x.ts"));
 });
 
-await check("dot-dot is refused", async () => {
-  const root = tmpTree("dotdot", ["secret/passwd.txt", "sandbox/ok.txt"]);
+await check("dot-dot is read by text", async () => {
+  const root = tmpTree("dotdotread", ["secret/s.txt", "sandbox/ok.txt", "sandbox/d/in.txt"]);
   const cwd = path.join(root, "sandbox");
-  const refusedAs = (p) => (e) =>
+  await expectBoth(cwd, ["d/../*.txt"], {}, ["ok.txt"], "d/../*.txt");
+  await expectBoth(cwd, ["d/e/../../ok.txt"], {}, ["ok.txt"], "d/e/../../ok.txt");
+  await expectBoth(
+    cwd,
+    ["**", "!d/e/..", "!ok.txt/e/.."],
+    {},
+    ["ok.txt"],
+    "a last .. names a folder",
+  );
+  await expectBoth(cwd, ["*.txt", "d/.."], {}, ["ok.txt"], "d/.. is dropped");
+  await expectBoth(cwd, ["**/*.txt", "!d/x/../in.txt"], {}, ["ok.txt"], "in a ! pattern");
+  await expectBoth(cwd, ["{d/x/../in,ok}.txt"], {}, ["d/in.txt", "ok.txt"], "in a brace");
+  const names = ["*.txt", "..x", "x..", ".../a", "\\.\\./secret/*.txt"];
+  await expectBoth(cwd, names, {}, ["ok.txt"], "names with dots");
+  if (symlinksOk) {
+    fs.symlinkSync(path.join(root, "secret"), path.join(cwd, "link"));
+    await expectBoth(cwd, ["link/../*.txt"], {}, ["ok.txt"], "a link is not followed");
+  }
+});
+
+await check("dot-dot that cannot be read is refused", async () => {
+  const root = tmpTree("dotdotrefused", ["ok.txt"]);
+  const above = "cannot go above `cwd`";
+  const wild = "`..` must follow a name without wildcards";
+  const refusedAs = (p, reason) => (e) =>
     e instanceof WalkError &&
     e.kind === "InvalidPattern" &&
     e.pattern === p &&
-    e.cause === undefined &&
-    e.message.includes("cannot contain `..`");
-  for (const p of [
-    "..",
-    "../secret/*.txt",
-    "../**/*.txt",
-    "a/../../secret/*.txt",
-    "a/..",
-    "./../x",
-    "!../x",
+    e.reason === reason &&
+    e.cause === undefined;
+  for (const [p, reason] of [
+    ["..", above],
+    ["../x/*.txt", above],
+    ["../**/*.txt", above],
+    ["d/../../x", above],
+    ["./../x", above],
+    ["!../x", above],
+    ["*/../ok.txt", wild],
+    ["**/../x", wild],
+    ["{d,e}/../x", wild],
+    ["d\\*/../x", wild],
   ]) {
-    await throwsBoth(["*.txt", p], { cwd }, refusedAs(p));
+    await throwsBoth(["*.txt", p], { cwd: root }, refusedAs(p, reason));
   }
-  await throwsBoth(["*.txt"], { cwd, ignore: ["../x"] }, refusedAs("../x"));
-  const names = ["*.txt", "..x", "x..", ".../a", "\\.\\./secret/*.txt"];
-  await expectBoth(cwd, names, {}, ["ok.txt"], "names with dots");
+  await throwsBoth(["*.txt"], { cwd: root, ignore: ["../x"] }, refusedAs("../x", above));
 });
 
 await check("a bang that does not come first is refused", async () => {

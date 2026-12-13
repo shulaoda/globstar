@@ -112,7 +112,8 @@ function charIndex(text: string, byte: number): number {
 
 const REFUSED = {
   LeadingSlash: "A pattern cannot start with `/`. Patterns are relative to the folder.",
-  DotDot: "A pattern cannot contain `..`. Patterns are relative to the folder.",
+  AboveBase: "This `..` goes above the folder.",
+  DotDotAfterWildcard: "`..` must follow a name without wildcards.",
   MisplacedBang: "`!` must come first. Write `\\!` to match a `!`.",
 };
 

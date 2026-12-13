@@ -482,22 +482,25 @@ fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkErro
             "cannot start with `/`; patterns are relative to `base`",
         ));
     }
-    let trailing = rest.ends_with('/') || rest.ends_with("/.");
-    let segs: Vec<&str> = rest
-        .split('/')
-        .filter(|seg| !seg.is_empty() && *seg != ".")
-        .collect();
-    if segs.contains(&"..") {
-        return Err(refused(
-            raw,
-            "cannot contain `..`; patterns are relative to `base`",
-        ));
+    let mut segs: Vec<&str> = Vec::new();
+    for seg in rest.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => match segs.pop() {
+                None => return Err(refused(raw, "cannot go above `base`")),
+                Some(name) if name.contains(['*', '?', '[', ']', '{', '}', '\\']) => {
+                    return Err(refused(raw, "`..` must follow a name without wildcards"));
+                }
+                Some(_) => {}
+            },
+            _ => segs.push(seg),
+        }
     }
     if segs.is_empty() {
         return Ok(rest.is_empty().then(String::new));
     }
     let mut out = segs.join("/");
-    if trailing {
+    if rest.ends_with('/') || rest.ends_with("/.") || rest.ends_with("/..") {
         out.push('/');
     }
     Ok(Some(out))

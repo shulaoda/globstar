@@ -598,36 +598,61 @@ fn walker_follow_links_on_breaks_cycles() {
     );
 }
 
-// WALKER_SPEC §4.3: a listing never yields `..`, so a pattern could reach
-// something through it only above `base`; it is refused. A name with dots
+// WALKER_SPEC §4.3: a `..` takes back the name before it, by text alone,
+// as `cwd` does (§5), so a link before it is not followed. A name with dots
 // is a name, and an escaped `\.\.` names a `..` that no listing yields.
 #[test]
-fn walker_refuses_dot_dot() {
-    let outer = TmpTree::new("dotdot-outer", &["secret/passwd.txt", "sandbox/ok.txt"]);
+fn walker_reads_dot_dot_by_text() {
+    let outer = TmpTree::new(
+        "dotdot_read",
+        &["secret/s.txt", "sandbox/ok.txt", "sandbox/d/in.txt"],
+    );
     let base = outer.root().join("sandbox");
-    for p in [
-        "..",
-        "../secret/*.txt",
-        "../**/*.txt",
-        "a/../../secret/*.txt",
-        "a/..",
-        "./../x",
-        "!../x",
+    let walk =
+        |patterns: &[&str]| collect_rel(Walk::from_patterns(patterns, &base).unwrap(), &base);
+    assert_eq!(walk(&["d/../*.txt"]), set(&["ok.txt"]));
+    assert_eq!(walk(&["d/e/../../ok.txt"]), set(&["ok.txt"]));
+    assert_eq!(walk(&["d/e/..", "ok.txt/e/.."]), set(&["d"]));
+    assert_eq!(walk(&["*.txt", "d/.."]), set(&["ok.txt"]));
+    assert_eq!(walk(&["**/*.txt", "!d/x/../in.txt"]), set(&["ok.txt"]));
+    assert_eq!(walk(&["{d/x/../in,ok}.txt"]), set(&["d/in.txt", "ok.txt"]));
+    let names = ["*.txt", "..x", "x..", ".../a", r"\.\./secret/*.txt"];
+    assert_eq!(walk(&names), set(&["ok.txt"]));
+    if symlink(outer.root().join("secret"), base.join("link")) {
+        assert_eq!(walk(&["link/../*.txt"]), set(&["ok.txt"]));
+    }
+}
+
+// A `..` that would go above `base` is refused, and so is one after a
+// wildcard, since which folder it leaves depends on what the wildcard
+// matched.
+#[test]
+fn walker_refuses_dot_dot_it_cannot_read() {
+    let t = TmpTree::new("dotdot_refused", &["ok.txt"]);
+    let above = "cannot go above `base`";
+    let wild = "`..` must follow a name without wildcards";
+    for (p, want) in [
+        ("..", above),
+        ("../x/*.txt", above),
+        ("../**/*.txt", above),
+        ("d/../../x", above),
+        ("./../x", above),
+        ("!../x", above),
+        ("*/../ok.txt", wild),
+        ("**/../x", wild),
+        ("{d,e}/../x", wild),
+        (r"d\*/../x", wild),
     ] {
-        let err = Walk::from_patterns(["*.txt", p], base.clone()).unwrap_err();
-        let (pattern, _, source) = invalid(&err);
-        assert_eq!(pattern, p);
+        let err = Walk::from_patterns(["*.txt", p], t.root()).unwrap_err();
+        let (pattern, reason, source) = invalid(&err);
+        assert_eq!((pattern, reason), (p, want));
         assert!(source.is_none());
-        assert!(err.to_string().contains("cannot contain `..`"), "{err}");
     }
     let opts = WalkOptions {
         ignore: vec!["../x".to_string()],
-        ..WalkOptions::new(base.clone())
+        ..WalkOptions::new(t.root())
     };
-    assert_eq!(invalid(&Walk::new("*.txt", opts).unwrap_err()).0, "../x");
-    let names = ["*.txt", "..x", "x..", ".../a", r"\.\./secret/*.txt"];
-    let got = collect_rel(Walk::from_patterns(names, base.clone()).unwrap(), &base);
-    assert_eq!(got, set(&["ok.txt"]));
+    assert_eq!(invalid(&Walk::new("*.txt", opts).unwrap_err()).1, above);
 }
 
 // With `follow_links = false` a link is yielded as itself and not

@@ -265,13 +265,21 @@ function linkReader(c) {
   };
 }
 
-// WALKER_SPEC §4.3: no empty or `.` segment, a last `.`
-// read as a trailing `/`; null when nothing is left.
+// WALKER_SPEC §4.3: no empty or `.` segment, a `..` takes back the name
+// before it, a last `.` or `..` read as a trailing `/`; null when nothing
+// is left, or for a `..` the walker refuses.
 function normalize(raw) {
-  const trailing = raw.endsWith("/") || raw.endsWith("/.");
-  const segs = raw.split("/").filter((x) => x !== "" && x !== ".");
+  const segs = [];
+  for (const x of raw.split("/")) {
+    if (x === "..") {
+      if (segs.length === 0 || /[*?[\]{}\\]/.test(segs.at(-1))) return null;
+      segs.pop();
+    } else if (x !== "" && x !== ".") {
+      segs.push(x);
+    }
+  }
   if (segs.length === 0) return raw === "" ? "" : null;
-  return segs.join("/") + (trailing ? "/" : "");
+  return segs.join("/") + (/\/\.{0,2}$/.test(raw) ? "/" : "");
 }
 
 // WALKER_SPEC §4.2: the leading `!`s counted, the rest normalized.
@@ -345,7 +353,19 @@ function genCase(t) {
     if (how <= 2 && t.files.length) patterns.push(pick(t.files));
     else if (how === 3)
       patterns.push(
-        d + pick(["/*", "/*.txt", "/**", "/**/*.ts", "/{x.txt,y.ts}", "/", "/.", "/**/", "/*/"]),
+        d +
+          pick([
+            "/*",
+            "/*.txt",
+            "/**",
+            "/**/*.ts",
+            "/{x.txt,y.ts}",
+            "/",
+            "/.",
+            "/**/",
+            "/*/",
+            "/zz/..",
+          ]),
       );
     else if (how === 4)
       patterns.push(d + "/" + pick(["zz", "missing/x.txt", "x.txt/y", "pipe", "pipe/x"]));
@@ -363,11 +383,13 @@ function genCase(t) {
       );
     else if (how === 10)
       patterns.push(`{${anyDir()},${anyDir()}}/${pick(["*", "x.txt", "**/*.ts"])}`);
-    else if (how === 11) patterns.push(pick(["./", ".//", ""]) + d + "/" + pick(FN));
+    else if (how === 11) patterns.push(pick(["./", ".//", "", "zz/../"]) + d + "/" + pick(FN));
     else if (how === 12) patterns.push(d + "/" + pick(DN) + "/" + pick(FN));
     else if (how === 13) patterns.push("x�/" + pick(["*", "in.txt"]));
     else if (how === 14 && chance(0.1))
-      patterns.push(pick(["[z-a]", "{a", "!", "\\", "/x", "!/x", "./!x", "../x", "a/.."]));
+      patterns.push(
+        pick(["[z-a]", "{a", "!", "\\", "/x", "!/x", "./!x", "../x", "a/../../x", "*/../x"]),
+      );
     else patterns.push(d + "/" + pick(DN) + "/" + pick(DN) + "/" + pick(FN));
   }
   const ignore = chance(0.35)
