@@ -43,7 +43,6 @@
 //! when its folder lists it as written, as a walk from `base` would.
 
 #![forbid(unsafe_code)]
-#![warn(missing_docs)]
 
 mod entry;
 mod error;
@@ -64,13 +63,10 @@ use std::sync::Arc;
 use globstar::error::MAX_PATTERN_LEN;
 use globstar::{CompileOptions, Glob, GlobError};
 
-/// An iterator over the entries under a base folder that match one or
-/// more glob patterns.
 #[derive(Debug)]
 pub struct Walk {
     rules: Option<Rules>,
     base: PathBuf,
-    // Seeded on the first `next()`, so the seeds see the tree the walk does.
     seeded: bool,
     stack: Vec<Frame>,
     reading: Option<Reading>,
