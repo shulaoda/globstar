@@ -49,7 +49,6 @@ fn large_patterns_stay_small() {
             MB,
             32 * MB,
         ),
-        // A big union's graph NFA keeps no dense rows.
         (
             "20,000 dir/file members",
             names(20_000, |i| format!("dir{i}/file{i}")),
@@ -74,9 +73,6 @@ fn large_patterns_stay_small() {
             16 * MB,
             32 * MB,
         ),
-        // The chain index holds a key or so per byte: chains that share a
-        // long list, or a brace of class branches, are not filed under
-        // every string.
         (
             "64 heads, 12,000 names",
             vec![format!(

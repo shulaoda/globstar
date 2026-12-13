@@ -590,8 +590,8 @@ fn walker_follow_links_on_breaks_cycles() {
 }
 
 #[test]
-fn walker_c2_dotdot_stays_in_base() {
-    let outer = TmpTree::new("c2-outer", &["secret/passwd.txt", "sandbox/ok.txt"]);
+fn walker_dotdot_stays_in_base() {
+    let outer = TmpTree::new("dotdot-outer", &["secret/passwd.txt", "sandbox/ok.txt"]);
     let base = outer.root().join("sandbox");
 
     for pat in ["../secret/*.txt", "../**/*.txt", "a/../../secret/*.txt"] {

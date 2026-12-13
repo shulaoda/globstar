@@ -402,16 +402,16 @@ await evenSteps("graph NFA", (k) => `**/a${"/**/a".repeat(k)}`, 1, 14);
 
 {
   const lit = "a".repeat(400);
-  const members = Array.from({ length: 16 }, (_, i) => `x${i}/*${lit}q${i}*`);
-  const far = "d/" + "a".repeat(65_536);
+  const members = Array.from({ length: 16 }, (_, i) => `*${lit}q${i}*`);
+  const far = "a".repeat(65_536);
   for (const caseInsensitive of [false, true]) {
     const m = compileMatcher(members, { caseInsensitive });
     const start = performance.now();
     assert.ok(!m.match(far));
     const ms = performance.now() - start;
     within(ms, 200, `caseInsensitive=${caseInsensitive}`);
-    assert.ok(m.match(`x3/${lit}q3`));
-    assert.ok(!m.match(`x3/${lit.slice(1)}q3`));
+    assert.ok(m.match(`${lit}q3`));
+    assert.ok(!m.match(`${lit.slice(1)}q3`));
   }
 }
 

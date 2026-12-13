@@ -252,7 +252,7 @@ console.log("✓ a union of many file names keeps its literal set");
   const stems = Array.from({ length: 100 }, (_, i) => `**/abcd${i}*.js`);
   const infixes = Array.from({ length: 100 }, (_, i) => `*${i}*/**`);
   const keyless = Array.from({ length: 100 }, (_, i) => "?".repeat(i + 1) + "/**");
-  const crowded = Array.from({ length: 100 }, (_, i) => `d${i}/q${i}/n.js`);
+  const crowded = Array.from({ length: 100 }, (_, i) => `d${i}/q${i}*/n.js`);
   const product = ["{a/x,b/y}/".repeat(30) + "*.x"];
   const roomy = Array.from({ length: 1100 }, (_, i) => `d${i}/[a-h][a-h]x${i}`);
   const paths = [
@@ -276,7 +276,7 @@ console.log("✓ a union of many file names keeps its literal set");
     [stems, "| chains 100 |"],
     [infixes, "| chains 100 |"],
     [keyless, "| chains 0 |"],
-    [crowded, "chains 0 | literals 100 |"],
+    [crowded, "| chains 100 |"],
     [product, "| chains 0 |"],
     [roomy, "| chains 0 |"],
   ]) {

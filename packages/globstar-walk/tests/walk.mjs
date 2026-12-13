@@ -336,7 +336,7 @@ await check("WalkError.toJSON is readable", async () => {
   }
 });
 
-await check("walk basics still hold", async () => {
+await check("walk basics hold", async () => {
   const root = tmpTree("basics", ["src/a.ts", "src/a.test.ts", ".hidden/h.ts"]);
   await expectBoth(root, ["**/*.ts", "!**/*.test.ts"], {}, ["src/a.ts"], "bang split");
   await expectBoth(

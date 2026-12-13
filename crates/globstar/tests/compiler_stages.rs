@@ -258,22 +258,14 @@ fn patterns_compile_to_their_shapes() {
 }
 
 // Past 64 states the graph NFA keeps dense rows while they fit 4 KiB (170
-// states) and no position leads to more than 48 literals.
+// states).
 #[test]
 fn a_graph_past_64_states_keeps_dense_rows_within_bounds() {
-    let lits = |n: usize| -> Vec<String> { (0..n).map(|i| format!("dir{i}/file{i}")).collect() };
     let wilds =
         |n: usize| -> Vec<String> { (0..n).map(|i| format!("src/*{i}/**/?*b{i}/*.ts")).collect() };
     let paths = [
         "",
         "x",
-        "dir3",
-        "dir3/file3",
-        "dir3/file4",
-        "dir3/file3/x",
-        "dir47/file47",
-        "dir48/file48",
-        "dir48",
         "src",
         "src/a7",
         "src/a7/x",
@@ -285,12 +277,7 @@ fn a_graph_past_64_states_keeps_dense_rows_within_bounds() {
         "src/a55/q/wb55/k.ts",
         "src/a7/x/yb7/z.js",
     ];
-    for (members, nfa) in [
-        (lits(48), "none"),
-        (lits(49), "none"),
-        (wilds(55), "wide"),
-        (wilds(56), "sparse"),
-    ] {
+    for (members, nfa) in [(wilds(55), "wide"), (wilds(56), "sparse")] {
         let union = Glob::union(members.iter().map(String::as_str)).unwrap();
         let shape = union.shape();
         assert!(

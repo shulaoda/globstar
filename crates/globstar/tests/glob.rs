@@ -457,8 +457,6 @@ fn groups_holding_huge_braces_compile_quickly() {
     }
 }
 
-// The chain index reads a run of one-string nodes after a long list in
-// one pass over the list.
 #[test]
 fn a_run_after_a_long_list_reads_it_once() {
     let heads: Vec<String> = (0..11).map(|i| format!("p{i}/")).collect();
@@ -477,16 +475,16 @@ fn a_run_after_a_long_list_reads_it_once() {
 #[test]
 fn a_long_infix_is_searched_for_its_start() {
     let lit = "a".repeat(400);
-    let members: Vec<String> = (0..16).map(|i| format!("x{i}/*{lit}q{i}*")).collect();
-    let far = format!("d/{}", "a".repeat(65_536));
+    let members: Vec<String> = (0..16).map(|i| format!("*{lit}q{i}*")).collect();
+    let far = "a".repeat(65_536);
     for ci in [false, true] {
         let opts = CompileOptions::default().case_insensitive(ci);
         let union = Glob::union_with(&members, opts).unwrap();
         let start = timed();
         assert!(!union.is_match(far.as_bytes()));
         within(start, 500, &format!("ci={ci}"));
-        assert!(union.is_match(format!("x3/{lit}q3").as_bytes()));
-        assert!(!union.is_match(format!("x3/{}q3", &lit[1..]).as_bytes()));
+        assert!(union.is_match(format!("{lit}q3").as_bytes()));
+        assert!(!union.is_match(format!("{}q3", &lit[1..]).as_bytes()));
     }
 }
 

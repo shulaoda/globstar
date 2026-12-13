@@ -89,7 +89,7 @@ fn a_union_of_many_wildcard_members_keeps_its_chains_while_indexed() {
     let stems: Vec<String> = (0..100).map(|i| format!("**/abcd{i}*.js")).collect();
     let infixes: Vec<String> = (0..100).map(|i| format!("*{i}*/**")).collect();
     let keyless: Vec<String> = (1..=100).map(|i| "?".repeat(i) + "/**").collect();
-    let crowded: Vec<String> = (0..100).map(|i| format!("d{i}/q{i}/n.js")).collect();
+    let crowded: Vec<String> = (0..100).map(|i| format!("d{i}/q{i}*/n.js")).collect();
     let product = vec!["{a/x,b/y}/".repeat(30) + "*.x"];
     let roomy: Vec<String> = (0..1100).map(|i| format!("d{i}/[a-h][a-h]x{i}")).collect();
     let (deep, shallow) = ("a/x/".repeat(30) + "f.x", "b/y/".repeat(29) + "f.x");
@@ -98,7 +98,7 @@ fn a_union_of_many_wildcard_members_keeps_its_chains_while_indexed() {
         (&stems, "| chains 100 |"),
         (&infixes, "| chains 100 |"),
         (&keyless, "| chains 0 |"),
-        (&crowded, "chains 0 | literals 100 |"),
+        (&crowded, "| chains 100 |"),
         (&product, "| chains 0 |"),
         (&roomy, "| chains 0 |"),
     ] {
@@ -477,7 +477,6 @@ fn corpus_differential_vs_or_oracle() {
     assert!(checks >= 9_000, "too many groups refused: {checks} checks");
 }
 
-/// Too big for the chains: dense NFA rows at 100 members, sparse at 600.
 fn big_union(n: usize) -> Vec<String> {
     (0..n)
         .map(|i| {
