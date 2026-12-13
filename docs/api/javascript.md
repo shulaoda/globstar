@@ -10,7 +10,7 @@ Both need Node 22 or newer.
 ## `@globstar/core` {#globstar-core}
 
 ```js
-import { globstar, compileMatcher, escape, DirMatch, GlobError } from "@globstar/core";
+import { globstar, compileMatcher, escape, splitPrefix, DirMatch, GlobError } from "@globstar/core";
 ```
 
 ### `globstar(patterns, options?)`
@@ -79,6 +79,27 @@ globstar(`${escape("my[app]")}/**`)("my[app]/src/a.ts"); // true
 ```
 
 Throws a `TypeError` when `text` is not a string. On Windows, where `\` is a separator in a path, each `\` becomes `/`, so a native path goes in as it is. See [Escaping a whole string](../guide/syntax.md#escape).
+
+### `splitPrefix(pattern)`
+
+Cuts a pattern where its first part with a wildcard, a class or a brace starts. `prefix` is the plain path before that part, with the escapes taken out, and `rest` is the pattern from there on. A `!` at the start is read apart, into `negated`.
+
+```ts
+interface Split {
+  negated: boolean;
+  prefix: string;
+  rest: string;
+}
+function splitPrefix(pattern: string): Split;
+```
+
+```js
+splitPrefix("../shared/src/**/*.ts"); // { negated: false, prefix: "../shared/src/", rest: "**/*.ts" }
+splitPrefix("!src/**/*.test.ts"); // { negated: true, prefix: "src/", rest: "**/*.test.ts" }
+splitPrefix("src/index.ts"); // { negated: false, prefix: "src/index.ts", rest: "" }
+```
+
+The parts give the pattern back: `(negated ? "!" : "") + escape(prefix) + rest` matches what `pattern` does. Braces are not expanded, so `{src,lib}/*.ts` has an empty `prefix`. Throws a `GlobError` when the pattern does not compile, and a `TypeError` when it is not a string. See [Moving a pattern to another folder](../guide/syntax.md#split).
 
 ### `DirMatch`
 

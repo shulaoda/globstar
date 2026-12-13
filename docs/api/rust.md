@@ -8,7 +8,7 @@ Two crates, both free of `unsafe` code. `globstar` has no dependencies, and `glo
 ## `globstar` {#globstar}
 
 ```rust
-use globstar::{CompileOptions, DirMatch, Glob, GlobError, Matcher, escape};
+use globstar::{CompileOptions, DirMatch, Glob, GlobError, Matcher, Split, escape, split_prefix};
 ```
 
 ### `Glob`
@@ -82,6 +82,29 @@ assert!(glob.is_match(b"my[app]/src/main.rs"));
 ```
 
 On Windows, where `\` is a separator in a path, each `\` becomes `/`, so a native path goes in as it is. See [Escaping a whole string](../guide/syntax.md#escape).
+
+### `split_prefix`
+
+```rust
+pub fn split_prefix(pattern: &str) -> Result<Split<'_>, GlobError>;
+
+pub struct Split<'a> {
+    pub negated: bool,
+    pub prefix: Cow<'a, str>,
+    pub rest: Cow<'a, str>,
+}
+```
+
+Cuts a pattern where its first part with a wildcard, a class or a brace starts. `prefix` is the plain path before that part, with the escapes taken out, and `rest` is the pattern from there on. A `!` at the start is read apart, into `negated`. Both strings borrow from `pattern` unless an escape was taken out or a `\` put in.
+
+```rust
+let split = split_prefix("../shared/src/**/*.rs")?;
+assert!(!split.negated);
+assert_eq!(split.prefix, "../shared/src/");
+assert_eq!(split.rest, "**/*.rs");
+```
+
+The parts give the pattern back: `!` when `negated`, then `escape(&prefix)`, then `rest`, matches what `pattern` does. Braces are not expanded, so `{src,lib}/*.rs` has an empty `prefix`. A pattern that does not compile returns its `GlobError`. See [Moving a pattern to another folder](../guide/syntax.md#split).
 
 ### `DirMatch`
 
