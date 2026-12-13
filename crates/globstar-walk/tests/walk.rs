@@ -598,19 +598,35 @@ fn walker_follow_links_on_breaks_cycles() {
     );
 }
 
+// WALKER_SPEC §4.3: a listing never yields `..`, so a pattern could reach
+// something through it only above `base`; it is refused. A name with dots
+// is a name, and an escaped `\.\.` names a `..` that no listing yields.
 #[test]
-fn walker_dotdot_stays_in_base() {
+fn walker_refuses_dot_dot() {
     let outer = TmpTree::new("dotdot-outer", &["secret/passwd.txt", "sandbox/ok.txt"]);
     let base = outer.root().join("sandbox");
-
-    for pat in ["../secret/*.txt", "../**/*.txt", "a/../../secret/*.txt"] {
-        let got = collect_rel(Walk::new(pat, base.clone()).unwrap(), &base);
-        assert!(
-            got.is_empty(),
-            "pattern {pat:?} escaped the sandbox: {got:?}"
-        );
+    for p in [
+        "..",
+        "../secret/*.txt",
+        "../**/*.txt",
+        "a/../../secret/*.txt",
+        "a/..",
+        "./../x",
+        "!../x",
+    ] {
+        let err = Walk::from_patterns(["*.txt", p], base.clone()).unwrap_err();
+        let (pattern, _, source) = invalid(&err);
+        assert_eq!(pattern, p);
+        assert!(source.is_none());
+        assert!(err.to_string().contains("cannot go up with `..`"), "{err}");
     }
-    let got = collect_rel(Walk::new("*.txt", base.clone()).unwrap(), &base);
+    let opts = WalkOptions {
+        ignore: vec!["../x".to_string()],
+        ..WalkOptions::new(base.clone())
+    };
+    assert_eq!(invalid(&Walk::new("*.txt", opts).unwrap_err()).0, "../x");
+    let names = ["*.txt", "..x", "x..", ".../a", r"\.\./secret/*.txt"];
+    let got = collect_rel(Walk::from_patterns(names, base.clone()).unwrap(), &base);
     assert_eq!(got, set(&["ok.txt"]));
 }
 

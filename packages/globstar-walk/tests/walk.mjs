@@ -238,6 +238,31 @@ await check("a leading slash is refused", async () => {
   await throwsBoth(["**"], { cwd: root, ignore: ["/x.ts"] }, refusedAs("/x.ts"));
 });
 
+await check("dot-dot is refused", async () => {
+  const root = tmpTree("dotdot", ["secret/passwd.txt", "sandbox/ok.txt"]);
+  const cwd = path.join(root, "sandbox");
+  const refusedAs = (p) => (e) =>
+    e instanceof WalkError &&
+    e.kind === "InvalidPattern" &&
+    e.pattern === p &&
+    e.cause === undefined &&
+    e.message.includes("cannot go up with `..`");
+  for (const p of [
+    "..",
+    "../secret/*.txt",
+    "../**/*.txt",
+    "a/../../secret/*.txt",
+    "a/..",
+    "./../x",
+    "!../x",
+  ]) {
+    await throwsBoth(["*.txt", p], { cwd }, refusedAs(p));
+  }
+  await throwsBoth(["*.txt"], { cwd, ignore: ["../x"] }, refusedAs("../x"));
+  const names = ["*.txt", "..x", "x..", ".../a", "\\.\\./secret/*.txt"];
+  await expectBoth(cwd, names, {}, ["ok.txt"], "names with dots");
+});
+
 await check("a bang that does not come first is refused", async () => {
   const root = tmpTree("banglate", ["x"]);
   for (const p of ["./!x", "!./!x", ".//!x", "!./".repeat(21000) + "x"]) {

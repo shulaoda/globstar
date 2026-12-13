@@ -20,8 +20,7 @@ pub enum WalkError {
         /// leading `!` or `./`.
         reason: String,
         /// The matcher's error. `None` when the walker refuses the pattern
-        /// itself: one that starts with `/`, a `!` that does not come
-        /// first, or an `ignore` entry that starts with `!`.
+        /// itself, as one that starts with `/` or goes up with `..`.
         source: Option<globstar::GlobError>,
     },
 

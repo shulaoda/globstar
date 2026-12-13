@@ -96,12 +96,12 @@ function prepare(patterns, optsInput) {
   const ignorePatterns = [];
   for (const raw of opts.ignore) {
     checkLength(raw);
-    if (raw.startsWith("/")) {
-      throw new WalkError("InvalidPattern", { pattern: raw, reason: REFUSED.LeadingSlash });
-    }
     const n = normalizePattern(raw);
     if (n === null) continue;
-    if (n.startsWith("!")) {
+    if (n.refused) {
+      throw new WalkError("InvalidPattern", { pattern: raw, reason: REFUSED[n.refused] });
+    }
+    if (n.body.startsWith("!")) {
       throw new WalkError("InvalidPattern", {
         pattern: raw,
         reason:
@@ -109,7 +109,7 @@ function prepare(patterns, optsInput) {
           "list what to ignore, and write `\\!` for a name that starts with `!`",
       });
     }
-    ignorePatterns.push({ raw, body: n });
+    ignorePatterns.push({ raw, body: n.body });
   }
   for (const n of negatives) ignorePatterns.push(n);
   const ignore = compileUnion(ignorePatterns, matcherOpts);
@@ -352,6 +352,8 @@ function compileUnion(patterns, opts) {
 const REFUSED = {
   LeadingSlash:
     "a pattern is relative to `cwd`, so it cannot start with `/`; drop the `/`, or pass that folder as `cwd`",
+  DotDot:
+    "a pattern is relative to `cwd`, so it cannot go up with `..`; pass the folder above as `cwd`",
   MisplacedBang: "`!` must come first in a pattern; write `\\!` for a name that starts with `!`",
 };
 

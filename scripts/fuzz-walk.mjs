@@ -367,7 +367,7 @@ function genCase(t) {
     else if (how === 12) patterns.push(d + "/" + pick(DN) + "/" + pick(FN));
     else if (how === 13) patterns.push("x�/" + pick(["*", "in.txt"]));
     else if (how === 14 && chance(0.1))
-      patterns.push(pick(["[z-a]", "{a", "!", "\\", "/x", "!/x", "./!x"]));
+      patterns.push(pick(["[z-a]", "{a", "!", "\\", "/x", "!/x", "./!x", "../x", "a/.."]));
     else patterns.push(d + "/" + pick(DN) + "/" + pick(DN) + "/" + pick(FN));
   }
   const ignore = chance(0.35)

@@ -63,8 +63,7 @@ export function globSync(patterns: string | Iterable<string>, options?: GlobOpti
  *   `MAX_PATTERN_LEN` bytes), `.reason` says what is wrong, `.cause`
  *   is the `GlobError`, whose offsets count in the pattern as the walker
  *   read it. There is no `.cause` when the walker refuses the pattern
- *   itself: one that starts with `/`, a `!` that does not come first,
- *   or an ignore entry that starts with `!`.
+ *   itself, as one that starts with `/` or goes up with `..`.
  * - `"Io"`: a folder or path could not be read (a missing `cwd`,
  *   `EACCES`). `.path` names it and `.cause` is the Node error. A folder
  *   removed after its parent listed it is left out, not an error.

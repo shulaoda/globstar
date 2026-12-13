@@ -154,7 +154,10 @@ Each pattern, positive or ignore, from the input or from the `ignore` option, is
 
 The empty pattern is not dropped. It does not compile (`Empty`, GLOB_SPEC §6.1), and neither does a pattern that is nothing but `!`s. An escaped form (`\.`) is untouched. A `/` in a pattern is always structural (`\/` is an error, GLOB_SPEC §4.2), so the textual rewrite is exact.
 
-Patterns are scoped to `cwd`. A pattern, or what follows its leading `!`s, that starts with `/` is the error `InvalidPattern` (§9.2). Such a pattern could mean `cwd` itself, as `/build` does in a `.gitignore`, or the filesystem root, as it does in walkers that take absolute paths; the walker reads it as neither. A caller who wants to walk `/etc` passes `cwd: "/etc"`.
+Patterns are scoped to `cwd`, and two forms that would point elsewhere are the error `InvalidPattern` (§9.2), checked on what follows the leading `!`s:
+
+- A pattern that starts with `/`. It could mean `cwd` itself, as `/build` does in a `.gitignore`, or the filesystem root, as it does in walkers that take absolute paths; the walker reads it as neither. A caller who wants to walk `/etc` passes `cwd: "/etc"`.
+- A pattern with a `..` segment. A listing never yields `..`, so such a pattern could only reach something above `cwd`, which a pattern cannot. A caller who wants the folder above passes it as `cwd`. A name that holds dots (`..x`, `...`) is a name, and an escaped `\.\.` names a `..` that no listing yields.
 
 ### 4.4 Compilation
 
@@ -265,7 +268,7 @@ The synchronous operation throws the error, and the asynchronous one rejects its
 
 ### 9.2 `InvalidPattern`
 
-Raised before any read, when a positive or `ignore` pattern does not compile, is too long as written, starts with `/` (§4.3), is a pattern whose `!` does not come first (§4.2), or is an `ignore` entry that starts with `!` (§3.2). The matcher's error (GLOB_SPEC §6) is the cause. The last three cases have none.
+Raised before any read, when a positive or `ignore` pattern does not compile, is too long as written, starts with `/` or has a `..` segment (§4.3), is a pattern whose `!` does not come first (§4.2), or is an `ignore` entry that starts with `!` (§3.2). The matcher's error (GLOB_SPEC §6) is the cause. The last three cases have none.
 
 A pattern or `ignore` entry longer than 65,536 bytes of UTF-8 as written is refused before the split of §4.2 and the normalization of §4.3, which could hide its length (`./` repeated 50,000 times and then `x` normalizes to `x`). The `cause` is the matcher's `TooLong` for that length, and the `pattern` field holds the first 64 characters of the text followed by `…`. Every pattern an error quotes is therefore within the limit.
 

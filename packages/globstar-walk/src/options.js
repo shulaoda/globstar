@@ -46,18 +46,23 @@ export function normalizeOptions(input) {
 }
 
 export function normalizePattern(raw) {
+  if (raw.startsWith("/")) return { refused: "LeadingSlash", at: 0 };
+  const up = ("/" + raw + "/").indexOf("/../");
+  if (up !== -1) return { refused: "DotDot", at: up };
   const trailingSlash = raw.endsWith("/") || raw.endsWith("/.");
   const segs = raw.split("/").filter((seg) => seg !== "" && seg !== ".");
-  if (segs.length === 0) return raw === "" ? "" : null;
-  return segs.join("/") + (trailingSlash ? "/" : "");
+  if (segs.length === 0) return raw === "" ? { body: "" } : null;
+  return { body: segs.join("/") + (trailingSlash ? "/" : "") };
 }
 
 export function splitBangs(raw) {
   let bangs = 0;
   while (bangs < raw.length && raw.charCodeAt(bangs) === 0x21) bangs++;
-  if (raw.charCodeAt(bangs) === 0x2f) return { bangs, refused: "LeadingSlash", at: bangs };
-  const body = normalizePattern(raw.slice(bangs));
-  if (body === null) return null;
-  if (body.startsWith("!")) return { bangs, refused: "MisplacedBang", at: raw.indexOf("!", bangs) };
-  return { bangs, body };
+  const n = normalizePattern(raw.slice(bangs));
+  if (n === null) return null;
+  if (n.refused) return { bangs, refused: n.refused, at: bangs + n.at };
+  if (n.body.startsWith("!")) {
+    return { bangs, refused: "MisplacedBang", at: raw.indexOf("!", bangs) };
+  }
+  return { bangs, body: n.body };
 }

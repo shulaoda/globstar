@@ -101,10 +101,7 @@ impl Walk {
             let raw = pattern.as_ref();
             check_length(raw)?;
             let bangs = raw.bytes().take_while(|&b| b == b'!').count();
-            if raw[bangs..].starts_with('/') {
-                return Err(refused(raw, LEADING_SLASH));
-            }
-            let Some(body) = normalize_pattern(&raw[bangs..]) else {
+            let Some(body) = normalize_pattern(&raw[bangs..]).map_err(|r| refused(raw, r))? else {
                 continue;
             };
             if body.starts_with('!') {
@@ -132,10 +129,7 @@ impl Walk {
         let mut ignore_patterns: Vec<(String, String)> = Vec::new();
         for raw in &opts.ignore {
             check_length(raw)?;
-            if raw.starts_with('/') {
-                return Err(refused(raw, LEADING_SLASH));
-            }
-            let Some(body) = normalize_pattern(raw) else {
+            let Some(body) = normalize_pattern(raw).map_err(|r| refused(raw, r))? else {
                 continue;
             };
             if body.starts_with('!') {
@@ -482,24 +476,33 @@ impl Iterator for Walk {
 impl std::iter::FusedIterator for Walk {}
 
 // WALKER_SPEC §4.3. The written `""` stays, for the core to refuse.
-fn normalize_pattern(raw: &str) -> Option<String> {
+fn normalize_pattern(raw: &str) -> Result<Option<String>, &'static str> {
+    if raw.starts_with('/') {
+        return Err(
+            "a pattern is relative to `base`, so it cannot start with `/`; \
+                    drop the `/`, or pass that folder as `base`",
+        );
+    }
     let trailing = raw.ends_with('/') || raw.ends_with("/.");
     let segs: Vec<&str> = raw
         .split('/')
         .filter(|seg| !seg.is_empty() && *seg != ".")
         .collect();
+    if segs.contains(&"..") {
+        return Err(
+            "a pattern is relative to `base`, so it cannot go up with `..`; \
+                    pass the folder above as `base`",
+        );
+    }
     if segs.is_empty() {
-        return raw.is_empty().then(String::new);
+        return Ok(raw.is_empty().then(String::new));
     }
     let mut out = segs.join("/");
     if trailing {
         out.push('/');
     }
-    Some(out)
+    Ok(Some(out))
 }
-
-const LEADING_SLASH: &str = "a pattern is relative to `base`, so it cannot start with `/`; \
-                             drop the `/`, or pass that folder as `base`";
 
 fn refused(raw: &str, reason: &str) -> WalkError {
     WalkError::InvalidPattern {
