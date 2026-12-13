@@ -42,8 +42,6 @@
 //! a device name, a trailing `.` or space, a `:` or a `~`) counts only
 //! when its folder lists it as written, as a walk from `base` would.
 
-#![forbid(unsafe_code)]
-
 mod entry;
 mod error;
 mod options;

@@ -38,8 +38,6 @@
 //! module; the `#[doc(hidden)]` modules are internal and may change
 //! shape in any release.
 
-#![forbid(unsafe_code)]
-
 mod dir_match;
 mod engine;
 pub mod error;
