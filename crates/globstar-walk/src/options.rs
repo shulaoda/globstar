@@ -11,29 +11,36 @@ use std::path::{Path, PathBuf};
 /// ```
 #[derive(Debug, Clone)]
 pub struct WalkOptions {
-    /// The folder to walk; default `.`. Made absolute at construction as
-    /// Node's `path.resolve` does: `.` and `..` taken out as text, no
-    /// symlink resolved, so a later `set_current_dir` does not move it.
+    /// The folder to search in. Patterns are relative to it.
+    ///
+    /// Default: `.`
     pub base: PathBuf,
 
-    /// Whether wildcards match a leading `.`; default `false`.
+    /// Whether `*`, `?` and `**` match names that start with `.`, like
+    /// `.git`. A name written out in a pattern, like `.github/*`, matches
+    /// either way.
+    ///
+    /// Default: `false`
     pub dot: bool,
 
-    /// ASCII case-insensitive matching of patterns and ignore entries;
-    /// default `false`. A literal head is opened as written: on a
-    /// case-sensitive file system it misses a folder spelled otherwise
-    /// (write `[Ss]rc/`), and on macOS or Windows it reaches one past an
-    /// ignore entry that only `true` folds (`.GIT/config` past
-    /// `**/.git/**`).
+    /// Whether matching ignores ASCII case, so `src` also matches `SRC`.
+    /// It applies to `ignore` too.
+    ///
+    /// Default: `false`
     pub case_insensitive: bool,
 
-    /// Follow symlinks; default `true` (see [Symlinks](crate#symlinks)).
-    /// An entry is judged when its folder is read, so `false` is no guard
-    /// against a folder replaced by a link during the walk.
+    /// Whether to follow symlinks into the folders they point to. When
+    /// `false`, a link is returned as it is and not entered, unless a
+    /// pattern spells out its path: with `dist/**`, a link named `dist` is
+    /// still entered.
+    ///
+    /// Default: `true`
     pub follow_links: bool,
 
-    /// Entries to leave out as if they were not there, a folder with
-    /// everything below it, unread; default empty.
+    /// Patterns for entries to leave out, written like the main patterns.
+    /// A folder that matches is skipped together with everything inside it.
+    ///
+    /// Default: empty
     pub ignore: Vec<String>,
 }
 
@@ -50,7 +57,6 @@ impl Default for WalkOptions {
 }
 
 impl WalkOptions {
-    /// Default options rooted at `base`.
     pub fn new(base: impl Into<PathBuf>) -> Self {
         Self {
             base: base.into(),
@@ -59,8 +65,6 @@ impl WalkOptions {
     }
 }
 
-// A blanket `impl<P: AsRef<Path>>` would conflict with core's
-// `impl<T> From<T> for T`.
 impl From<&str> for WalkOptions {
     fn from(base: &str) -> Self {
         Self::new(base)
