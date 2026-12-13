@@ -483,8 +483,12 @@ fn walker_reads_a_name_that_is_not_utf8_under_no_other_name() {
     symlink(t.root().join("out"), base.join("x\u{FFFD}")).expect("create link");
     symlink(t.root().join("out/secret.txt"), base.join("k\u{FFFD}.txt")).expect("create link");
 
-    let kept = ["d\u{FFFD}/in.txt", "ok.txt", "real\u{FFFD}.txt"];
-    let linked = ["k\u{FFFD}.txt", "x\u{FFFD}/secret.txt"];
+    let kept = [
+        "d\u{FFFD}/in.txt",
+        "k\u{FFFD}.txt",
+        "ok.txt",
+        "real\u{FFFD}.txt",
+    ];
     for follow_links in [false, true] {
         let opts = WalkOptions {
             follow_links,
@@ -493,7 +497,7 @@ fn walker_reads_a_name_that_is_not_utf8_under_no_other_name() {
         let got = collect_rel(Walk::from_patterns(["**/*.txt"], opts).unwrap(), &base);
         let mut expected = set(&kept);
         if follow_links {
-            expected.extend(set(&linked));
+            expected.insert("x\u{FFFD}/secret.txt".to_string());
         }
         assert_eq!(got, expected, "follow_links: {follow_links}");
     }
@@ -607,35 +611,42 @@ fn walker_c2_dotdot_stays_in_base() {
     assert_eq!(got, set(&["ok.txt"]));
 }
 
-// A root walk with `follow_links = false` never reaches a path through a
-// link, so a seed is not reached through one either.
+// With `follow_links = false` a link is yielded as itself and not
+// entered, except on a path a pattern spells out, which is read through
+// whatever the other patterns are (WALKER_SPEC §10).
 #[test]
-fn walker_seed_symlink_follow_false() {
-    let t = TmpTree::new("seed-symlink", &["real/a.txt"]);
+fn walker_follow_false_yields_a_link_and_reads_a_named_one() {
+    let t = TmpTree::new("nofollow", &["real/a.txt", "real/sub/b.txt"]);
     if !symlink(t.root().join("real"), t.root().join("link"))
         || !symlink(t.root().join("real/a.txt"), t.root().join("flink.txt"))
+        || !symlink(t.root().join("real"), t.root().join("real/loop"))
+        || !symlink(t.root().join("missing"), t.root().join("broken"))
     {
         return;
     }
-
-    let opts = |follow: bool| WalkOptions {
-        base: t.root().to_path_buf(),
-        follow_links: follow,
-        ..Default::default()
+    let off = |case_insensitive| WalkOptions {
+        follow_links: false,
+        case_insensitive,
+        ..WalkOptions::new(t.root())
     };
-
-    for pat in ["link/*.txt", "flink.txt"] {
-        let got = t.walk_with(&[pat], opts(false));
-        assert!(
-            got.is_empty(),
-            "follow=false seeded through symlink {pat:?}: {got:?}"
-        );
+    for (patterns, want) in [
+        (
+            &["**/*.txt"][..],
+            &["flink.txt", "real/a.txt", "real/sub/b.txt"][..],
+        ),
+        (&["*"], &["broken", "flink.txt", "link", "real"]),
+        (&["link/*.txt"], &["link/a.txt"]),
+        (&["link/sub/*.txt"], &["link/sub/b.txt"]),
+        (&["link/**/*.txt"], &["link/a.txt", "link/sub/b.txt"]),
+        (&["link/*"], &["link/a.txt", "link/loop", "link/sub"]),
+        (&["flink.txt", "broken"], &["broken", "flink.txt"]),
+        (&["**/*.md", "link/*.txt"], &["link/a.txt"]),
+        (&["**/*.md", "LINK/*.txt"], &[]),
+    ] {
+        assert_eq!(t.walk_with(patterns, off(false)), set(want), "{patterns:?}");
     }
-    let got = t.walk_with(&["**/*.txt"], opts(false));
-    assert_eq!(got, set(&["real/a.txt"]));
-
-    let got = t.walk_with(&["link/*.txt"], opts(true));
-    assert_eq!(got, set(&["link/a.txt"]));
+    let folded = t.walk_with(&["**/*.md", "LINK/*.txt"], off(true));
+    assert_eq!(folded, set(&["link/a.txt"]));
 }
 
 // Seeds pass the ignore rules as walked entries do: a literal file, a

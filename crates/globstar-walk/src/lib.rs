@@ -23,8 +23,9 @@
 //! The files and the folders that match (the JS walker yields files
 //! only): `**` yields `d` and `d/x.txt`, and [`DirEntry::is_dir`] tells
 //! them apart. FIFOs, sockets and devices are never yielded; a symlink
-//! takes its target's type, and one that resolves to nothing (dangling,
-//! looping) is yielded like a file when it matches.
+//! read through takes its target's type, and one that is not, or that
+//! resolves to nothing (dangling, looping), is yielded like a file when
+//! it matches: [`DirEntry::file_type`] shows the link.
 //!
 //! A pattern or ignore entry that ends in `/` matches folders only:
 //! `src/` yields the folder `src`, never a file of that name, and the
@@ -63,8 +64,12 @@
 //! lead the same way more than once multiply the work (fifteen folders,
 //! each but the last holding two links to the next, give `**/f` 32,767
 //! paths), as in every walker that follows links. Walk a tree that
-//! others control with `follow_links: false`, which drops symlinks
-//! entirely: neither yielded nor descended.
+//! others control with `follow_links: false`, the default of walkdir and
+//! wax: a symlink is yielded as itself when it matches and never
+//! descended. A symlink on a path a pattern spells out, a static prefix
+//! of that pattern or a folder on the way to one (`dist` in `dist/**`,
+//! `node_modules/foo` in `node_modules/foo/dist/**`), is still read
+//! through, whatever the other patterns are (WALKER_SPEC §10).
 //!
 //! # Seeds
 //!
@@ -175,6 +180,9 @@ struct Rules {
     /// The patterns that end in `/`: asked about a folder with its `/`.
     dirs: Option<Glob>,
     follow_links: bool,
+    /// Without `follow_links`, the paths the patterns spell out, where a
+    /// link is still read through (WALKER_SPEC §10).
+    named: Option<Glob>,
 }
 
 /// An entry as its folder lists it.
@@ -269,11 +277,17 @@ impl Walk {
                 path: opts.base.clone(),
                 source,
             })?;
+        let named = if opts.follow_links {
+            None
+        } else {
+            compile_union(&named_paths(&positives, compile_opts), compile_opts)?
+        };
         let rules = matcher.map(|matcher| Rules {
             matcher,
             ignore,
             dirs,
             follow_links: opts.follow_links,
+            named,
         });
         Ok(Self {
             rules,
@@ -475,9 +489,6 @@ impl Rules {
         let Listed {
             name, file_type, ..
         } = listed;
-        if file_type.is_symlink() && !self.follow_links {
-            return None;
-        }
         // A name that is not UTF-8 is skipped (WALKER_SPEC §6.1).
         let text = name.to_str()?;
         rel.clear();
@@ -492,10 +503,12 @@ impl Rules {
             return None;
         }
         let path = || join(&frame.absolute, name);
-        // A symlink takes its target's type; one that resolves to nothing
-        // stays a link, yielded like a file.
-        let target = file_type
-            .is_symlink()
+        // A symlink read through takes its target's type; one not read
+        // through, or that resolves to nothing, stays a link, yielded like
+        // a file.
+        let reads_through =
+            || self.follow_links || self.named.as_ref().is_some_and(|n| n.is_match(rel));
+        let target = (file_type.is_symlink() && reads_through())
             .then(|| fs::metadata(path()).ok())
             .flatten();
         let typed = target.as_ref().map_or(file_type, fs::Metadata::file_type);
@@ -702,6 +715,29 @@ fn folders_only(entries: &[(String, String)]) -> Vec<(String, String)> {
         .filter(|(_, body)| body.ends_with('/'))
         .cloned()
         .collect()
+}
+
+/// The paths the patterns spell out (WALKER_SPEC §10), each escaped to
+/// match itself alone: a pattern's own static prefixes, which the union's
+/// drop when a shorter one covers them, and the folders on the way.
+fn named_paths(patterns: &[(String, String)], opts: CompileOptions) -> Vec<(String, String)> {
+    let mut named = Vec::new();
+    for (raw, body) in patterns {
+        // It compiles: the union of the patterns did.
+        let Ok(glob) = Glob::new_with(body, opts) else {
+            continue;
+        };
+        for prefix in glob.static_prefixes() {
+            let Ok(prefix) = String::from_utf8(prefix) else {
+                continue;
+            };
+            let ends = prefix.match_indices('/').map(|(i, _)| i);
+            for end in ends.chain([prefix.len()]).filter(|&end| end > 0) {
+                named.push((raw.clone(), globstar::escape(&prefix[..end]).into_owned()));
+            }
+        }
+    }
+    named
 }
 
 /// Does `glob` match the folder `rel`, asked with its `/`?

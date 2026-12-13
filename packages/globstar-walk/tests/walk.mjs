@@ -377,15 +377,38 @@ await check("a path over 260 characters is walked and seeded", async () => {
   await expectBoth(root, [long], {}, [long], "seeded");
 });
 
-await check("followSymlinks: false neither enters a link nor yields one", async () => {
-  if (!symlinksOk) return "no symlinks here";
-  const root = tmpTree("nofollow", ["real/a.txt"], { link: "real", "flink.txt": "real/a.txt" });
-  const off = { followSymlinks: false };
-  await expectBoth(root, ["link/*.txt"], off, [], "seed through a folder link");
-  await expectBoth(root, ["flink.txt"], off, [], "seed at a file link");
-  await expectBoth(root, ["**/*.txt"], off, ["real/a.txt"], "root walk");
-  await expectBoth(root, ["link/*.txt"], {}, ["link/a.txt"], "followed");
-});
+await check(
+  "followSymlinks: false yields a link as itself and reads one a pattern names",
+  async () => {
+    if (!symlinksOk) return "no symlinks here";
+    const root = tmpTree("nofollow", ["real/a.txt", "real/sub/b.txt"], {
+      link: "real",
+      "flink.txt": "real/a.txt",
+      "real/loop": ".",
+      broken: "missing",
+    });
+    const off = { followSymlinks: false };
+    for (const [patterns, want] of [
+      [["**/*.txt"], ["flink.txt", "real/a.txt", "real/sub/b.txt"]],
+      [["*"], ["broken", "flink.txt", "link"]],
+      [["link/*.txt"], ["link/a.txt"]],
+      [["link/sub/*.txt"], ["link/sub/b.txt"]],
+      [["link/**/*.txt"], ["link/a.txt", "link/sub/b.txt"]],
+      [["link/*"], ["link/a.txt", "link/loop"]],
+      [
+        ["flink.txt", "broken"],
+        ["broken", "flink.txt"],
+      ],
+      [["**/*.md", "link/*.txt"], ["link/a.txt"]],
+      [["**/*.md", "LINK/*.txt"], []],
+    ]) {
+      await expectBoth(root, patterns, off, want, JSON.stringify(patterns));
+    }
+    const folded = { ...off, caseInsensitive: true };
+    await expectBoth(root, ["**/*.md", "LINK/*.txt"], folded, ["link/a.txt"], "folded");
+    await expectBoth(root, ["link/*.txt"], {}, ["link/a.txt"], "followed");
+  },
+);
 
 await check("a seed with an empty segment is dropped", async () => {
   const root = tmpTree("emptyseg", ["a/x", "a/b/x", "b/x"]);
@@ -610,8 +633,9 @@ await check("a name that is not UTF-8 is not read under the name of another entr
   }
   fs.symlinkSync(path.join(root, "out"), path.join(base, "x\uFFFD"));
   fs.symlinkSync(path.join(root, "out/secret.txt"), path.join(base, "k\uFFFD.txt"));
-  await expectBoth(base, ["**/*.txt"], { followSymlinks: false }, kept, "links dropped");
-  const linked = [...kept, "k\uFFFD.txt", "x\uFFFD/secret.txt"];
+  const unfollowed = [...kept, "k\uFFFD.txt"].sort();
+  await expectBoth(base, ["**/*.txt"], { followSymlinks: false }, unfollowed, "links kept");
+  const linked = [...unfollowed, "x\uFFFD/secret.txt"].sort();
   await expectBoth(base, ["**/*.txt"], { followSymlinks: true }, linked, "links followed");
 });
 

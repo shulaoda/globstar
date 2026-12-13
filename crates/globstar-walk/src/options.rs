@@ -43,9 +43,11 @@ pub struct WalkOptions {
     /// reached through a link on the way down is not descended (see the
     /// [crate docs](crate#symlinks)); a folder that links reach by
     /// several routes is read once per route, so walk a tree that
-    /// others control with `false`, which drops symlinks entirely. An
-    /// entry is judged when its folder is read, so `false` is no guard
-    /// against a folder replaced by a link during the walk.
+    /// others control with `false`, which yields a symlink as itself and
+    /// never descends one, except on a path a pattern spells out (`dist`
+    /// in `dist/**`), which is read through. An entry is judged when its
+    /// folder is read, so `false` is no guard against a folder replaced
+    /// by a link during the walk.
     pub follow_links: bool,
 
     /// Entries matching any of these are skipped, and folders pruned;

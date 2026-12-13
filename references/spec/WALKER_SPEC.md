@@ -81,7 +81,7 @@ The synchronous operation throws the error, and the asynchronous one rejects its
 
 **`caseInsensitive`.** Forwarded to the matcher (ASCII only, GLOB_SPEC §13). §7 states how seeding behaves under it.
 
-**`followSymlinks`.** Whether a symbolic link is read through to its target (§10).
+**`followSymlinks`.** Whether a symbolic link is read through to its target. With `false`, a link is returned as itself, and one on a path a pattern spells out is still read through (§10).
 
 **`ignore`.** A second set of patterns. A path is selected if and only if
 
@@ -174,12 +174,11 @@ A child's relative path is the frame's relative path, a `/` when that path is no
 
 Each entry of the directory is judged by the steps below, in order. The listing gives the entry's name and type.
 
-1. **Link drop.** If the entry is a symbolic link and `followSymlinks` is `false`, the entry is skipped, neither returned nor entered. This is decided before any other work.
-2. **Unnameable entries.** An entry whose name is not valid UTF-8 is skipped, because no string names it and no directory can be read through it. The test is made on the name's bytes. A listing decoded to strings puts U+FFFD where the bytes do not decode, and the string it gives may be the name of another entry of the directory, such as a link or a device beside a directory or a file. An entry is never judged under the name of another.
-3. **Ignore.** If there is an `ignore` matcher and it matches the child's relative path, the entry is skipped. This precedes any `stat`, so an ignored link is never resolved.
-4. **Type.** A regular entry has its own type. A symbolic link (which by step 1 is followed) takes its target's type, found by `stat`. When `stat` fails (a dangling or looping link) the entry remains a link, a non-directory (§10).
-5. **Special files.** A FIFO, a socket or a device, which is neither a directory, a file nor a link, is skipped (§8.1).
-6. **Branch on the type.**
+1. **Unnameable entries.** An entry whose name is not valid UTF-8 is skipped, because no string names it and no directory can be read through it. The test is made on the name's bytes. A listing decoded to strings puts U+FFFD where the bytes do not decode, and the string it gives may be the name of another entry of the directory, such as a link or a device beside a directory or a file. An entry is never judged under the name of another.
+2. **Ignore.** If there is an `ignore` matcher and it matches the child's relative path, the entry is skipped. This precedes any `stat`, so an ignored link is never resolved.
+3. **Type.** A regular entry has its own type. A symbolic link that is read through (§10) takes its target's type, found by `stat`. A link that is not read through, or whose `stat` fails (a dangling or looping link), remains a link, a non-directory.
+4. **Special files.** A FIFO, a socket or a device, which is neither a directory, a file nor a link, is skipped (§8.1).
+5. **Branch on the type.**
    - A non-directory is returned when `positive` matches its relative path.
    - A directory is read only for the files below it. It is skipped when `ignore` matches its relative path with a trailing `/` (§3.2), or when `may_match_below` of `positive.match_dir` on its relative path is false. Otherwise a child frame is created, whose `links` are the frame's, plus this entry when it is a link to a directory. A link whose target is already the target of a link in the frame's `links` closes a cycle and is not entered (§10).
 
@@ -220,7 +219,7 @@ Seed frames, and the files seeds emit, keep the order of the prefixes: shorter f
 
 ### 8.1 Files only
 
-The result holds file paths only. A directory is never returned, even when a pattern matches it in the matcher's sense. A FIFO, a socket or a device is never returned. A symbolic link takes its target's type, and a link that resolves to nothing (dangling or looping) is returned like a file when it matches.
+The result holds file paths only. A directory is never returned, even when a pattern matches it in the matcher's sense. A FIFO, a socket or a device is never returned. A symbolic link that is read through takes its target's type (§10). One that is not, or that resolves to nothing (dangling or looping), is returned like a file when it matches, so with `followSymlinks: false` the result can hold a link to a directory.
 
 ### 8.2 Path form
 
@@ -287,16 +286,18 @@ Every case reports a problem rather than hide one.
 
 A listing reports a symbolic link as a link, without resolving its target.
 
-- `followSymlinks: false`: a link is skipped entirely, neither returned nor entered. Each entry is judged when its parent is read, and a directory replaced by a link after that is read through the link, so this option is no protection against a tree that changes during the walk.
-- `followSymlinks: true` (the default): the link is `stat`ed, which follows it. A link to a directory is treated as a directory and its target's entries are read. A link whose `stat` fails (dangling, looping, inaccessible) remains a link, a non-directory, and the walk continues. These failures do not raise `Io`.
+- `followSymlinks: true` (the default): every link is read through. It is `stat`ed, which follows it. A link to a directory is treated as a directory and its target's entries are read. A link whose `stat` fails (dangling, looping, inaccessible) remains a link, a non-directory, and the walk continues. These failures do not raise `Io`.
+- `followSymlinks: false`: a link is read through only on a named path, below. Any other link is neither `stat`ed nor entered. It remains a link, a non-directory, and is returned when it matches, as walkdir, wax, node-glob and Node's `fs.glob` do. Each entry is judged when its parent is read, and a directory replaced by a link after that is read through the link, so this option is no protection against a tree that changes during the walk.
 
-**Cycles.** With `followSymlinks: true` the walker breaks cycles. A frame carries the links entered to reach it (§6.1), each with its target's identity, and a link to a directory already among them is not entered. Only that descent is suppressed. The link names a directory and is not returned (§8.1), and the walk continues.
+**Named paths.** The paths a pattern of the positive set (§4.2) spells out, one that ends in `/` included, are its own static prefixes (GLOB_SPEC §17) and the directories on the way to them. `node_modules/foo/dist/**` names `node_modules`, `node_modules/foo` and `node_modules/foo/dist`, and `**/*.js` names none. Each pattern counts alone, so `dist/**` names `dist` beside `**/*.md`, whose empty prefix covers every other in the set the walk seeds from. A path is named when it matches one of these paths as a literal under the walk's options, so with `caseInsensitive` the pattern `DIST/**` names `dist`. Being named is a property of the path, so a seed and a walk from `cwd` read the same links (§7).
 
-A directory's identity is its device and inode numbers, as the `stat` of §6.1 step 4 reports them. A hit is confirmed by comparing the two links' real paths, since some filesystems report inode numbers that are not unique. A walk without a cycle resolves no real path. On Windows a `stat` carries no such identity, and the walker compares real paths alone, in the on-disk spelling, so that `../A` and `../a` on a case-insensitive disk are one directory. On every platform a link whose real path cannot be found is not entered.
+**Cycles.** Wherever links are read through, the walker breaks cycles. A frame carries the links entered to reach it (§6.1), each with its target's identity, and a link to a directory already among them is not entered. Only that descent is suppressed. The link names a directory and is not returned (§8.1), and the walk continues.
+
+A directory's identity is its device and inode numbers, as the `stat` of §6.1 step 3 reports them. A hit is confirmed by comparing the two links' real paths, since some filesystems report inode numbers that are not unique. A walk without a cycle resolves no real path. On Windows a `stat` carries no such identity, and the walker compares real paths alone, in the on-disk spelling, so that `../A` and `../a` on a case-insensitive disk are one directory. On every platform a link whose real path cannot be found is not entered.
 
 Returned paths keep the link's path as listed. A real path is never substituted into the output.
 
-*Remark.* The cycle rule bounds each route down, not the walk. A directory that links reach by several routes is read once per route, and each route yields paths of its own, so links that lead the same way more than once multiply the work. Fifteen directories, each but the last holding two links to the next, give `**/f` 32,767 paths. A tree that others control is walked with `followSymlinks: false`.
+*Remark.* The cycle rule bounds each route down, not the walk. A directory that links reach by several routes is read once per route, and each route yields paths of its own, so links that lead the same way more than once multiply the work. Fifteen directories, each but the last holding two links to the next, give `**/f` 32,767 paths. A tree that others control is walked with `followSymlinks: false`, under which only the links on named paths are entered and none below them, so the work is bounded by the tree and the patterns. Such a link can still lead out of `cwd`.
 
 ## 11. Differences from Other Walkers
 
@@ -312,17 +313,19 @@ Returned paths keep the link's path as listed. A real path is never substituted 
 | Error callback               | no                                                      | no                                            | no                           | no                                                         | no           |
 | `followSymlinks` default     | `true`                                                  | `true`                                        | `true`                       | `true`                                                     | `true`       |
 | Link cycles broken           | yes (target identity along the route)                   | no                                            | yes (`fdir`)                 | no                                                         | no           |
-| `followSymlinks: false`      | link skipped                                            | link skipped ¹                                | link skipped ¹               | link skipped ¹                                             | varies       |
+| `followSymlinks: false`      | link returned, not entered ¹                            | link skipped ¹ ²                              | link skipped ¹               | link skipped ¹ ²                                           | varies       |
 | Dangling link                | returned as a file when it matches                      | dropped                                       | dropped                      | dropped                                                    | not measured |
 
-¹ A link that the pattern names in its literal head is still read through, so `link/*` returns the files of the target.
+¹ A link that the pattern names in its literal head is still read through, so `link/*` returns the files of the target. tinyglobby does not read it for `link/**`.
+² With `onlyFiles: false`, the link is returned and not entered.
 
-Versions compared, with their default options: fast-glob 3.3.3, tinyglobby 0.2.17 and globby 16.2.4. The doublestar version was not recorded.
+Versions compared, with their default options: fast-glob 3.3.3, tinyglobby 0.2.17 and globby 16.2.4 (17.0.0 for the `followSymlinks: false` row). The doublestar version was not recorded. §10 compares walkdir 2.5.1, wax 0.7.0, node-glob 15.0.3 and the `fs.glob` of Node 26.
 
 ## 12. Glossary
 
 - **Walker.** The traversal layer that uses the matcher to enumerate the files under `cwd` that a set of patterns selects.
 - **Frame.** One unit of work: a directory's absolute path, its path relative to `cwd`, and the links entered to reach it.
+- **Named path.** A path a pattern of the positive set spells out: one of its own static prefixes, or a directory on the way to one. A link there is read through under `followSymlinks: false` too (§10).
 - **Seed frame.** A frame made from a static prefix before any directory is read (§7).
 - **Split.** The routing of `!`-prefixed input patterns to the ignore set (§4.2).
 - **Static prefix.** The literal head of one expansion of a pattern, up to its last whole segment (GLOB_SPEC §17).

@@ -182,8 +182,9 @@ function buildTree(root) {
 }
 
 // The whole tree by plain fs calls: `{ rel, kind, unreadable }` per entry,
-// links followed or not, a link that closes a cycle not entered (§10).
-function snapshot(root, follow) {
+// a link read through where `reads` takes its path and a non-directory
+// elsewhere, a link that closes a cycle not entered (§10).
+function snapshot(root, reads) {
   const nodes = [];
   const stack = [{ abs: root, rel: "", links: [], node: null }];
   while (stack.length) {
@@ -204,7 +205,10 @@ function snapshot(root, follow) {
       let typed = entry;
       const isLink = entry.isSymbolicLink();
       if (isLink) {
-        if (!follow) continue;
+        if (!reads(rel)) {
+          nodes.push({ rel, kind: "file" });
+          continue;
+        }
         try {
           typed = fs.statSync(abs);
         } catch {
@@ -233,6 +237,32 @@ function snapshot(root, follow) {
     }
   }
   return nodes;
+}
+
+// §10: where links are not followed, a link is still read through on a
+// path a positive pattern spells out: one of its own static prefixes, or a
+// folder on the way to one. Null when a pattern does not compile.
+function linkReader(c) {
+  if (c.follow) return { key: "follow", reads: () => true };
+  const lower = (s) => (c.ci ? s.replace(/[A-Z]+/g, (m) => m.toLowerCase()) : s);
+  const named = new Set();
+  try {
+    for (const raw of c.patterns) {
+      const x = split(raw);
+      if (x === null || x.bangs & 1) continue;
+      for (const bytes of compileMatcher(x.body, { caseInsensitive: c.ci }).staticPrefixes()) {
+        const segs = lower(Buffer.from(bytes).toString()).split("/");
+        for (let i = 1; i <= segs.length; i++) named.add(segs.slice(0, i).join("/"));
+      }
+    }
+  } catch {
+    return null;
+  }
+  named.delete("");
+  return {
+    key: JSON.stringify([c.ci, ...[...named].sort((a, b) => (a < b ? -1 : +(a > b)))]),
+    reads: (rel) => named.has(lower(rel)),
+  };
 }
 
 // WALKER_SPEC §4.3: no leading `/`, no empty or `.` segment, a last `.`
@@ -464,12 +494,21 @@ async function fuzzTree(k) {
   const root = path.join(TMP, `t${k}`);
   rootSlash = slash(root);
   const t = buildTree(root);
-  const open = { true: snapshot(root, true), false: snapshot(root, false) };
+  const cases = Array.from({ length: CASES }, () => genCase(t));
+  // The tree as each walk sees it, by how it treats links; the followed
+  // view always, for the spellings that §7 Case lets a seed return.
+  const readers = [{ key: "follow", reads: () => true }, ...cases.map(linkReader)];
+  const views = () => {
+    const out = new Map();
+    for (const r of readers) if (r && !out.has(r.key)) out.set(r.key, snapshot(root, r.reads));
+    return out;
+  };
+  const open = views();
   const lockAbs = t.lock ? path.join(root, t.lock.rel) : null;
   if (lockAbs) fs.chmodSync(lockAbs, t.lock.mode);
   try {
-    const locked = { true: snapshot(root, true), false: snapshot(root, false) };
-    if (!open.true || !locked.true) {
+    const locked = views();
+    if ([...open.values(), ...locked.values()].some((v) => !v)) {
       stats.skipped++;
       return;
     }
@@ -487,8 +526,6 @@ async function fuzzTree(k) {
           }
         })
         .map((n) => n.rel);
-    const restricted = { true: routes(locked.true), false: routes(locked.false) };
-    const cases = Array.from({ length: CASES }, () => genCase(t));
     const rust = runRust(root, cases);
     if (rust.crash) {
       report("rust-crash", k, t, cases[0], rust.crash);
@@ -527,16 +564,17 @@ async function fuzzTree(k) {
       }
 
       const rule = rules(c);
-      const nodes = locked[c.follow];
-      const all = open[c.follow];
+      const key = readers[i + 1].key;
+      const nodes = locked.get(key);
+      const all = open.get(key);
       const want = select(rule, nodes);
       const wantOpen = select(rule, all);
-      const tops = restricted[c.follow];
+      const tops = routes(nodes);
       const unreadable = nodes
         .filter((n) => n.unreadable && !hidden(rule, n.rel) && !rule.ignore?.match(n.rel + "/"))
         .map((n) => n.rel);
-      const seen = new Set(all.map((n) => n.rel));
-      const seenFolded = new Set(all.map((n) => fold(n.rel)));
+      const seen = new Set(open.get("follow").map((n) => n.rel));
+      const seenFolded = new Set(open.get("follow").map((n) => fold(n.rel)));
       // §7 Case and §9.4: past the locked folder a seed may find what a walk
       // does not, and a spelling in another case may come back as written.
       const extraOk = (rel) =>

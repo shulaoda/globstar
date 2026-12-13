@@ -33,9 +33,10 @@ export interface GlobOptions {
    * descended; the rest of the walk goes on. Folders are told apart by `(dev, ino)`, confirmed by
    * `fs.realpathSync.native`, and by that path alone on Windows. A folder
    * that links reach by several routes is read once per route, so walk a
-   * tree that others control with `false`. When
-   * `false`, symlinks are dropped entirely (neither emitted nor
-   * descended); each entry is judged when its folder is read, so a folder
+   * tree that others control with `false`. When `false`, a symlink is
+   * emitted as itself when it matches and never descended, except on a
+   * path a pattern spells out (`dist` in `dist/**`), which is read
+   * through; each entry is judged when its folder is read, so a folder
    * replaced by a symlink after that is read through the link. Default
    * `true` — matches tinyglobby's `followSymbolicLinks`.
    */

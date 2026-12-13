@@ -1,7 +1,7 @@
 import { isUtf8 } from "node:buffer";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { compileMatcher, DirMatch, GlobError, MAX_PATTERN_LEN } from "@globstar/core";
+import { compileMatcher, DirMatch, escape, GlobError, MAX_PATTERN_LEN } from "@globstar/core";
 import { WalkError } from "./error.js";
 import { normalizeOptions, normalizePattern, splitBangs, typeName } from "./options.js";
 
@@ -129,6 +129,9 @@ function prepare(patterns, optsInput) {
     ignore,
     cwd,
     followSymlinks: opts.followSymlinks,
+    named: opts.followSymlinks
+      ? null
+      : compileUnion(namedPaths(positives, matcherOpts), matcherOpts),
     seedFrames: [],
     seedResults: [],
   };
@@ -182,22 +185,20 @@ function processDirents(ctx, dirents, frame, results, descend) {
   const matcher = ctx.matcher;
   const ignore = ctx.ignore;
   const followSymlinks = ctx.followSymlinks;
+  const named = ctx.named;
   const links = frame.links;
   const relHead = frame.relative === "" ? "" : frame.relative + "/";
   const absHead = withSep(frame.absolute);
 
   for (let i = 0; i < dirents.length; i++) {
     const dirent = dirents[i];
-    const isSymlink = dirent.isSymbolicLink();
-    if (isSymlink && !followSymlinks) continue;
-
     const name = dirent.name;
     const childRel = relHead + name;
 
     if (ignore !== null && ignore.match(childRel)) continue;
 
     let target = null;
-    if (isSymlink) {
+    if (dirent.isSymbolicLink() && (followSymlinks || named?.match(childRel))) {
       try {
         target = fs.statSync(absHead + name);
       } catch {}
@@ -220,6 +221,18 @@ function processDirents(ctx, dirents, frame, results, descend) {
     }
     descend.push({ absolute: childAbs, relative: childRel, links: childLinks });
   }
+}
+
+function namedPaths(positives, opts) {
+  const named = [];
+  for (const { raw, body } of positives) {
+    for (const bytes of compileMatcher(body, opts).staticPrefixes()) {
+      const prefix = Buffer.from(bytes).toString();
+      const ends = [...prefix.matchAll(/\//g)].map((m) => m.index).concat(prefix.length);
+      for (const end of ends) if (end > 0) named.push({ raw, body: escape(prefix.slice(0, end)) });
+    }
+  }
+  return named;
 }
 
 function linkToDescend(links, abs, stat) {
