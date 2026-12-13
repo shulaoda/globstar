@@ -78,6 +78,9 @@ struct Listed<'a> {
     metadata: fs::Metadata,
 }
 
+// `None` for a folder that cannot be read.
+type Listings = HashMap<PathBuf, Option<HashSet<OsString>>>;
+
 impl Walk {
     pub fn new(pattern: &str, opts: impl Into<WalkOptions>) -> Result<Self, WalkError> {
         Self::from_patterns([pattern], opts)
@@ -624,9 +627,6 @@ fn link_to_descend(links: &Links, path: &Path, _target: &fs::Metadata) -> Option
     let canonical = fs::canonicalize(path).ok()?;
     (!links.iter().any(|l| l.canonical == canonical)).then_some(Link { canonical })
 }
-
-// `None` for a folder that cannot be read.
-type Listings = HashMap<PathBuf, Option<HashSet<OsString>>>;
 
 // A folder that cannot be read leaves it to the `lstat`.
 fn listed(seen: &mut Listings, dir: &Path, name: &str) -> bool {
