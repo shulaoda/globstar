@@ -628,13 +628,29 @@ fn named_paths(patterns: &[(String, String)], opts: CompileOptions) -> Vec<(Stri
             let Ok(prefix) = String::from_utf8(prefix) else {
                 continue;
             };
+            let prefix = literal(&prefix);
             let ends = prefix.match_indices('/').map(|(i, _)| i);
             for end in ends.chain([prefix.len()]).filter(|&end| end > 0) {
-                named.push((raw.clone(), globstar::escape(&prefix[..end]).into_owned()));
+                named.push((raw.clone(), prefix[..end].to_string()));
             }
         }
     }
     named
+}
+
+// `path` as a pattern of its own. Not `escape`, which also escapes `,`
+// `]` `}` for use inside a brace and can so double a path past the length
+// limit: alone they are plain (GLOB_SPEC §4.1), and with them unescaped
+// the result is never longer than the pattern the path came from.
+fn literal(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for (i, c) in path.char_indices() {
+        if matches!(c, '*' | '?' | '\\' | '[' | '{') || (c == '!' && i == 0) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
 }
 
 fn folder_matches(glob: Option<&Glob>, rel: &mut Vec<u8>) -> bool {

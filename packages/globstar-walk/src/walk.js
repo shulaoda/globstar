@@ -1,7 +1,7 @@
 import { isUtf8 } from "node:buffer";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { compileMatcher, DirMatch, escape, GlobError, MAX_PATTERN_LEN } from "@globstar/core";
+import { compileMatcher, DirMatch, GlobError, MAX_PATTERN_LEN } from "@globstar/core";
 import { WalkError } from "./error.js";
 import { normalizeOptions, normalizePattern, splitBangs, typeName } from "./options.js";
 
@@ -229,13 +229,15 @@ function namedPaths(positives, opts) {
   const named = [];
   for (const { raw, body } of positives) {
     for (const bytes of compileMatcher(body, opts).staticPrefixes()) {
-      const prefix = Buffer.from(bytes).toString();
+      const prefix = literal(Buffer.from(bytes).toString());
       const ends = [...prefix.matchAll(/\//g)].map((m) => m.index).concat(prefix.length);
-      for (const end of ends) if (end > 0) named.push({ raw, body: escape(prefix.slice(0, end)) });
+      for (const end of ends) if (end > 0) named.push({ raw, body: prefix.slice(0, end) });
     }
   }
   return named;
 }
+
+const literal = (path) => path.replace(/^!|[*?\\[{]/g, "\\$&");
 
 function linkToDescend(links, abs, stat) {
   if (WINDOWS) {

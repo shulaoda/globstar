@@ -271,6 +271,9 @@ await check("a pattern too long as written is refused", async () => {
   }
   const fits = ["/".repeat(max - 1) + "x", "é".repeat(max / 2)];
   await expectBoth(root, fits, {}, ["x"], "at the limit");
+  const commas = ",".repeat(40000) + "/*";
+  const named = { followSymlinks: false };
+  await expectBoth(root, [...fits, commas], named, ["x"], "a named path past the limit");
 });
 
 await check("an ignore entry that starts with `!` is refused", async () => {
@@ -432,6 +435,14 @@ await check(
     await expectBoth(root, ["link/*.txt"], {}, ["link/a.txt"], "followed");
   },
 );
+
+await check("followSymlinks: false reads a named link whose name holds meta bytes", async () => {
+  if (!symlinksOk) return "no symlinks here";
+  const root = tmpTree("nofollowmeta", ["real/a.txt"], { "!a,b]c}": "real", "[d{e": "real" });
+  const patterns = ["**/*.md", "\\!a,b]c}/*.txt", "\\[d\\{e/*.txt"];
+  const want = ["!a,b]c}/a.txt", "[d{e/a.txt"];
+  await expectBoth(root, patterns, { followSymlinks: false }, want, "named");
+});
 
 await check("a seed with an empty segment is dropped", async () => {
   const root = tmpTree("emptyseg", ["a/x", "a/b/x", "b/x"]);

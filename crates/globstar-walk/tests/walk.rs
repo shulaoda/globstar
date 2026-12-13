@@ -643,6 +643,25 @@ fn walker_follow_false_yields_a_link_and_reads_a_named_one() {
     assert_eq!(folded, set(&["link/a.txt"]));
 }
 
+// A named path is spelled with the escapes a pattern of its own needs: `[`,
+// `{` and a first `!`, but not `,`, `]` or `}`.
+#[test]
+fn walker_follow_false_reads_a_named_link_with_meta_bytes() {
+    let t = TmpTree::new("nofollow_meta", &["real/a.txt"]);
+    for name in ["!a,b]c}", "[d{e"] {
+        if !symlink(t.root().join("real"), t.root().join(name)) {
+            return;
+        }
+    }
+    let opts = WalkOptions {
+        follow_links: false,
+        ..WalkOptions::new(t.root())
+    };
+    let patterns = ["**/*.md", "\\!a,b]c}/*.txt", "\\[d\\{e/*.txt"];
+    let want = set(&["!a,b]c}/a.txt", "[d{e/a.txt"]);
+    assert_eq!(t.walk_with(&patterns, opts), want);
+}
+
 // Seeds pass the ignore rules as walked entries do: a literal file, a
 // seeded folder, a seed under an ignored ancestor.
 #[test]
@@ -1253,6 +1272,18 @@ fn walker_refuses_a_pattern_too_long_as_written() {
     let fits = "/".repeat(MAX_PATTERN_LEN - 1) + "x";
     let wide_fits = "é".repeat(MAX_PATTERN_LEN / 2);
     assert_eq!(t.walk(&[&fits, &wide_fits]), set(&["x"]));
+    // A named path is written with no escape its pattern lacks: a `,`
+    // takes none, so `follow_links: false` refuses no pattern that fits.
+    let commas = ",".repeat(40_000) + "/*";
+    let opts = WalkOptions {
+        follow_links: false,
+        ..WalkOptions::new(t.root())
+    };
+    let got: Vec<_> = Walk::from_patterns([&fits, &wide_fits, &commas], opts)
+        .unwrap()
+        .map(|r| r.unwrap().relative().into_owned())
+        .collect();
+    assert_eq!(got, ["x"]);
 }
 
 #[test]
