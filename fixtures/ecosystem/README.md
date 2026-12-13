@@ -70,7 +70,7 @@ other paths the suite tried it on.
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [picomatch](https://github.com/micromatch/picomatch/tree/4.0.7/test) | 4.0.7 | [agree](js/picomatch.txt) · [diff](js/picomatch-diff.txt) | 10979 | 4216 | 3891 (92.3%) | 318 | 7 | 0 |
 | [micromatch](https://github.com/micromatch/micromatch/tree/4.0.8/test) | 4.0.8 | [agree](js/micromatch.txt) · [diff](js/micromatch-diff.txt) | 7140 | 2406 | 2146 (89.2%) | 178 | 82 | 0 |
-| [minimatch](https://github.com/isaacs/minimatch/tree/v11.0.9/test) | 11.0.9 | [agree](js/minimatch.txt) · [diff](js/minimatch-diff.txt) | 1647 | 1203 | 1037 (86.2%) | 23 | 143 | 0 |
+| [minimatch](https://github.com/isaacs/minimatch/tree/v11.0.12/test) | 11.0.12 | [agree](js/minimatch.txt) · [diff](js/minimatch-diff.txt) | 1647 | 1203 | 1037 (86.2%) | 23 | 143 | 0 |
 | [globset](https://github.com/BurntSushi/ripgrep/blob/master/crates/globset/src/glob.rs) | 0.4.22 | [agree](rust/globset.txt) · [diff](rust/globset-diff.txt) | 185 | 141 | 135 (95.7%) | 2 | 2 | 2 |
 | [fast-glob](https://github.com/oxc-project/fast-glob/blob/v1.1.2/tests/test.rs) | 1.1.2 | [agree](rust/fast-glob.txt) · [diff](rust/fast-glob-diff.txt) | 1444 | 1290 | 1270 (98.4%) | 4 | 16 | 0 |
 | [wax](https://github.com/olson-sean-k/wax/blob/v0.7.0/src/lib.rs) | 0.7.0 | [agree](rust/wax.txt) · [diff](rust/wax-diff.txt) | 171 | 168 | 63 (37.5%) | 18 | 7 | 80 |
@@ -115,7 +115,7 @@ only the rows the library can be asked about.
 | fast-glob | 98.4% (1290) | 97.8% (1290) | 97.8% (1290) | 97.8% (1290) | 91.6% (1290) | 100% (1290) | 66% (1290) |
 | wax | 36.9% (168) | 36.3% (168) | 36.3% (168) | 42.3% (168) | 39.9% (168) | 41.1% (168) | 100% (168) |
 
-Versions run: globstar 0.0.7, picomatch 4.0.7, micromatch 4.0.8, minimatch 11.0.9, globset 0.4.22, fast-glob 1.1.2, wax 0.7.0.
+Versions run: globstar 0.0.8, picomatch 4.0.7, micromatch 4.0.8, minimatch 11.0.12, globset 0.4.22, fast-glob 1.1.2, wax 0.7.0.
 micromatch matches through picomatch 2, which is also what fast-glob (npm)
 and globby use; tinyglobby uses picomatch 4. wax refuses much of what the
 others accept (`a//b`, `**/**`, `***`), which is most of its distance
