@@ -30,6 +30,7 @@ pub enum WalkError {
     Io {
         /// The folder being read, or the path that failed.
         path: PathBuf,
+        /// The error from the system.
         source: io::Error,
     },
 }
