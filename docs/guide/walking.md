@@ -116,7 +116,7 @@ Like a shell, the walkers skip names that start with `.` unless you ask for them
 | `.*`      |             | `.env`                |
 | `**/.env` |             | `.env`                |
 
-The tables list the files both walkers return. For `*`, the Rust walker also returns the folders `dist`, `node_modules` and `src`; see [Folders](#folders-links-and-special-files).
+The tables list the files both walkers return.
 
 ## How a walk skips work
 
@@ -128,7 +128,7 @@ A pattern that starts with `**` or a wildcard reads from the top. `**/*.ts` read
 
 ## Folders, links and special files
 
-**Folders.** The JavaScript walker returns files only. The Rust walker returns the folders a pattern matches as well; `entry.is_dir()` tells them apart. A pattern that ends in `/` matches folders only, so in Rust `src/*/` returns `src/generated` and `src/lib`, and in JavaScript it returns nothing.
+**Folders.** Both walkers return files only, never a folder. A pattern that ends in `/` matches folders only, so on its own it returns nothing: `src/*/` finds no file. In a `!` pattern or in `ignore`, it leaves those folders out.
 
 **Links.** Symbolic links are followed, and a link that leads back to a folder above it is not followed again, so a loop ends. A folder that several links lead to is read once for each link, though, so a tree with many such links can take very long.
 
@@ -175,14 +175,14 @@ The walkers never hide a read error. In JavaScript, the walk stops: `globSync` t
 
 ## JavaScript and Rust
 
-|                 | `@globstar/walk`           | `globstar-walk`                     |
-| --------------- | -------------------------- | ----------------------------------- |
-| Returns         | relative paths, files only | `DirEntry` items, files and folders |
-| Absolute paths  | `absolute: true`           | `entry.path()`                      |
-| A read error    | stops the walk             | is one item; the walk goes on       |
-| The folder      | `cwd`                      | `base`, or the second argument      |
-| Following links | `followSymlinks`           | `follow_links`                      |
-| Blocking or not | `globSync` or `glob`       | an iterator                         |
+|                 | `@globstar/walk`           | `globstar-walk`                |
+| --------------- | -------------------------- | ------------------------------ |
+| Returns         | relative paths, files only | `DirEntry` items, files only   |
+| Absolute paths  | `absolute: true`           | `entry.path()`                 |
+| A read error    | stops the walk             | is one item; the walk goes on  |
+| The folder      | `cwd`                      | `base`, or the second argument |
+| Following links | `followSymlinks`           | `follow_links`                 |
+| Blocking or not | `globSync` or `glob`       | an iterator                    |
 
 The other options, `dot`, `caseInsensitive` (`case_insensitive`) and `ignore`, are the same in both.
 
@@ -199,8 +199,6 @@ In the pattern list, a `!` counts only at the very start: `!x` leaves `x` out, `
 ### Upper and lower case on macOS and Windows
 
 The fixed start of a pattern, such as `src` in `src/**/*.ts`, is opened as written. Disks on macOS and Windows ignore case by default, so `SRC/*.ts` opens the folder `src` there, and the paths you get back say `SRC`. That also lets a pattern get past an exclude spelled in another case: `.GIT/config` reaches `.git/config` past `!**/.git/**`. If your exclude list must hold against patterns written by others, walk with `caseInsensitive: true`.
-
-The Rust walker opens the start of a pattern that ends in `/` as well, since it returns folders. So it can return one file under two spellings: with `caseInsensitive: true`, `["b/x/", "B/X/f"]` returns `B/X/f` and `b/x/f` on such a disk, while JavaScript returns `B/X/f` only.
 
 On a disk that respects case (Linux), `caseInsensitive: true` does not help the start of a pattern find a folder: `SRC/*.ts` finds nothing when the folder is `src`. Write the start in the folder's case, or as a class: `[Ss][Rr][Cc]/*.ts`.
 

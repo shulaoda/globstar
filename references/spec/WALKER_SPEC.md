@@ -2,7 +2,7 @@
 
 **Status.** This document defines the filesystem walker of globstar, built on the matcher of [GLOB_SPEC.md](./GLOB_SPEC.md). It is normative. The pattern language, matching and directory matching are defined there. This document defines what the walker adds: its inputs, the preprocessing of patterns, the traversal, the output and the errors.
 
-**Packages.** The walker is the JS package `@globstar/walk`. The Rust crate `globstar-walk` follows the same rules for the preprocessing (§4), the base directory (§5), the per-entry rule (§6.1) and seeding (§7). Its interface is its own: an iterator that yields the directories that match as well as the files, each entry with its absolute path and its relative path (§8.2), and that yields an I/O error in place and walks on. Since it yields directories, it keeps the patterns that end in `/` in its positive set (§4.4) and seeds from their prefixes as well, so where a seed and a walk from `cwd` see different things (**Case** in §7, §9.4) it can return what the JS walker does not: a file under a second spelling, or an `Io` error.
+**Packages.** The walker is the JS package `@globstar/walk`. The Rust crate `globstar-walk` follows the same rules for the preprocessing (§4), the base directory (§5), the per-entry rule (§6.1), seeding (§7) and the output, files only (§8.1). Its interface is its own: an iterator that yields each file with its absolute path and its relative path (§8.2), and that yields an I/O error in place and walks on.
 
 **Conventions.** Every sentence states what the walker does. Paragraphs headed *Remark* are informative.
 
@@ -99,7 +99,7 @@ selected(path) := positive(path)
                   ∧ ∀ d strictly between cwd and path.  ¬ignore(d) ∧ ¬ignore(d · "/")
 ```
 
-where `positive` and `ignore` are the matchers of §4.4. The Rust walker, which yields directories, yields one only when `ignore` matches neither its path nor its path with a `/`. The rest follows from the two rules:
+where `positive` and `ignore` are the matchers of §4.4. The rest follows from the two rules:
 
 - `dist` ignores the entry `dist`, a file or a directory, and so everything below the directory. With `ignore: ["dist"]`, the pattern `**/*.js` does not return `dist/a.js`, although `dist` names no `.js` file, and the pattern `dist/a.js` returns nothing either.
 - An entry that ends in `/` matches directories only, since only the form with the `/` can match it. `node_modules/` ignores the directory `node_modules` with everything below it, and never a file of that name. An entry that ends in `/.` counts as well, since §4.3 reads `d/.` as `d/`.

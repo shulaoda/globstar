@@ -2,10 +2,10 @@
 
 Filesystem walker powered by [`globstar`]. Static-prefix jump-start,
 `match_dir` subtree pruning, symlink cycle breaking, `!`-pattern
-auto-split into the ignore set. It yields the files and the folders that
-match (the JS twin yields files only); a pattern or ignore entry that
-ends in `/` matches folders only, and a folder an ignore entry matches
-is skipped unread with everything below it.
+auto-split into the ignore set. It yields the files that match, as the JS
+twin does; a pattern or ignore entry that ends in `/` matches folders
+only, so it selects no file, and a folder an ignore entry matches is
+skipped unread with everything below it.
 
 ```rust
 use globstar_walk::Walk;

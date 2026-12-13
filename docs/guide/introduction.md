@@ -8,7 +8,7 @@ globstar matches glob patterns such as `src/**/*.ts` against file paths, and it 
 | ---------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------ |
 | [`@globstar/walk`](https://www.npmjs.com/package/@globstar/walk) | JavaScript | Finds the files under a folder that your patterns match.                             |
 | [`@globstar/core`](https://www.npmjs.com/package/@globstar/core) | JavaScript | Tells you whether a path matches. It never touches the disk, so it runs in browsers. |
-| [`globstar-walk`](https://crates.io/crates/globstar-walk)        | Rust       | Finds the files and folders under a folder that your patterns match.                 |
+| [`globstar-walk`](https://crates.io/crates/globstar-walk)        | Rust       | Finds the files under a folder that your patterns match.                             |
 | [`globstar`](https://crates.io/crates/globstar)                  | Rust       | Tells you whether a path matches.                                                    |
 
 Use a walker when you want a list of files from the disk. Use the matcher when you already have the paths: from a file watcher, an archive, a list in a config file.

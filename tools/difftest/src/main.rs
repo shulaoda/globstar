@@ -15,7 +15,7 @@
 //! | `un <flags> <path> <pat1> [pat2 ...]` | `Glob::union` + `force_nfa` + `is_match` | as `m`                             |
 //! | `ud <flags> <dir> <pat1> [pat2 ...]`  | `Glob::union` + `match_dir`              | as `d`                             |
 //! | `s <flags> <pat1> [pat2 ...]`         | `Glob::static_prefixes` (union when >1)  | `px:<escaped,in order>` / `err:<Kind>` |
-//! | `w <flags+follow> <base> <n> <ignore × n> <pat ...>` | a `globstar_walk::Walk` | `ok`, then per item `F:`/`D:`/`io:<path>`; `pat:<pattern>` |
+//! | `w <flags+follow> <base> <n> <ignore × n> <pat ...>` | a `globstar_walk::Walk` | `ok`, then per item `F:`/`io:<path>`; `pat:<pattern>` |
 //!
 //! An error is `err:<Kind>`, then `@<at>` when the error has a byte
 //! position and `#<index>` when it is a union member's.
@@ -168,10 +168,7 @@ fn walk(cols: &[&str]) -> String {
             Ok(e) if e.path() != root.join(&*e.relative()) => {
                 return format!("err:relative {} at {}", e.relative(), e.path().display());
             }
-            Ok(e) => (
-                if e.is_dir() { "D" } else { "F" },
-                escape(e.relative().as_bytes()),
-            ),
+            Ok(e) => ("F", escape(e.relative().as_bytes())),
             Err(WalkError::Io { path, .. }) => ("io", below(&root, path)),
             Err(e) => return format!("err:{e}"),
         };

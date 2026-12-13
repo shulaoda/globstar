@@ -4,13 +4,12 @@ use std::fs::{FileType, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// A file, folder or symlink found by a [`Walk`](crate::Walk).
+/// A file or symlink found by a [`Walk`](crate::Walk).
 #[derive(Debug, Clone)]
 pub struct DirEntry {
     pub(crate) path: PathBuf,
     pub(crate) rel_start: usize,
     pub(crate) file_type: FileType,
-    pub(crate) is_dir: bool,
     pub(crate) depth: usize,
     #[cfg(windows)]
     pub(crate) metadata: Metadata,
@@ -48,11 +47,6 @@ impl DirEntry {
     /// The file type. A symlink is reported as a symlink, not as its target.
     pub fn file_type(&self) -> FileType {
         self.file_type
-    }
-
-    /// Whether it is a folder, or a symlink the walk followed into a folder.
-    pub fn is_dir(&self) -> bool {
-        self.is_dir
     }
 
     /// The depth below `base`. Entries directly in `base` are at depth 1.

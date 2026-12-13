@@ -307,10 +307,7 @@ function rules(c) {
   }
   return {
     files: compile(pos.filter((p) => !p.endsWith("/"))),
-    all: compile(pos),
-    dirsOnly: compile(pos.filter((p) => p.endsWith("/"))),
     ignore: compile(ign),
-    hasDirPattern: pos.some((p) => p.endsWith("/")),
   };
 }
 
@@ -333,15 +330,10 @@ function prune(r, nodes) {
 
 function select(r, nodes) {
   const files = new Set();
-  const dirs = new Set();
   for (const n of prune(r, nodes)) {
-    if (n.kind === "file") {
-      if (r.files?.match(n.rel)) files.add(n.rel);
-    } else if (r.all?.match(n.rel) || r.dirsOnly?.match(n.rel + "/")) {
-      dirs.add(n.rel);
-    }
+    if (n.kind === "file" && r.files?.match(n.rel)) files.add(n.rel);
   }
-  return { files, dirs };
+  return files;
 }
 
 function genCase(t) {
@@ -459,7 +451,7 @@ function runRust(root, cases) {
       const items = line.split("\t").slice(1);
       const of = (tag) =>
         items.filter((x) => x.startsWith(tag + ":")).map((x) => unwire(x.slice(tag.length + 1)));
-      return { files: of("F"), dirs: of("D"), errors: of("io") };
+      return { files: of("F"), errors: of("io") };
     }),
   };
 }
@@ -603,36 +595,33 @@ async function fuzzTree(k) {
       // §7 Case: under caseInsensitive, a file that no static prefix
       // reaches byte for byte may be missing.
       const prefixes = (m) => (m ? m.staticPrefixes().map((b) => Buffer.from(b).toString()) : []);
-      const heads = { files: prefixes(rule.files), all: prefixes(rule.all) };
-      const reachable = (f, set) => set.some((p) => p === "" || f === p || f.startsWith(p + "/"));
-      const missOk = (f, set) => c.ci && !reachable(f, set);
-      const errorDue = (set) =>
+      const heads = prefixes(rule.files);
+      const reachable = (f) => heads.some((p) => p === "" || f === p || f.startsWith(p + "/"));
+      const missOk = (f) => c.ci && !reachable(f);
+      const errorDue =
         t.lock &&
         t.lock.mode !== 0o311 &&
-        [...wantOpen.files].some(
-          (f) => below(f, unreadable) && !want.files.has(f) && !missOk(f, set),
-        );
+        [...wantOpen].some((f) => below(f, unreadable) && !want.has(f) && !missOk(f));
       const check = (name, files, errs, walksOn) => {
-        const set = name === "rust" ? heads.all : heads.files;
         const d = dupes(files);
         if (d.length) problems.push(["duplicate", name, d]);
         for (const f of files)
-          if (!want.files.has(f) && !extraOk(f)) problems.push(["extra-file", name, f]);
+          if (!want.has(f) && !extraOk(f)) problems.push(["extra-file", name, f]);
         if (errs) {
           for (const e of errs) {
             if (!below(e.rel, tops) && !below(e.rel, unreadable))
               problems.push(["spurious-error", name, e.key]);
           }
           if (walksOn) {
-            for (const f of want.files) {
-              if (!below(f, tops) && !files.includes(f) && !missOk(f, set))
+            for (const f of want) {
+              if (!below(f, tops) && !files.includes(f) && !missOk(f))
                 problems.push(["missing-after-error", name, f]);
             }
           }
         } else {
-          for (const f of want.files)
-            if (!files.includes(f) && !missOk(f, set)) problems.push(["missing-file", name, f]);
-          if (errorDue(set)) problems.push(["error-hidden", name, unreadable]);
+          for (const f of want)
+            if (!files.includes(f) && !missOk(f)) problems.push(["missing-file", name, f]);
+          if (errorDue) problems.push(["error-hidden", name, unreadable]);
         }
       };
       const jsErrs = (o) =>
@@ -643,27 +632,15 @@ async function fuzzTree(k) {
       check("async", jsAsync.ok ?? [], jsErrs(jsAsync), false);
       const rustErrs = r.errors.length ? r.errors.map((rel) => ({ rel, key: `io ${rel}` })) : null;
       check("rust", r.files, rustErrs, true);
-      const dd = dupes(r.dirs);
-      if (dd.length) problems.push(["duplicate-dir", dd]);
-      for (const d of r.dirs) if (!want.dirs.has(d) && !extraOk(d)) problems.push(["extra-dir", d]);
-      if (!rustErrs) {
-        for (const d of want.dirs)
-          if (!r.dirs.includes(d) && !missOk(d, heads.all)) problems.push(["missing-dir", d]);
-      }
 
       const sorted = (list) => JSON.stringify([...list].sort((a, b) => (a < b ? -1 : +(a > b))));
       if (!!js.err !== !!jsAsync.err)
         problems.push(["sync-async-error", errKey(js.err), errKey(jsAsync.err)]);
       if (js.ok && jsAsync.ok && sorted(js.ok) !== sorted(jsAsync.ok))
         problems.push(["sync-async", js.ok, jsAsync.ok]);
-      // The Rust walker seeds from the patterns that end in `/` as well
-      // (WALKER_SPEC, Packages), so where §7 Case or §9.4 makes a seed and a
-      // walk differ, the twins may too.
-      if (!(rule.hasDirPattern && (t.lock || c.ci || caseInsensitiveFs))) {
-        if (!!js.err !== !!rustErrs) problems.push(["js-rust-error", errKey(js.err), r.errors]);
-        if (js.ok && !rustErrs && sorted(js.ok) !== sorted(r.files))
-          problems.push(["js-rust", js.ok, r.files]);
-      }
+      if (!!js.err !== !!rustErrs) problems.push(["js-rust-error", errKey(js.err), r.errors]);
+      if (js.ok && !rustErrs && sorted(js.ok) !== sorted(r.files))
+        problems.push(["js-rust", js.ok, r.files]);
       if (problems.length) report(problems[0][0], k, t, c, problems);
     }
   } finally {

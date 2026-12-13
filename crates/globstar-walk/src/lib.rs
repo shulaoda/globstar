@@ -67,7 +67,6 @@ struct Rules {
     matcher: Glob,
     named: Option<Glob>,
     ignore: Option<Glob>,
-    dir_only: Option<Glob>,
     rel_start: usize,
     follow_links: bool,
 }
@@ -122,14 +121,16 @@ impl Walk {
             negatives.push((raw.clone(), body));
         }
 
-        let folders = positives
+        let files = positives
             .iter()
-            .filter(|(_, body)| body.ends_with('/'))
+            .filter(|(_, body)| !body.ends_with('/'))
             .cloned()
             .collect::<Vec<_>>();
 
-        let matcher = compile_union(&positives, compile_opts)?;
-        let dir_only = compile_union(&folders, compile_opts)?;
+        let mut matcher = compile_union(&positives, compile_opts)?;
+        if files.len() < positives.len() {
+            matcher = compile_union(&files, compile_opts)?;
+        }
         let ignore = compile_union(&negatives, compile_opts)?;
         let named = if opts.follow_links {
             None
@@ -190,7 +191,6 @@ impl Walk {
             matcher,
             named,
             ignore,
-            dir_only,
             rel_start,
             follow_links: opts.follow_links,
         });
@@ -388,35 +388,32 @@ impl Rules {
             return None;
         }
         let depth = frame.depth + 1;
-        let entry = |path| DirEntry {
-            path,
-            rel_start: self.rel_start,
-            file_type,
-            is_dir: typed.is_dir(),
-            depth,
-            #[cfg(windows)]
-            metadata: listed.metadata.clone(),
-        };
         if !typed.is_dir() {
-            return self.matcher.is_match(rel).then(|| entry(path()));
+            return self.matcher.is_match(rel).then(|| DirEntry {
+                path: path(),
+                rel_start: self.rel_start,
+                file_type,
+                depth,
+                #[cfg(windows)]
+                metadata: listed.metadata,
+            });
         }
         // `d/`, `d/*` and `d/**` prune the folder too (WALKER_SPEC §3.2).
-        if folder_matches(self.ignore.as_ref(), rel) {
-            return None;
+        if let Some(ignore) = &self.ignore {
+            rel.push(b'/');
+            let ignored = ignore.is_match(rel);
+            rel.pop();
+            if ignored {
+                return None;
+            }
         }
-        let dir_match = self.matcher.match_dir(rel);
-        let emitted = (dir_match.matches() || folder_matches(self.dir_only.as_ref(), rel))
-            .then(|| entry(path()));
-        if !dir_match.may_match_below() {
-            return emitted;
+        if !self.matcher.match_dir(rel).may_match_below() {
+            return None;
         }
         let path = path();
         let mut links = frame.links.clone();
         if let Some(target) = &target {
-            match link_to_descend(&links, &path, target) {
-                Some(link) => links.push(link),
-                None => return emitted,
-            }
+            links.push(link_to_descend(&links, &path, target)?);
         }
         children.push(Frame {
             absolute: path,
@@ -424,7 +421,7 @@ impl Rules {
             depth,
             links,
         });
-        emitted
+        None
     }
 }
 
@@ -572,15 +569,6 @@ fn compile_union(
                 source: Some(source),
             }
         })
-}
-
-fn folder_matches(glob: Option<&Glob>, rel: &mut Vec<u8>) -> bool {
-    glob.is_some_and(|g| {
-        rel.push(b'/');
-        let hit = g.is_match(rel);
-        rel.pop();
-        hit
-    })
 }
 
 // WALKER_SPEC §9.4.

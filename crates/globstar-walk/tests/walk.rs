@@ -239,9 +239,9 @@ fn walker_answers() {
         (&["!main.js"], &[]),
         (&["!!main.js"], &["main.js"]),
         (&["*.js", "!!!main.js"], &["main.min.js"]),
-        // A folder that matches is yielded too.
-        (&["src/components"], &["src/components"]),
-        (&["target"], &["target"]),
+        // A folder is not yielded, even one that matches.
+        (&["src/components"], &[]),
+        (&["target"], &[]),
         (&["dots/*"], &["dots/main.rs"]),
         (&["case/*.ts"], &["case/LIB.ts"]),
     ];
@@ -358,23 +358,6 @@ fn walker_refuses_a_leading_slash() {
 }
 
 #[test]
-fn dir_entry_file_type_distinguishes_file_from_dir() {
-    let t = TmpTree::new("ft_file_vs_dir", &["readme.md", "docs/intro.md"]);
-    let mut files = 0u32;
-    let mut dirs = 0u32;
-    for r in Walk::from_patterns(["**/*.md", "docs"], t.root()).unwrap() {
-        let ft = r.expect("no walker error").file_type();
-        if ft.is_file() {
-            files += 1;
-        } else if ft.is_dir() {
-            dirs += 1;
-        }
-    }
-    assert_eq!(files, 2, "expected 2 files (readme.md, docs/intro.md)");
-    assert_eq!(dirs, 1, "expected 1 dir (docs)");
-}
-
-#[test]
 fn dir_entry_depth_tracks_descent() {
     let t = TmpTree::new("depth", &["a.rs", "b/c.rs", "b/d/e.rs"]);
     let mut depths: Vec<usize> = Walk::new("**/*.rs", t.root())
@@ -411,32 +394,17 @@ fn dir_entry_metadata_succeeds_for_regular_file() {
     assert_eq!(md.len(), b"hi there".len() as u64);
 }
 
-// `is_dir` says what the walk took the entry for; `file_type` keeps the
-// link.
+// WALKER_SPEC §8.1: files only. A pattern that ends in `/` selects none,
+// in a brace branch too, and a link to a folder is walked like the folder.
 #[test]
-fn walker_is_dir_follows_the_link() {
-    let t = TmpTree::new("is_dir", &["real/a.txt"]);
-    if !symlink(t.root().join("real"), t.root().join("link")) {
-        return;
+fn walker_yields_files_only() {
+    let t = TmpTree::new("files_only", &["README", "src/a.ts", "dist/b.js"]);
+    let folders = ["*", "src", "*/", "{src/,dist/}", "**/"];
+    assert_eq!(t.walk(&folders), set(&["README"]));
+    if symlink(t.root().join("src"), t.root().join("link")) {
+        let want = set(&["README", "src/a.ts", "dist/b.js", "link/a.ts"]);
+        assert_eq!(t.walk(&["**"]), want);
     }
-
-    let mut dirs = BTreeSet::new();
-    let mut files = BTreeSet::new();
-    for entry in Walk::new("**", WalkOptions::new(t.root())).expect("compile") {
-        let entry = entry.expect("no walker error in test");
-        let rel = entry.relative().into_owned();
-        if entry.is_dir() {
-            assert!(
-                entry.file_type().is_dir() || entry.file_type().is_symlink(),
-                "{rel}"
-            );
-            dirs.insert(rel);
-        } else {
-            files.insert(rel);
-        }
-    }
-    assert_eq!(dirs, set(&["link", "real"]));
-    assert_eq!(files, set(&["link/a.txt", "real/a.txt"]));
 }
 
 // WALKER_SPEC §6.1.
@@ -609,7 +577,7 @@ fn walker_reads_dot_dot_by_text() {
         |patterns: &[&str]| collect_rel(Walk::from_patterns(patterns, &base).unwrap(), &base);
     assert_eq!(walk(&["d/../*.txt"]), set(&["ok.txt"]));
     assert_eq!(walk(&["d/e/../../ok.txt"]), set(&["ok.txt"]));
-    assert_eq!(walk(&["d/e/..", "ok.txt/e/.."]), set(&["d"]));
+    assert_eq!(walk(&["**", "!d/e/..", "!ok.txt/e/.."]), set(&["ok.txt"]));
     assert_eq!(walk(&["*.txt", "d/.."]), set(&["ok.txt"]));
     assert_eq!(walk(&["**/*.txt", "!d/x/../in.txt"]), set(&["ok.txt"]));
     assert_eq!(walk(&["{d/x/../in,ok}.txt"]), set(&["d/in.txt", "ok.txt"]));
@@ -675,11 +643,11 @@ fn walker_follow_false_yields_a_link_and_reads_a_named_one() {
             &["**/*.txt"][..],
             &["flink.txt", "real/a.txt", "real/sub/b.txt"][..],
         ),
-        (&["*"], &["broken", "flink.txt", "link", "real"]),
+        (&["*"], &["broken", "flink.txt", "link"]),
         (&["link/*.txt"], &["link/a.txt"]),
         (&["link/sub/*.txt"], &["link/sub/b.txt"]),
         (&["link/**/*.txt"], &["link/a.txt", "link/sub/b.txt"]),
-        (&["link/*"], &["link/a.txt", "link/loop", "link/sub"]),
+        (&["link/*"], &["link/a.txt", "link/loop"]),
         (&["flink.txt", "broken"], &["broken", "flink.txt"]),
         (&["**/*.md", "link/*.txt"], &["link/a.txt"]),
         (&["**/*.md", "LINK/*.txt"], &[]),
@@ -1086,13 +1054,13 @@ fn walker_seed_through_a_symlink_knows_its_cycle() {
     assert_eq!(walk("a/link/**/*.txt"), set(&["a/link/x.txt"]));
 }
 
-// `d/.` is the folder `d` (WALKER_SPEC §4.3): a pattern yields the
-// folders it names, an ignore entry prunes them (§3.2).
+// `d/.` is the folder `d` (WALKER_SPEC §4.3): a pattern selects no file,
+// an ignore entry prunes the folder (§3.2).
 #[test]
 fn walker_trailing_dot_names_the_folder() {
     let t = TmpTree::new("trailing_dot", &["x.txt", "d/y.txt", "d/e/z.txt"]);
-    assert_eq!(t.walk(&["*/."]), set(&["d"]));
-    assert_eq!(t.walk(&["**/."]), set(&["d", "d/e"]));
+    assert_eq!(t.walk(&["*/."]), set(&[]));
+    assert_eq!(t.walk(&["**/."]), set(&[]));
     let ignoring = |entry: &str| {
         let opts = WalkOptions {
             ignore: vec![entry.to_string()],
@@ -1101,7 +1069,7 @@ fn walker_trailing_dot_names_the_folder() {
         t.walk_with(&["**"], opts)
     };
     assert_eq!(ignoring("*/."), set(&["x.txt"]));
-    assert_eq!(ignoring("d/e/."), set(&["x.txt", "d", "d/y.txt"]));
+    assert_eq!(ignoring("d/e/."), set(&["x.txt", "d/y.txt"]));
 }
 
 // As Node's `path.resolve`: `jump/..` is the folder holding `jump`, not
@@ -1243,7 +1211,7 @@ fn walker_skips_a_subtree_the_ignore_covers() {
 #[test]
 fn walker_counts_only_the_leading_bangs() {
     let t = TmpTree::new("bang_lead", &["x", "y", "d/z"]);
-    assert_eq!(t.walk(&["**", "!./x"]), set(&["y", "d", "d/z"]));
+    assert_eq!(t.walk(&["**", "!./x"]), set(&["y", "d/z"]));
     assert_eq!(t.walk(&["**", "!./d/**"]), set(&["x", "y"]));
     assert_eq!(t.walk(&["!!x"]), set(&["x"]));
     assert_eq!(t.walk(&["x", "!.", "!./", "!!./."]), set(&["x"]));
@@ -1256,14 +1224,14 @@ fn walker_reads_a_later_bang_as_part_of_the_name() {
     let t = TmpTree::new("bang_late", &["x", "!x", "!/a.js"]);
     assert_eq!(t.walk(&["./!x"]), set(&["!x"]));
     assert_eq!(t.walk(&["./!/a.js", "d/../!x"]), set(&["!/a.js", "!x"]));
-    assert_eq!(t.walk(&["*", "!./!x"]), set(&["x", "!"]));
+    assert_eq!(t.walk(&["*", "!./!x"]), set(&["x"]));
     let opts = WalkOptions {
         ignore: vec!["./!x".to_string()],
         ..WalkOptions::new(t.root())
     };
     assert_eq!(
         collect_rel(Walk::new("*", opts).unwrap(), t.root()),
-        set(&["x", "!"])
+        set(&["x"])
     );
 }
 
@@ -1651,7 +1619,7 @@ fn a_pattern_that_ends_in_a_slash_matches_folders_only() {
         opts.ignore = ignore.iter().map(|s| s.to_string()).collect();
         t.walk_with(patterns, opts)
     };
-    let cases: [(&[&str], &[&str], &[&str]); 9] = [
+    let cases: [(&[&str], &[&str], &[&str]); 6] = [
         (
             &["**/*.js"],
             &["node_modules/"],
@@ -1662,21 +1630,14 @@ fn a_pattern_that_ends_in_a_slash_matches_folders_only() {
             &["**/node_modules/"],
             &["dist/x.js", "src/a.js"],
         ),
-        (
-            &["*"],
-            &["build/"],
-            &["build", "dist", "node_modules", "src"],
-        ),
+        (&["*"], &["build/"], &["build"]),
         (
             &["**/*.js", "!dist/"],
             &[],
             &["node_modules/p/i.js", "src/a.js", "src/node_modules/q.js"],
         ),
         (&["node_modules/p/*.js"], &["node_modules/"], &[]),
-        (&["src/"], &[], &["src"]),
-        (&["build/"], &[], &[]),
-        (&["*/"], &[], &["dist", "node_modules", "src"]),
-        (&["*/"], &["src/"], &["dist", "node_modules"]),
+        (&["src/"], &[], &[]),
     ];
     for (patterns, ignore, want) in cases {
         assert_eq!(
