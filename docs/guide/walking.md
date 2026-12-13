@@ -129,7 +129,9 @@ A pattern that starts with `**` or a wildcard reads from the top. `**/*.ts` read
 
 **Folders.** The JavaScript walker returns files only. The Rust walker returns the folders a pattern matches as well; `entry.is_dir()` tells them apart. A pattern that ends in `/` matches folders only, so in Rust `src/*/` returns `src/generated` and `src/lib`, and in JavaScript it returns nothing.
 
-**Links.** Symbolic links are followed, and a link that leads back to a folder above it is not followed again, so a loop ends. A folder that several links lead to is read once for each link, though, so a tree with many such links can take very long. Walk folders you do not control, such as a cloned repository or an unpacked archive, with `followSymlinks: false` (in Rust, `follow_links: false`), which skips links altogether.
+**Links.** Symbolic links are followed, and a link that leads back to a folder above it is not followed again, so a loop ends. A folder that several links lead to is read once for each link, though, so a tree with many such links can take very long.
+
+With `followSymlinks: false` (in Rust, `follow_links: false`), a link is returned as itself when it matches, and the walk does not go into it. A link on a path that a pattern writes out is still followed: `dist/**` reads the folder that `dist` points to, and `node_modules/foo/dist/**` goes through the link `node_modules/foo`, as in a pnpm project. Use `false` on folders you do not control, such as a cloned repository or an unpacked archive: only the links your patterns name are followed, and those can still lead out of the folder.
 
 **Special files.** Pipes, sockets and devices are never returned.
 
