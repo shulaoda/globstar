@@ -1,47 +1,3 @@
-//! A filesystem walker on [`globstar`]: the paths under a base folder
-//! that match a glob, or a union of globs. It starts at each pattern's
-//! literal head and skips every folder `match_dir` rules out, so
-//! `src/**/*.ts` never reads the top-level tree.
-//!
-//! ```no_run
-//! use globstar_walk::Walk;
-//!
-//! for entry in Walk::new("**/*.rs", ".")? {
-//!     match entry {
-//!         Ok(entry) => println!("{}", entry.relative()),
-//!         Err(e) => eprintln!("walker error: {e}"),
-//!     }
-//! }
-//! # Ok::<(), globstar_walk::WalkError>(())
-//! ```
-//!
-//! # What is yielded
-//!
-//! The files and the folders that match, depth first, a folder's files
-//! before its subfolders, each folder in `read_dir` order. FIFOs,
-//! sockets, devices and names that are not UTF-8 never are. Patterns are
-//! anchored at `base`: write `**/node_modules/` for any depth. A pattern
-//! or ignore entry that ends in `/` matches folders only, by its written
-//! end: `{src,dist}/` yields both folders, `{src/,dist/}` nothing.
-//!
-//! # Symlinks
-//!
-//! Followed by default. A link to a folder already reached through a
-//! link on the way down is not descended, but a folder that links reach
-//! by several routes is read once per route, so links can multiply the
-//! work (fifteen folders, each holding two links to the next, give `**/f`
-//! 32,767 paths). Walk a tree that others control with
-//! `follow_links: false`: a link is yielded as itself and never
-//! descended, except on a path a pattern spells out (`dist` in
-//! `dist/**`).
-//!
-//! # Seeds
-//!
-//! A pattern's literal head is reached part by part, as written. A part
-//! whose spelling could open another entry (a non-ASCII name; on Windows
-//! a device name, a trailing `.` or space, a `:` or a `~`) counts only
-//! when its folder lists it as written, as a walk from `base` would.
-
 mod entry;
 mod error;
 mod options;
@@ -76,8 +32,6 @@ pub struct Walk {
 struct Reading {
     frame: Frame,
     entries: fs::ReadDir,
-    // The frames from here up are turned once the folder is read, so the
-    // first child is read first.
     first_child: usize,
 }
 
@@ -89,7 +43,6 @@ struct Frame {
     links: Links,
 }
 
-// Shared with the parent frame, so each link is held once.
 #[derive(Debug, Clone, Default)]
 struct Links(Option<Arc<LinkNode>>);
 
@@ -112,16 +65,11 @@ struct Link {
 #[derive(Debug)]
 struct Rules {
     matcher: Glob,
-    ignore: Option<Glob>,
-    // The patterns that end in `/`, asked with the folder's `/`.
-    dir_only: Option<Glob>,
-    follow_links: bool,
-    // The paths the patterns spell out: a link there is read through
-    // without `follow_links` too (WALKER_SPEC §10).
     named: Option<Glob>,
-    // Every yielded path is `base`, one separator and the relative path:
-    // `DirEntry::relative` slices from here.
+    ignore: Option<Glob>,
+    dir_only: Option<Glob>,
     rel_start: usize,
+    follow_links: bool,
 }
 
 struct Listed<'a> {
@@ -132,18 +80,10 @@ struct Listed<'a> {
 }
 
 impl Walk {
-    /// A walker for one pattern.
     pub fn new(pattern: &str, opts: impl Into<WalkOptions>) -> Result<Self, WalkError> {
         Self::from_patterns([pattern], opts)
     }
 
-    /// A walker for the union of `patterns`; an empty list yields
-    /// nothing but a bad base's `Io` error.
-    ///
-    /// A leading `/` is stripped, never read as an absolute path, so a
-    /// caller that forwards user input cannot be led out of `base`. A
-    /// pattern with an odd count of leading `!` goes to the ignore set
-    /// (`!!x` is `x`); a name that starts with `!` is written `\!foo`.
     pub fn from_patterns<I, S>(patterns: I, opts: impl Into<WalkOptions>) -> Result<Self, WalkError>
     where
         I: IntoIterator<Item = S>,
