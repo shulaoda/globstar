@@ -288,19 +288,12 @@ await check("dot-dot that cannot be read is refused", async () => {
   await throwsBoth(["*.txt"], { cwd: root, ignore: ["../x"] }, refusedAs("../x", above));
 });
 
-await check("a bang that does not come first is refused", async () => {
-  const root = tmpTree("banglate", ["x"]);
-  for (const p of ["./!x", "!./!x", ".//!x", "!./".repeat(21000) + "x"]) {
-    const refused = (e) =>
-      e instanceof WalkError &&
-      e.kind === "InvalidPattern" &&
-      e.pattern === p &&
-      e.cause === undefined &&
-      e.message.includes("`!` must come first");
-    const start = performance.now();
-    await throwsBoth(["**", p], { cwd: root }, refused);
-    assert.ok(performance.now() - start < 500, `${p.length} B took too long to refuse`);
-  }
+await check("a later bang is part of the name", async () => {
+  const root = tmpTree("banglate", ["x", "!x", "!/a.js"]);
+  await expectBoth(root, ["./!x"], {}, ["!x"], "./!x");
+  await expectBoth(root, ["./!/a.js", "d/../!x"], {}, ["!/a.js", "!x"], "./!/a.js d/../!x");
+  await expectBoth(root, ["*", "!./!x"], {}, ["x"], "!./!x");
+  await expectBoth(root, ["*"], { ignore: ["./!x"] }, ["x"], "ignore ./!x");
 });
 
 await check("a pattern too long as written is refused", async () => {

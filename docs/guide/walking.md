@@ -194,7 +194,7 @@ A `!` pattern leaves out any folder it matches, with everything inside. `!**/*.l
 
 ### A `!` goes first
 
-In the pattern list, a `!` counts only at the very start: `!x` leaves `x` out, `!!x` is the same as `x`, and `/!x` or `!/!x` is an `InvalidPattern` error. `ignore: ["!x"]` is an error too: it would leave out everything except `x`, which is never what an ignore list means. For a name that starts with `!`, write `\!`.
+In the pattern list, a `!` counts only at the very start: `!x` leaves `x` out, `!!x` is the same as `x`, and in `./!x` the `!` is part of the name. `ignore: ["!x"]` is an error too: it would leave out everything except `x`, which is never what an ignore list means. For a name that starts with `!`, write `\!`.
 
 ### Upper and lower case on macOS and Windows
 

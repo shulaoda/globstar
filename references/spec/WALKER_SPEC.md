@@ -112,7 +112,7 @@ The `ignore` entries are compiled with the same `dot` and `caseInsensitive` as t
 
 A positive pattern that ends in `/` matches directories only and therefore selects no file (§8.1).
 
-Each `ignore` entry is a positive pattern. The set is not subject to the split of §4.2, and an entry that starts with `!` after the normalization of §4.3 is the error `InvalidPattern` (§9.2). As a whole-pattern negation (GLOB_SPEC §11.1) it would ignore everything except what it names, which is never what an ignore list means. A name that starts with `!` is written `\!`.
+Each `ignore` entry is a positive pattern. The set is not subject to the split of §4.2, and an entry that starts with `!` as written is the error `InvalidPattern` (§9.2). A `!` that normalization brings to the front, as in `./!x`, is part of the name, as in §4.2. As a whole-pattern negation (GLOB_SPEC §11.1) it would ignore everything except what it names, which is never what an ignore list means. A name that starts with `!` is written `\!`.
 
 ### 3.3 No other options
 
@@ -130,7 +130,7 @@ Each pattern of the input is routed by its leading run of `!`:
 
 1. The `!`s at the very start of the pattern are counted and removed.
 2. The rest is normalized (§4.3), which makes `!./x` read as `!x`. A pattern with nothing left (`!./`, `!.`) is dropped, as §4.3 drops `./` and `.`.
-3. A body that still starts with `!` is the error `InvalidPattern` (§9.2): a `!` counts only at the very start, so `./!x` and `!./!x` are refused rather than read one way or the other.
+3. A `!` counts only at the very start. A body that starts with `!` after normalization, as `./!x` and `!./!x` give, names a file whose name starts with `!`: the walker escapes it to `\!x` before compiling it.
 4. An odd count sends the body to the ignore set, an even count to the positive set. This is the parity rule of GLOB_SPEC §11.1.
 
 | Input           | `!` count | Body           | Set      |
@@ -140,6 +140,7 @@ Each pattern of the input is routed by its leading run of `!`:
 | `!!**/*.ts`     | 2         | `**/*.ts`      | positive |
 | `!!!**/*.ts`    | 3         | `**/*.ts`      | ignore   |
 | `!./dist/**`    | 1         | `dist/**`      | ignore   |
+| `./!x`          | 0         | `\!x`          | positive |
 
 So `["src/**/*.ts", "!**/*.test.ts"]` is equivalent to `["src/**/*.ts"]` with `ignore: ["**/*.test.ts"]`. A file name that starts with `!` is written escaped (`\!foo` or `[\!]foo`, GLOB_SPEC §11.3).
 
@@ -272,7 +273,7 @@ The synchronous operation throws the error, and the asynchronous one rejects its
 
 ### 9.2 `InvalidPattern`
 
-Raised before any read, when a positive or `ignore` pattern does not compile, is too long as written, starts with `/` or has a `..` that goes above `cwd` or follows a wildcard (§4.3), is a pattern whose `!` does not come first (§4.2), or is an `ignore` entry that starts with `!` (§3.2). The matcher's error (GLOB_SPEC §6) is the cause. The last three cases have none.
+Raised before any read, when a positive or `ignore` pattern does not compile, is too long as written, starts with `/` or has a `..` that goes above `cwd` or follows a wildcard (§4.3), or is an `ignore` entry that starts with `!` (§3.2). The matcher's error (GLOB_SPEC §6) is the cause. The last two cases have none.
 
 A pattern or `ignore` entry longer than 65,536 bytes of UTF-8 as written is refused before the split of §4.2 and the normalization of §4.3, which could hide its length (`./` repeated 50,000 times and then `x` normalizes to `x`). The `cause` is the matcher's `TooLong` for that length, and the `pattern` field holds the first 64 characters of the text followed by `…`. Every pattern an error quotes is therefore within the limit.
 

@@ -103,9 +103,6 @@ impl Walk {
             let Some(body) = normalize_pattern(raw, bangs)? else {
                 continue;
             };
-            if body.starts_with('!') {
-                return Err(refused(raw, "`!` must come first"));
-            }
             let entry = (raw.to_string(), body);
             if bangs & 1 == 1 {
                 negatives.push(entry);
@@ -124,12 +121,12 @@ impl Walk {
         let mut ignore_patterns: Vec<(String, String)> = Vec::new();
         for raw in &opts.ignore {
             check_length(raw)?;
+            if raw.starts_with('!') {
+                return Err(refused(raw, "ignore entries cannot start with `!`"));
+            }
             let Some(body) = normalize_pattern(raw, 0)? else {
                 continue;
             };
-            if body.starts_with('!') {
-                return Err(refused(raw, "ignore entries cannot start with `!`"));
-            }
             ignore_patterns.push((raw.clone(), body));
         }
         ignore_patterns.extend(negatives);
@@ -494,6 +491,9 @@ fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkErro
     }
     if out.is_empty() {
         return Ok(rest.is_empty().then(String::new));
+    }
+    if out.starts_with('!') {
+        out.insert(0, '\\');
     }
     if rest.ends_with('/') || rest.ends_with("/.") || rest.ends_with("/..") {
         out.push('/');

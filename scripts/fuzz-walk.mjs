@@ -100,7 +100,7 @@ const DN = [
   "d~1",
   "sp ace",
 ];
-const FN = ["x.txt", "y.ts", "z.md", ".env", "f", "README", "é.txt", NFD + ".ts"];
+const FN = ["x.txt", "y.ts", "z.md", ".env", "f", "!f", "README", "é.txt", NFD + ".ts"];
 
 // The steps are kept to print the tree with a failure.
 function buildTree(root) {
@@ -267,7 +267,8 @@ function linkReader(c) {
 
 // WALKER_SPEC §4.3: no empty or `.` segment, a `..` takes back the name
 // before it, a last `.` or `..` read as a trailing `/`; null when nothing
-// is left, or for a `..` the walker refuses.
+// is left, or for a `..` the walker refuses. A `!` brought to the front is
+// escaped, since only the leading `!`s count (§4.2).
 function normalize(raw) {
   const segs = [];
   for (const x of raw.split("/")) {
@@ -279,7 +280,8 @@ function normalize(raw) {
     }
   }
   if (segs.length === 0) return raw === "" ? "" : null;
-  return segs.join("/") + (/\/\.{0,2}$/.test(raw) ? "/" : "");
+  const body = segs.join("/") + (/\/\.{0,2}$/.test(raw) ? "/" : "");
+  return body.startsWith("!") ? "\\" + body : body;
 }
 
 // WALKER_SPEC §4.2: the leading `!`s counted, the rest normalized.
@@ -350,7 +352,7 @@ function genCase(t) {
   for (let k = randint(1, 12); k > 0; k--) {
     const how = randint(0, 15);
     const d = anyDir();
-    if (how <= 2 && t.files.length) patterns.push(pick(t.files));
+    if (how <= 2 && t.files.length) patterns.push(pick(["", "./"]) + pick(t.files));
     else if (how === 3)
       patterns.push(
         d +

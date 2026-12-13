@@ -96,16 +96,16 @@ function prepare(patterns, optsInput) {
   const ignorePatterns = [];
   for (const raw of opts.ignore) {
     checkLength(raw);
-    const n = normalizePattern(raw);
-    if (n === null) continue;
-    if (n.refused) {
-      throw new WalkError("InvalidPattern", { pattern: raw, reason: REFUSED[n.refused] });
-    }
-    if (n.body.startsWith("!")) {
+    if (raw.startsWith("!")) {
       throw new WalkError("InvalidPattern", {
         pattern: raw,
         reason: "ignore entries cannot start with `!`",
       });
+    }
+    const n = normalizePattern(raw);
+    if (n === null) continue;
+    if (n.refused) {
+      throw new WalkError("InvalidPattern", { pattern: raw, reason: REFUSED[n.refused] });
     }
     ignorePatterns.push({ raw, body: n.body });
   }
@@ -351,7 +351,6 @@ const REFUSED = {
   LeadingSlash: "cannot start with `/`",
   AboveBase: "cannot go above `cwd`",
   DotDotAfterWildcard: "`..` must follow a name without wildcards",
-  MisplacedBang: "`!` must come first",
 };
 
 function checkLength(raw) {

@@ -1249,20 +1249,22 @@ fn walker_counts_only_the_leading_bangs() {
     assert_eq!(t.walk(&["x", "!.", "!./", "!!./."]), set(&["x"]));
 }
 
-// A `!` that comes after a leading `./` is refused, not guessed at.
+// WALKER_SPEC §4.2: only the leading `!`s count, so a `!` that a removed
+// `./` brings to the front is part of the name, in an `ignore` entry too.
 #[test]
-fn walker_refuses_a_bang_that_does_not_come_first() {
-    let t = TmpTree::new("bang_late", &["x"]);
-    let long = "!./".repeat(21_000) + "x";
-    for p in ["./!x", "!./!x", ".//!x", long.as_str()] {
-        let start = std::time::Instant::now();
-        let err = Walk::from_patterns(["**", p], t.root()).unwrap_err();
-        assert!(start.elapsed().as_millis() < 500, "{:?}", start.elapsed());
-        let (pattern, _, source) = invalid(&err);
-        assert!(pattern.starts_with(&p[..p.len().min(64)]), "{pattern}");
-        assert!(source.is_none());
-        assert!(err.to_string().contains("`!` must come first"), "{err}");
-    }
+fn walker_reads_a_later_bang_as_part_of_the_name() {
+    let t = TmpTree::new("bang_late", &["x", "!x", "!/a.js"]);
+    assert_eq!(t.walk(&["./!x"]), set(&["!x"]));
+    assert_eq!(t.walk(&["./!/a.js", "d/../!x"]), set(&["!/a.js", "!x"]));
+    assert_eq!(t.walk(&["*", "!./!x"]), set(&["x", "!"]));
+    let opts = WalkOptions {
+        ignore: vec!["./!x".to_string()],
+        ..WalkOptions::new(t.root())
+    };
+    assert_eq!(
+        collect_rel(Walk::new("*", opts).unwrap(), t.root()),
+        set(&["x", "!"])
+    );
 }
 
 // Counted in bytes as written, before the `!` split and normalizing, so a

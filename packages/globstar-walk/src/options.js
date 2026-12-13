@@ -61,7 +61,8 @@ export function normalizePattern(raw) {
   }
   if (segs.length === 0) return raw === "" ? { body: "" } : null;
   const trailingSlash = raw.endsWith("/") || raw.endsWith("/.") || raw.endsWith("/..");
-  return { body: segs.join("/") + (trailingSlash ? "/" : "") };
+  const body = segs.join("/") + (trailingSlash ? "/" : "");
+  return { body: body.startsWith("!") ? "\\" + body : body };
 }
 
 export function splitBangs(raw) {
@@ -70,8 +71,5 @@ export function splitBangs(raw) {
   const n = normalizePattern(raw.slice(bangs));
   if (n === null) return null;
   if (n.refused) return { bangs, refused: n.refused, at: bangs + n.at };
-  if (n.body.startsWith("!")) {
-    return { bangs, refused: "MisplacedBang", at: raw.indexOf("!", bangs) };
-  }
   return { bangs, body: n.body };
 }
