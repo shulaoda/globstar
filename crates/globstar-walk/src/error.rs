@@ -1,32 +1,35 @@
 use std::io;
 use std::path::PathBuf;
 
-/// `InvalidPattern`, and `Io` for a base that cannot be made absolute,
-/// fail construction. Every other `Io` is yielded in place, from the
-/// first `next()` on, and the walk goes on.
+/// An error from building or running a walk.
+///
+/// Building a walk fails with `InvalidPattern`, or with `Io` when `base`
+/// cannot be made absolute. Any other `Io` comes out of the iterator as
+/// one item, and the walk goes on after it.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum WalkError {
-    /// A pattern or ignore entry does not compile.
+    /// A pattern or an `ignore` entry is not valid.
     InvalidPattern {
-        /// As written; one over
+        /// The pattern as you wrote it. One longer than
         /// [`MAX_PATTERN_LEN`](globstar::error::MAX_PATTERN_LEN) bytes is
         /// cut to its first 64 characters and `…`.
         pattern: String,
-        /// The parser's reason, ending in `(in '…', as the walker reads
-        /// it)` when the walker read the pattern otherwise.
+        /// Ends with `(in '…', as the walker reads it)` when the walker
+        /// changed the pattern before reading it, for example by removing a
+        /// leading `/` or `!`.
         reason: String,
-        /// `None` for an ignore entry that starts with `!`.
+        /// The matcher's error. `None` for an `ignore` entry that starts
+        /// with `!`, which the walker refuses itself.
         source: Option<globstar::GlobError>,
     },
 
-    /// The base is missing or not a folder, or a path could not be read
-    /// or typed. A folder removed after its parent listed it is left
-    /// out, not an error.
+    /// A path could not be read: `base` is missing or not a folder, or
+    /// reading a folder or checking a path failed. A folder deleted after
+    /// its parent was listed is skipped, not reported.
     Io {
         /// The folder being read, or the path that failed.
         path: PathBuf,
-        /// The underlying error.
         source: io::Error,
     },
 }
