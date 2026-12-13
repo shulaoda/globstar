@@ -1,18 +1,19 @@
 use std::borrow::Cow;
 use std::ffi::OsStr;
+use std::fs::{FileType, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// An entry a [`Walk`](crate::Walk) yielded.
+/// A file, folder or symlink found by a [`Walk`](crate::Walk).
 #[derive(Debug, Clone)]
 pub struct DirEntry {
     pub(crate) path: PathBuf,
     pub(crate) rel_start: usize,
-    pub(crate) file_type: std::fs::FileType,
+    pub(crate) file_type: FileType,
     pub(crate) is_dir: bool,
     pub(crate) depth: usize,
     #[cfg(windows)]
-    pub(crate) metadata: std::fs::Metadata,
+    pub(crate) metadata: Metadata,
 }
 
 impl DirEntry {
@@ -21,14 +22,12 @@ impl DirEntry {
         &self.path
     }
 
-    /// The absolute path, owned.
     pub fn into_path(self) -> PathBuf {
         self.path
     }
 
-    /// The path below `base`, `/`-separated on every platform: the text
-    /// the patterns matched (`src/a.ts`). Borrowed, except on Windows for
-    /// a path of more than one name.
+    /// The path relative to `base`, like `src/a.ts`. It always uses `/`,
+    /// also on Windows.
     pub fn relative(&self) -> Cow<'_, str> {
         let below = &self.path.as_os_str().as_encoded_bytes()[self.rel_start..];
         // Only names that are UTF-8 are walked (WALKER_SPEC §6.1).
@@ -40,32 +39,29 @@ impl DirEntry {
         }
     }
 
-    /// The last component; the whole path for the root `/`, as `walkdir`
-    /// does.
     pub fn file_name(&self) -> &OsStr {
         self.path
             .file_name()
             .unwrap_or_else(|| self.path.as_os_str())
     }
 
-    /// The type the listing gave, symlinks not followed.
-    pub fn file_type(&self) -> std::fs::FileType {
+    /// The file type. A symlink is reported as a symlink, not as its target.
+    pub fn file_type(&self) -> FileType {
         self.file_type
     }
 
-    /// A folder, or a link the walk read through to one.
+    /// Whether it is a folder, or a symlink the walk followed into a folder.
     pub fn is_dir(&self) -> bool {
         self.is_dir
     }
 
-    /// Depth below `base`, whose children are depth 1.
+    /// The depth below `base`. Entries directly in `base` are at depth 1.
     pub fn depth(&self) -> usize {
         self.depth
     }
 
-    /// The metadata, symlinks not followed: the listing's on Windows, one
-    /// `symlink_metadata` call elsewhere.
-    pub fn metadata(&self) -> io::Result<std::fs::Metadata> {
+    /// The metadata, without following symlinks.
+    pub fn metadata(&self) -> io::Result<Metadata> {
         #[cfg(windows)]
         {
             Ok(self.metadata.clone())
