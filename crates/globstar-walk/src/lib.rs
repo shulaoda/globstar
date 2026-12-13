@@ -107,8 +107,7 @@ impl Walk {
             if body.starts_with('!') {
                 return Err(refused(
                     raw,
-                    "`!` must come first in a pattern; write `\\!` for a name that \
-                     starts with `!`",
+                    "`!` must come first; write `\\!` to match a `!`",
                 ));
             }
             let entry = (raw.to_string(), body);
@@ -135,9 +134,7 @@ impl Walk {
             if body.starts_with('!') {
                 return Err(refused(
                     raw,
-                    "an ignore entry cannot start with `!` (it would ignore everything \
-                     else); list what to ignore, and write `\\!` for a name that starts \
-                     with `!`",
+                    "ignore entries cannot start with `!`; write `\\!` to match a `!`",
                 ));
             }
             ignore_patterns.push((raw.clone(), body));
@@ -482,8 +479,7 @@ fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkErro
     if rest.starts_with('/') {
         return Err(refused(
             raw,
-            "a pattern is relative to `base`, so it cannot start with `/`; drop the `/`, \
-             or pass that folder as `base`",
+            "cannot start with `/`; patterns are relative to `base`",
         ));
     }
     let trailing = rest.ends_with('/') || rest.ends_with("/.");
@@ -494,8 +490,7 @@ fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkErro
     if segs.contains(&"..") {
         return Err(refused(
             raw,
-            "a pattern is relative to `base`, so it cannot go up with `..`; pass the \
-             folder above as `base`",
+            "cannot contain `..`; patterns are relative to `base`",
         ));
     }
     if segs.is_empty() {
@@ -548,7 +543,7 @@ fn compile_union(
         let (raw, body) = &patterns[index];
         let mut reason = source.to_string();
         if raw != body {
-            reason = format!("{reason} (in '{body}', as the walker reads it)");
+            reason = format!("{reason} (read as '{body}')");
         }
         WalkError::InvalidPattern {
             pattern: raw.clone(),

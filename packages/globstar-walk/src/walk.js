@@ -104,9 +104,7 @@ function prepare(patterns, optsInput) {
     if (n.body.startsWith("!")) {
       throw new WalkError("InvalidPattern", {
         pattern: raw,
-        reason:
-          "an ignore entry cannot start with `!` (it would ignore everything else); " +
-          "list what to ignore, and write `\\!` for a name that starts with `!`",
+        reason: "ignore entries cannot start with `!`; write `\\!` to match a `!`",
       });
     }
     ignorePatterns.push({ raw, body: n.body });
@@ -344,17 +342,15 @@ function compileUnion(patterns, opts) {
     if (!(e instanceof GlobError)) throw e;
     const { raw, body } = patterns[e.index ?? 0];
     let reason = e.message.replace(/^pattern \d+: /, "");
-    if (raw !== body) reason += ` (in '${body}', as the walker reads it)`;
+    if (raw !== body) reason += ` (read as '${body}')`;
     throw new WalkError("InvalidPattern", { pattern: raw, reason, cause: e });
   }
 }
 
 const REFUSED = {
-  LeadingSlash:
-    "a pattern is relative to `cwd`, so it cannot start with `/`; drop the `/`, or pass that folder as `cwd`",
-  DotDot:
-    "a pattern is relative to `cwd`, so it cannot go up with `..`; pass the folder above as `cwd`",
-  MisplacedBang: "`!` must come first in a pattern; write `\\!` for a name that starts with `!`",
+  LeadingSlash: "cannot start with `/`; patterns are relative to `cwd`",
+  DotDot: "cannot contain `..`; patterns are relative to `cwd`",
+  MisplacedBang: "`!` must come first; write `\\!` to match a `!`",
 };
 
 function checkLength(raw) {

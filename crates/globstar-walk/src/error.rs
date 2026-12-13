@@ -15,9 +15,8 @@ pub enum WalkError {
         /// [`MAX_PATTERN_LEN`](globstar::error::MAX_PATTERN_LEN) bytes is
         /// cut to its first 64 characters and `…`.
         pattern: String,
-        /// Ends with `(in '…', as the walker reads it)` when the walker
-        /// changed the pattern before reading it, for example by removing a
-        /// leading `!` or `./`.
+        /// Ends with `(read as '…')` when the walker changed the pattern
+        /// before reading it, for example by removing a leading `!` or `./`.
         reason: String,
         /// The matcher's error. `None` when the walker refuses the pattern
         /// itself, as one that starts with `/` or goes up with `..`.

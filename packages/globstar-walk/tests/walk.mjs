@@ -246,7 +246,7 @@ await check("dot-dot is refused", async () => {
     e.kind === "InvalidPattern" &&
     e.pattern === p &&
     e.cause === undefined &&
-    e.message.includes("cannot go up with `..`");
+    e.message.includes("cannot contain `..`");
   for (const p of [
     "..",
     "../secret/*.txt",
@@ -671,7 +671,7 @@ await check("an error names the pattern as written", async () => {
   await throwsBoth(
     ["src/[z-a]"],
     undefined,
-    (e) => e instanceof WalkError && !e.reason.includes("as the walker reads it"),
+    (e) => e instanceof WalkError && !e.reason.includes("read as"),
   );
 });
 

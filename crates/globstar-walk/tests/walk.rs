@@ -618,7 +618,7 @@ fn walker_refuses_dot_dot() {
         let (pattern, _, source) = invalid(&err);
         assert_eq!(pattern, p);
         assert!(source.is_none());
-        assert!(err.to_string().contains("cannot go up with `..`"), "{err}");
+        assert!(err.to_string().contains("cannot contain `..`"), "{err}");
     }
     let opts = WalkOptions {
         ignore: vec!["../x".to_string()],
@@ -1175,7 +1175,7 @@ fn walker_error_names_the_pattern_as_written() {
         "{reason}"
     );
     let err = Walk::new("src/[z-a]", ".").unwrap_err();
-    assert!(!err.to_string().contains("as the walker reads it"), "{err}");
+    assert!(!err.to_string().contains("read as"), "{err}");
 }
 
 // Seeds are laid out on the first `next()`, as folders are read.

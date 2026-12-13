@@ -111,10 +111,9 @@ function charIndex(text: string, byte: number): number {
 }
 
 const REFUSED = {
-  LeadingSlash: "Patterns are relative to the folder walked, so drop this `/`.",
-  DotDot: "Patterns are relative to the folder walked, so they cannot go up with `..`.",
-  MisplacedBang:
-    "A `!` only counts at the very start. Write `\\!` to match a name that starts with `!`.",
+  LeadingSlash: "A pattern cannot start with `/`. Patterns are relative to the folder.",
+  DotDot: "A pattern cannot contain `..`. Patterns are relative to the folder.",
+  MisplacedBang: "`!` must come first. Write `\\!` to match a `!`.",
 };
 
 interface Member {
