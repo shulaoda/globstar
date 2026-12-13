@@ -78,7 +78,6 @@ struct Listed<'a> {
     metadata: fs::Metadata,
 }
 
-// `None` for a folder that cannot be read.
 type Listings = HashMap<PathBuf, Option<HashSet<OsString>>>;
 
 impl Walk {
@@ -421,8 +420,32 @@ impl Rules {
         }
         let path = path();
         let mut links = frame.links.clone();
+        // A `(dev, ino)` hit is confirmed by canonical path: some file
+        // systems reuse inode numbers.
+        #[cfg(unix)]
         if let Some(target) = &target {
-            links.push(link_to_descend(&links, &path, target)?);
+            use std::os::unix::fs::MetadataExt;
+            let id = (target.dev(), target.ino());
+            let mut same = frame.links.iter().filter(|l| l.id == id).peekable();
+            if same.peek().is_some() {
+                let here = fs::canonicalize(&path).ok()?;
+                if same.any(|l| fs::canonicalize(&l.path).is_ok_and(|p| p == here)) {
+                    return None;
+                }
+            }
+            links.push(Link {
+                id,
+                path: path.clone(),
+            });
+        }
+        // Windows has no cheap identity in a `stat`.
+        #[cfg(not(unix))]
+        if target.is_some() {
+            let canonical = fs::canonicalize(&path).ok()?;
+            if frame.links.iter().any(|l| l.canonical == canonical) {
+                return None;
+            }
+            links.push(Link { canonical });
         }
         children.push(Frame {
             absolute: path,
@@ -580,21 +603,17 @@ fn compile_union(
         })
 }
 
-// WALKER_SPEC §9.4.
 fn nothing_there(err: &io::Error, seen: &mut Listings, dir: &Path, name: &str) -> bool {
     let kind = err.kind();
     matches!(
         kind,
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::InvalidInput
     )
-    // A path too long as a whole fails so too, though its folder lists
-    // the entry.
     || kind == io::ErrorKind::InvalidFilename && !listed(seen, dir, name)
     // `ErrorKind::FilesystemLoop` cannot be named on stable Rust yet.
     || format!("{kind:?}") == "FilesystemLoop"
 }
 
-// One allocation, where `Path::join` takes two.
 fn join(dir: &Path, name: &OsStr) -> PathBuf {
     let mut path = PathBuf::with_capacity(dir.as_os_str().len() + 1 + name.len());
     path.push(dir);
@@ -602,33 +621,6 @@ fn join(dir: &Path, name: &OsStr) -> PathBuf {
     path
 }
 
-// `None` when the target is on the way down already. A `(dev, ino)` hit
-// is confirmed by canonical path: some file systems reuse inode numbers.
-#[cfg(unix)]
-fn link_to_descend(links: &Links, path: &Path, target: &fs::Metadata) -> Option<Link> {
-    use std::os::unix::fs::MetadataExt;
-    let id = (target.dev(), target.ino());
-    let mut same = links.iter().filter(|l| l.id == id).peekable();
-    if same.peek().is_some() {
-        let here = fs::canonicalize(path).ok()?;
-        if same.any(|l| fs::canonicalize(&l.path).is_ok_and(|p| p == here)) {
-            return None;
-        }
-    }
-    Some(Link {
-        id,
-        path: path.to_path_buf(),
-    })
-}
-
-// Windows has no cheap identity in a `stat`.
-#[cfg(not(unix))]
-fn link_to_descend(links: &Links, path: &Path, _target: &fs::Metadata) -> Option<Link> {
-    let canonical = fs::canonicalize(path).ok()?;
-    (!links.iter().any(|l| l.canonical == canonical)).then_some(Link { canonical })
-}
-
-// A folder that cannot be read leaves it to the `lstat`.
 fn listed(seen: &mut Listings, dir: &Path, name: &str) -> bool {
     if !seen.contains_key(dir) {
         let names = fs::read_dir(dir).ok();

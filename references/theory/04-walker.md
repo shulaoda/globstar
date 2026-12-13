@@ -133,9 +133,9 @@ The walk reads each directory it enters once per route to it, and makes one `sta
 | ------------------------------------------------------------------------------------------------ | -------------------------------------- |
 | `Walk`, `Frame`, `Reading`, `Rules::judge`, `Rules::visit`, `init_from_prefixes`, `read_next`     | `crates/globstar-walk/src/lib.rs`      |
 | `normalize_pattern`, `compile_union`, `check_length`                                             | `crates/globstar-walk/src/lib.rs`      |
-| `Links`, `Link`, `link_to_descend`, `listed`, `nothing_there`                     | `crates/globstar-walk/src/lib.rs`      |
+| `Links`, `Link`, `listed`, `nothing_there`                     | `crates/globstar-walk/src/lib.rs`      |
 | `WalkOptions`, `DirEntry`, `WalkError`                                                            | `options.rs`, `entry.rs`, `error.rs`   |
 | `glob`, `globSync`, `prepare`, `initFromPrefixes`, `processDirents`                               | `packages/globstar-walk/src/walk.js`   |
 | `compileUnion`, `checkLength`, `listing`, `readEachEntry`                                         | `packages/globstar-walk/src/walk.js`   |
 | `normalizeOptions`, `normalizePattern`, `splitBangs`                                              | `packages/globstar-walk/src/options.js` |
-| `linkToDescend`, `realpath`, `listed`, `withSep`                                 | `packages/globstar-walk/src/walk.js`   |
+| `realpath`, `listed`, `withSep`                                 | `packages/globstar-walk/src/walk.js`   |

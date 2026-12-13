@@ -235,30 +235,27 @@ function processDirents(ctx, dirents, frame, results, descend) {
     const childAbs = absHead + name;
     let childLinks = links;
     if (target !== null) {
-      const link = linkToDescend(links, childAbs, target);
-      if (link === null) continue;
+      let link;
+      if (WINDOWS) {
+        const canonical = realpath(childAbs);
+        if (canonical === null || links.some((l) => l.canonical === canonical)) continue;
+        link = { canonical };
+      } else {
+        const { dev, ino } = target;
+        let here;
+        const cycle = links.some(
+          (l) =>
+            l.dev === dev &&
+            l.ino === ino &&
+            ((here ??= realpath(childAbs)) === null || here === realpath(l.path)),
+        );
+        if (cycle) continue;
+        link = { dev, ino, path: childAbs };
+      }
       childLinks = links.concat(link);
     }
     descend.push({ absolute: childAbs, relative: childRel, links: childLinks });
   }
-}
-
-function linkToDescend(links, abs, stat) {
-  if (WINDOWS) {
-    const canonical = realpath(abs);
-    if (canonical === null) return null;
-    for (let i = 0; i < links.length; i++) if (links[i].canonical === canonical) return null;
-    return { canonical };
-  }
-  const { dev, ino } = stat;
-  let here;
-  for (let i = 0; i < links.length; i++) {
-    const link = links[i];
-    if (link.dev !== dev || link.ino !== ino) continue;
-    here ??= realpath(abs);
-    if (here === null || here === realpath(link.path)) return null;
-  }
-  return { dev, ino, path: abs };
 }
 
 function realpath(p) {
