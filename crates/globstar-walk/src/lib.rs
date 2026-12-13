@@ -101,7 +101,7 @@ impl Walk {
             let raw = pattern.as_ref();
             check_length(raw)?;
             let bangs = raw.bytes().take_while(|&b| b == b'!').count();
-            let Some(body) = normalize_pattern(&raw[bangs..]).map_err(|r| refused(raw, r))? else {
+            let Some(body) = normalize_pattern(raw, bangs)? else {
                 continue;
             };
             if body.starts_with('!') {
@@ -129,7 +129,7 @@ impl Walk {
         let mut ignore_patterns: Vec<(String, String)> = Vec::new();
         for raw in &opts.ignore {
             check_length(raw)?;
-            let Some(body) = normalize_pattern(raw).map_err(|r| refused(raw, r))? else {
+            let Some(body) = normalize_pattern(raw, 0)? else {
                 continue;
             };
             if body.starts_with('!') {
@@ -475,27 +475,31 @@ impl Iterator for Walk {
 // After the first `None`, `stack`, `reading` and `seed_results` stay empty.
 impl std::iter::FusedIterator for Walk {}
 
-// WALKER_SPEC §4.3. The written `""` stays, for the core to refuse.
-fn normalize_pattern(raw: &str) -> Result<Option<String>, &'static str> {
-    if raw.starts_with('/') {
-        return Err(
-            "a pattern is relative to `base`, so it cannot start with `/`; \
-                    drop the `/`, or pass that folder as `base`",
-        );
+// WALKER_SPEC §4.3, on what follows the `bangs` leading `!`s. The written
+// `""` stays, for the core to refuse.
+fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkError> {
+    let rest = &raw[bangs..];
+    if rest.starts_with('/') {
+        return Err(refused(
+            raw,
+            "a pattern is relative to `base`, so it cannot start with `/`; drop the `/`, \
+             or pass that folder as `base`",
+        ));
     }
-    let trailing = raw.ends_with('/') || raw.ends_with("/.");
-    let segs: Vec<&str> = raw
+    let trailing = rest.ends_with('/') || rest.ends_with("/.");
+    let segs: Vec<&str> = rest
         .split('/')
         .filter(|seg| !seg.is_empty() && *seg != ".")
         .collect();
     if segs.contains(&"..") {
-        return Err(
-            "a pattern is relative to `base`, so it cannot go up with `..`; \
-                    pass the folder above as `base`",
-        );
+        return Err(refused(
+            raw,
+            "a pattern is relative to `base`, so it cannot go up with `..`; pass the \
+             folder above as `base`",
+        ));
     }
     if segs.is_empty() {
-        return Ok(raw.is_empty().then(String::new));
+        return Ok(rest.is_empty().then(String::new));
     }
     let mut out = segs.join("/");
     if trailing {
