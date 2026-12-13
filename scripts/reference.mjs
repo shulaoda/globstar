@@ -2,7 +2,7 @@
 // parse (§4, §5, §8, §10), expand braces as token lists (§10.1), judge
 // each `**` on its expansion (§9.1), and build one RegExp per expansion
 // over the path's bytes as a latin1 string (§2.1, §7, §9, §12, §13).
-export class RefError extends Error {
+class RefError extends Error {
   constructor(kind, at) {
     super(kind);
     this.kind = kind;
@@ -16,7 +16,7 @@ const LIT = 0,
   CLASS = 4,
   BRACE = 5;
 
-export function parse(pattern) {
+function parse(pattern) {
   const b = Buffer.from(pattern, "utf8");
   if (b.length === 0) throw new RefError("Empty");
   if (b.length > 65536) throw new RefError("TooLong");
@@ -110,7 +110,7 @@ export function parse(pattern) {
 }
 
 // Every expansion as a flat token list; null past `limit` expansions.
-export function expand(tokens, limit = 4096) {
+function expand(tokens, limit) {
   let acc = [[]];
   for (const tok of tokens) {
     if (tok.t !== BRACE) {

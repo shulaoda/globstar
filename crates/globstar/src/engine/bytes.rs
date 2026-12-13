@@ -1,6 +1,3 @@
-//! Byte primitives the engines share: separators, ASCII case folding and
-//! the comparisons built on them.
-
 use std::cmp::Ordering;
 
 /// `/`, and `\` on Windows (GLOB_SPEC §2.2).

@@ -706,14 +706,9 @@ struct Infixes {
     shortest: usize,
 }
 
-/// The chains a segment is searched for.
 #[derive(Debug, Clone, Default)]
 struct Tables {
-    /// Per role, the chains no key files and a literal does: every segment
-    /// in the role is searched for them.
     searched: [Option<Infixes>; 3],
-    /// The chains of a crowded key, by key: a segment that has the key is
-    /// searched for them.
     crowds: Box<[(u64, Infixes)]>,
     /// Per role, the lookups that have a crowded key.
     crowded: [u16; 3],
@@ -1288,9 +1283,7 @@ impl ChainIndex {
 }
 
 impl Tables {
-    /// Picks the chains found in the segments of the path searched for
-    /// them. Out of line: keeps the walks small for the unions without
-    /// tables.
+    // Out of line: keeps the walks small for the unions without tables.
     #[inline(never)]
     fn search(&self, path: &[u8], last_start: usize, ci: bool, mut pick: impl FnMut(u32)) {
         let mut look = |role: Role, seg: &[u8]| {
@@ -1334,8 +1327,6 @@ impl Tables {
 }
 
 impl Infixes {
-    /// One pass over `seg`, picking the chains whose literal starts at a
-    /// byte of it.
     fn probe(&self, seg: &[u8], ci: bool, pick: &mut impl FnMut(u32)) {
         let starts = (seg.len() + 1).saturating_sub(self.shortest);
         for (i, &raw) in seg[..starts].iter().enumerate() {

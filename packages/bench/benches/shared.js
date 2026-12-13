@@ -132,7 +132,7 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   }
 
   // Match and directory rows time every path (directory) per iteration, as
-  // criterion does; the driver divides by their number.
+  // criterion does; the driver divides a match row by the number of paths.
   for (const [label, input] of rows) {
     const matchers = timed.map(([name, build, call]) => [name, build(input), call]);
     group(`match: ${label}`, () => {
