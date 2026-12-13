@@ -93,7 +93,7 @@ In a pattern, `/` is the only separator, on every platform. `\` is the escape (�
 | `src\main.rs`  | no        | one segment, `srcmain.rs`, on every platform       |
 | `src\\main.rs` | no        | one segment, `src\main.rs`, holding a literal `\`  |
 
-A caller that has native paths rewrites them with `/` before using them as patterns.
+A caller that has native paths rewrites them with `/` before using them as patterns. `escape` does so for a path to match as written (§4.6).
 
 In a path, a separator is any byte of the set `Seps`. On Windows `Seps` holds `/` and `\`. On every other platform it holds `/` alone.
 
@@ -207,6 +207,15 @@ A pattern that is balanced to the eye but crossed in structure, such as `{[}]`, 
 ### 4.5 Length
 
 A pattern longer than 65,536 bytes of UTF-8 is the error `TooLong` (§6.1).
+
+### 4.6 Escaping a string
+
+`escape(s)` is the pattern that matches the string `s` as written. It puts a `\` before every byte of `s` in `* ? \ [ ] { } ,`, and before a `!` at position 0, which writes each meta byte in its literal form (§4.1). On Windows, where a `\` of a path is a separator (§2.2), each `\` of `s` is written `/` instead. Every other byte, `/` included, is copied.
+
+- Each byte of `s` that is not a separator becomes a literal (§4.2), and each separator a `/` (§7.4), so `L(escape(s)) = {s}` (§7.1) for every non-empty `s` whose result is within the length limit (§4.5), as it is for every `s` of at most 32,768 bytes. With `case_insensitive` the language also holds the case variants of `s` (§13). On Windows it also holds the paths that differ from `s` only in which of `/` and `\` each separator is (§14.4).
+- The scoped bytes are escaped outside a scope too, so the result keeps its meaning as a brace branch: `{` · `escape(a)` · `,` · `escape(b)` · `}` matches `a` and `b`.
+- An empty `s` gives the empty pattern, the error `Empty` (§6.1).
+- The pattern for one string differs between platforms, as the answer for one path does (§14.4).
 
 ## 5. Grammar and Equivalences
 

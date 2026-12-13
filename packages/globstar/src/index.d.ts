@@ -158,6 +158,22 @@ export function compileMatcher(
 ): Matcher;
 
 /**
+ * The pattern that matches `text` as written: a `\` before each of
+ * `* ? [ ] { } , \` and before a `!` at the start (GLOB_SPEC §4.6).
+ * Use it to put a name or folder you did not write into a pattern. On
+ * Windows, where `\` is a separator in a path, each `\` becomes `/`, so a
+ * native path goes in as it is.
+ *
+ * ```ts
+ * escape("my[app]");                    // "my\\[app\\]"
+ * globstar(`${escape(root)}/**`);
+ * ```
+ *
+ * Throws a `TypeError` if `text` is not a string.
+ */
+export function escape(text: string): string;
+
+/**
  * Thrown by {@link globstar} / {@link compileMatcher} when a pattern
  * fails to compile. `.kind` carries the specific failure mode.
  *

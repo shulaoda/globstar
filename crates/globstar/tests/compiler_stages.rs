@@ -1,13 +1,15 @@
 //! What a pattern compiles to, stage by stage, on the tables the JS
 //! suite reads too: its AST (`fixtures/compiler-stages.tsv`) and the
 //! shape of its matcher (`fixtures/engine-shapes.tsv`). A slower routing
-//! still answers right, so only the shapes see it.
+//! still answers right, so only the shapes see it. And the way back: the
+//! pattern `escape` writes for a string.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 
-use globstar::Glob;
 use globstar::parse::ast::Node;
 use globstar::parse::parse;
+use globstar::{Glob, escape};
 
 const AST_CASES: &str = include_str!("../../../fixtures/compiler-stages.tsv");
 const SHAPE_CASES: &str = include_str!("../../../fixtures/engine-shapes.tsv");
@@ -90,6 +92,50 @@ fn parser_matches_shared_golden_cases() {
         let mut actual_ast = String::new();
         ast_dump(&parsed.body, &mut actual_ast);
         assert_eq!(actual_ast, expected_ast, "AST for {pattern:?}");
+    }
+}
+
+#[test]
+fn an_escaped_string_matches_itself_alone() {
+    for (text, want) in [
+        (r"src/a*[b]{c,d}?.ts", r"src/a\*\[b\]\{c\,d\}\?.ts"),
+        (r"!x!", r"\!x!"),
+        (r"a\b", if cfg!(windows) { "a/b" } else { r"a\\b" }),
+        ("file(1).txt", "file(1).txt"),
+        ("é/日本", "é/日本"),
+        ("", ""),
+    ] {
+        assert_eq!(escape(text), want, "{text:?}");
+        assert_eq!(
+            matches!(escape(text), Cow::Borrowed(_)),
+            text == want,
+            "{text:?}"
+        );
+    }
+    let brace = Glob::new(&format!("{{{},{}}}", escape("a,b"), escape("}"))).unwrap();
+    assert!(brace.is_match(b"a,b") && brace.is_match(b"}") && !brace.is_match(b"a"));
+
+    // Every string of one to three of these characters, against every other.
+    let chars = ["a", "/", "*", "?", "\\", "[", "]", "{", "}", ",", "!"];
+    let mut texts: Vec<String> = Vec::new();
+    let mut last = vec![String::new()];
+    for _ in 0..3 {
+        last = last
+            .iter()
+            .flat_map(|s| chars.map(|c| format!("{s}{c}")))
+            .collect();
+        texts.extend(last.iter().cloned());
+    }
+    for s in &texts {
+        let glob = Glob::new(&escape(s)).unwrap();
+        for t in &texts {
+            let same = if cfg!(windows) {
+                t.replace('\\', "/") == s.replace('\\', "/")
+            } else {
+                t == s
+            };
+            assert_eq!(glob.is_match(t.as_bytes()), same, "escape({s:?}) on {t:?}");
+        }
     }
 }
 

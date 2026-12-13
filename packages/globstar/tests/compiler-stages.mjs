@@ -13,7 +13,7 @@ import {
   N_SEPARATOR,
   N_STAR,
 } from "../src/parse/ast.js";
-import { parse } from "../src/parse/parser.js";
+import { escape, parse } from "../src/parse/parser.js";
 import { buildEngine, compileMatcher } from "../src/glob.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -67,6 +67,42 @@ for (const [index, line] of cases.split("\n").entries()) {
 }
 
 console.log("✓ shared parser golden cases");
+
+{
+  const windows = process.platform === "win32";
+  for (const [text, want] of [
+    [String.raw`src/a*[b]{c,d}?.ts`, String.raw`src/a\*\[b\]\{c\,d\}\?.ts`],
+    [String.raw`!x!`, String.raw`\!x!`],
+    [String.raw`a\b`, windows ? "a/b" : String.raw`a\\b`],
+    ["file(1).txt", "file(1).txt"],
+    ["é/日本", "é/日本"],
+    ["", ""],
+  ]) {
+    assert.equal(escape(text), want, JSON.stringify(text));
+  }
+  const brace = compileMatcher(`{${escape("a,b")},${escape("}")}}`);
+  assert.ok(brace.match("a,b") && brace.match("}") && !brace.match("a"));
+  assert.throws(() => escape(new String("a")), {
+    name: "TypeError",
+    message: "text must be a string, got object",
+  });
+
+  const chars = ["a", "/", "*", "?", "\\", "[", "]", "{", "}", ",", "!"];
+  const texts = [];
+  let last = [""];
+  for (let n = 0; n < 3; n++) {
+    last = last.flatMap((s) => chars.map((c) => s + c));
+    texts.push(...last);
+  }
+  for (const s of texts) {
+    const m = compileMatcher(escape(s));
+    for (const t of texts) {
+      const same = windows ? t.replaceAll("\\", "/") === s.replaceAll("\\", "/") : t === s;
+      assert.equal(m.match(t), same, `escape(${JSON.stringify(s)}) on ${JSON.stringify(t)}`);
+    }
+  }
+}
+console.log("✓ an escaped string matches itself alone");
 
 const prefixesOf = (patterns, options) =>
   compileMatcher(patterns, options)

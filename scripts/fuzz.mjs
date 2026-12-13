@@ -11,7 +11,9 @@
 // every path a pattern matches lies under one of its static prefixes,
 // which come shorter first and none under another, and a directory's
 // verdict holds for the directory and the paths below it. So do the
-// spec's cheaper rules, on every case but a prefix one (`ruleFailure`).
+// spec's cheaper rules, on every case but a prefix one (`ruleFailure`),
+// among them that `escape` turns each path into a pattern matching that
+// path alone.
 // A single pattern answers as `reference.mjs`, a matcher written from the
 // spec alone, off Windows: a bug in both twins passes every check but this.
 // Half the union and prefix cases are variants of one member, and their
@@ -43,6 +45,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileMatcher } from "../packages/globstar/src/glob.js";
 import { GlobError } from "../packages/globstar/src/error.js";
+import { escape } from "../packages/globstar/src/parse/parser.js";
 import { DirMatch } from "../packages/globstar/src/dir-match.js";
 import { compileRef } from "./reference.mjs";
 
@@ -367,6 +370,17 @@ function ruleFailure(c) {
   const paths = [c.input, ...(c.sample ?? [])];
   for (const p of paths) {
     const at = ` on ${JSON.stringify(p)}`;
+    if (p !== "" && p.isWellFormed()) {
+      const lit = compile(escape(p), { caseInsensitive: false });
+      const alone = (q) =>
+        WINDOWS ? q.replaceAll("\\", "/") === p.replaceAll("\\", "/") : q === p;
+      const q = lit === null ? p : paths.find((q) => lit.match(q) !== alone(q));
+      if (q !== undefined) {
+        const said =
+          lit === null ? "does not compile" : `answers ${lit.match(q)} on ${JSON.stringify(q)}`;
+        return `escape(${JSON.stringify(p)}) ${said}`;
+      }
+    }
     const hit = m.match(p);
     if (body !== null && body.match(p) === hit) return `\`!P\` answers as \`P\`${at}`;
     if (!DOT_LED.test(p) && otherDot.match(p) !== hit) return `dot changes the answer${at}`;

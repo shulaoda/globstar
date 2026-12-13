@@ -15,6 +15,7 @@ import {
 } from "./ast.js";
 import { GlobError, MAX_PATTERN_LEN, MAX_BRACE_NESTING } from "../error.js";
 import { utf8Latin1, utf8Length } from "../utf8.js";
+import { IS_WINDOWS_SEP } from "../engine/bytes.js";
 
 const BACKSLASH = 0x5c;
 const SLASH = 0x2f;
@@ -48,6 +49,14 @@ export function parse(input) {
   const state = { input: bytes, pos: negations };
   const body = parseSequence(state, 0);
   return { body, isNegated: (negations & 1) === 1, ascii: bytes === input };
+}
+
+export function escape(text) {
+  if (typeof text !== "string") {
+    throw new TypeError(`text must be a string, got ${text === null ? "null" : typeof text}`);
+  }
+  const path = IS_WINDOWS_SEP ? text.replaceAll("\\", "/") : text;
+  return path.replace(/^!|[*?\\[\]{},]/g, "\\$&");
 }
 
 function parseSequence(state, depth) {

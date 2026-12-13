@@ -1,5 +1,7 @@
 pub mod ast;
 
+use std::borrow::Cow;
+
 use crate::error::*;
 
 use ast::*;
@@ -23,6 +25,33 @@ pub fn parse(input: &[u8]) -> Result<Ast, GlobError> {
         body: p.parse_sequence(0)?,
         negated: negations % 2 == 1,
     })
+}
+
+// Every meta byte is ASCII, and an ASCII byte is never part of a longer
+// UTF-8 character, so a byte position is always a place to cut `text`.
+// On Windows a `\` of a path is always a separator, so it is written `/`.
+pub fn escape(text: &str) -> Cow<'_, str> {
+    let mut out = String::new();
+    let mut start = 0;
+    for (i, b) in text.bytes().enumerate() {
+        let put = match b {
+            b'\\' if cfg!(windows) => '/',
+            b'*' | b'?' | b'\\' | b'[' | b']' | b'{' | b'}' | b',' => '\\',
+            b'!' if i == 0 => '\\',
+            _ => continue,
+        };
+        if out.is_empty() {
+            out.reserve(text.len() + 4);
+        }
+        out.push_str(&text[start..i]);
+        out.push(put);
+        start = if put == '/' { i + 1 } else { i };
+    }
+    if out.is_empty() {
+        return Cow::Borrowed(text);
+    }
+    out.push_str(&text[start..]);
+    Cow::Owned(out)
 }
 
 struct Parser<'a> {
