@@ -1,39 +1,28 @@
-//! Errors of [`Walk`](crate::Walk).
-
 use std::io;
 use std::path::PathBuf;
 
-/// `InvalidPattern` comes from construction, and so does `Io` when
-/// `base` cannot be made absolute (no current directory). Every other
-/// `Io` is yielded in place while the walk goes on, so a consumer can
-/// log it and continue; the base check and the seeds' stats run on the
-/// first `next()`.
+/// `InvalidPattern`, and `Io` for a base that cannot be made absolute,
+/// fail construction. Every other `Io` is yielded in place, from the
+/// first `next()` on, and the walk goes on.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum WalkError {
-    /// A pattern or ignore entry failed to compile.
+    /// A pattern or ignore entry does not compile.
     InvalidPattern {
-        /// The pattern as written (`!src/[z-a]`); in a list, the member
-        /// that failed. One longer than
-        /// [`MAX_PATTERN_LEN`](globstar::error::MAX_PATTERN_LEN) bytes
-        /// is named by its first 64 characters and `…`.
+        /// As written; one over
+        /// [`MAX_PATTERN_LEN`](globstar::error::MAX_PATTERN_LEN) bytes is
+        /// cut to its first 64 characters and `…`.
         pattern: String,
-        /// The parser's reason. When the walker read the pattern
-        /// differently (a leading `!` or `/` gone, `//` or `.` taken
-        /// out), it ends with the text its byte offsets count in:
-        /// `(in 'src/[z-a]', as the walker reads it)`.
+        /// The parser's reason, ending in `(in '…', as the walker reads
+        /// it)` when the walker read the pattern otherwise.
         reason: String,
-        /// The compile error (also
-        /// [`Error::source`](std::error::Error::source)); `None` for an
-        /// entry the walker refuses itself, an ignore entry that starts
-        /// with `!`.
+        /// `None` for an ignore entry that starts with `!`.
         source: Option<globstar::GlobError>,
     },
 
-    /// The base is missing or not a folder, a seed's part or a folder
-    /// could not be read, or an entry could not be typed. A folder
-    /// removed or made a file after its parent listed it is left out,
-    /// not an error.
+    /// The base is missing or not a folder, or a path could not be read
+    /// or typed. A folder removed after its parent listed it is left
+    /// out, not an error.
     Io {
         /// The folder being read, or the path that failed.
         path: PathBuf,

@@ -1,8 +1,7 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-/// Options of a [`Walk`](crate::Walk). For a base and one change,
-/// update [`WalkOptions::new`]:
+/// Options of a [`Walk`](crate::Walk):
 ///
 /// ```
 /// use globstar_walk::WalkOptions;
@@ -12,46 +11,29 @@ use std::path::{Path, PathBuf};
 /// ```
 #[derive(Debug, Clone)]
 pub struct WalkOptions {
-    /// The folder to walk; default `.`. Made absolute at construction
-    /// the way Node's `path.resolve` does: against the current
-    /// directory, `.` and `..` taken out as text (so `jump/..` is the
-    /// folder holding `jump` even when `jump` is a symlink), no symlink
-    /// resolved. A later `set_current_dir` does not move the walk.
+    /// The folder to walk; default `.`. Made absolute at construction as
+    /// Node's `path.resolve` does: `.` and `..` taken out as text, no
+    /// symlink resolved, so a later `set_current_dir` does not move it.
     pub base: PathBuf,
 
-    /// Whether `*`, `?` and negated classes can take a leading `.`;
-    /// default `false`.
+    /// Whether wildcards match a leading `.`; default `false`.
     pub dot: bool,
 
     /// ASCII case-insensitive matching of patterns and ignore entries;
-    /// default `false`.
-    ///
-    /// A seed is the pattern's literal head as written. On a
-    /// case-sensitive file system a folder spelled in another case is
-    /// not reached, though the matcher would accept it; write the head
-    /// in the on-disk case, or as a class (`[Ss]rc/`). On a
-    /// case-insensitive file system (macOS, Windows) the seed resolves
-    /// through the file system's own folding and the yielded paths
-    /// carry the pattern's case, so an ignore entry does not hold
-    /// against a pattern that spells its head in another case
-    /// (`.GIT/config` reaches `.git/config` past `**/.git/**`): walk
-    /// such a file system with `true` when the ignore list must hold
-    /// against patterns from others.
+    /// default `false`. A literal head is opened as written: on a
+    /// case-sensitive file system it misses a folder spelled otherwise
+    /// (write `[Ss]rc/`), and on macOS or Windows it reaches one past an
+    /// ignore entry that only `true` folds (`.GIT/config` past
+    /// `**/.git/**`).
     pub case_insensitive: bool,
 
-    /// Follow symlinks; default `true`. A link to a folder already
-    /// reached through a link on the way down is not descended (see the
-    /// [crate docs](crate#symlinks)); a folder that links reach by
-    /// several routes is read once per route, so walk a tree that
-    /// others control with `false`, which yields a symlink as itself and
-    /// never descends one, except on a path a pattern spells out (`dist`
-    /// in `dist/**`), which is read through. An entry is judged when its
-    /// folder is read, so `false` is no guard against a folder replaced
-    /// by a link during the walk.
+    /// Follow symlinks; default `true` (see [Symlinks](crate#symlinks)).
+    /// An entry is judged when its folder is read, so `false` is no guard
+    /// against a folder replaced by a link during the walk.
     pub follow_links: bool,
 
-    /// Entries matching any of these are skipped as if they were not
-    /// there, a folder with everything below it, unread; default empty.
+    /// Entries to leave out as if they were not there, a folder with
+    /// everything below it, unread; default empty.
     pub ignore: Vec<String>,
 }
 
@@ -77,8 +59,8 @@ impl WalkOptions {
     }
 }
 
-// Specific impls: a blanket `impl<P: AsRef<Path>>` would conflict with
-// core's `impl<T> From<T> for T`.
+// A blanket `impl<P: AsRef<Path>>` would conflict with core's
+// `impl<T> From<T> for T`.
 impl From<&str> for WalkOptions {
     fn from(base: &str) -> Self {
         Self::new(base)

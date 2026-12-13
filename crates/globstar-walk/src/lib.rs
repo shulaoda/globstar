@@ -1,17 +1,14 @@
 //! A filesystem walker on [`globstar`]: the paths under a base folder
-//! that match a glob, or a union of globs. `match_dir` prunes the
-//! subtrees nothing below can match, and `static_prefixes` seeds the
-//! walk at each pattern's literal head, so `src/**/*.ts` never reads the
-//! top-level tree.
-//!
-//! # Example
+//! that match a glob, or a union of globs. It starts at each pattern's
+//! literal head and skips every folder `match_dir` rules out, so
+//! `src/**/*.ts` never reads the top-level tree.
 //!
 //! ```no_run
 //! use globstar_walk::Walk;
 //!
 //! for entry in Walk::new("**/*.rs", ".")? {
 //!     match entry {
-//!         Ok(entry) => println!("{}", entry.path().display()),
+//!         Ok(entry) => println!("{}", entry.relative()),
 //!         Err(e) => eprintln!("walker error: {e}"),
 //!     }
 //! }
@@ -20,68 +17,30 @@
 //!
 //! # What is yielded
 //!
-//! The files and the folders that match (the JS walker yields files
-//! only): `**` yields `d` and `d/x.txt`, and [`DirEntry::is_dir`] tells
-//! them apart. FIFOs, sockets and devices are never yielded; a symlink
-//! read through takes its target's type, and one that is not, or that
-//! resolves to nothing (dangling, looping), is yielded like a file when
-//! it matches: [`DirEntry::file_type`] shows the link.
-//!
-//! A pattern or ignore entry that ends in `/` matches folders only:
-//! `src/` yields the folder `src`, never a file of that name, and the
-//! ignore entry `node_modules/` prunes that folder with everything below
-//! it. Patterns are anchored at `base`: write `**/node_modules/` for any
-//! depth. A pattern is read by its written end: write `{src,dist}/`, as
-//! `{src/,dist/}` yields nothing (an ignore entry prunes either way).
-//!
-//! # Paths
-//!
-//! Yielded paths are absolute, under [`Walk::base`], which is fixed at
-//! construction ([`std::path::absolute`], then `.` and `..` taken out as
-//! text, no symlink resolved); a later [`std::env::set_current_dir`]
-//! does not move the walk. [`DirEntry::relative`] gives the path below
-//! the base, `/`-separated on every platform: the text the patterns
-//! matched.
-//!
-//! Patterns use `/` (GLOB_SPEC §2.2). In paths `/` is a separator on
-//! every platform and `\` on Windows too; yielded paths join `base` and
-//! the names `read_dir` gives with the platform's separator. A name that
-//! is not valid UTF-8 is skipped, neither yielded nor read as a folder
-//! (WALKER_SPEC §6.1).
-//!
-//! # Order
-//!
-//! Depth-first, a folder's files before its subfolders; within a folder,
-//! the order `read_dir` gives.
+//! The files and the folders that match, depth first, a folder's files
+//! before its subfolders, each folder in `read_dir` order. FIFOs,
+//! sockets, devices and names that are not UTF-8 never are. Patterns are
+//! anchored at `base`: write `**/node_modules/` for any depth. A pattern
+//! or ignore entry that ends in `/` matches folders only, by its written
+//! end: `{src,dist}/` yields both folders, `{src/,dist/}` nothing.
 //!
 //! # Symlinks
 //!
-//! Followed by default: the target is `stat`-ed, and a folder is
-//! descended. A link to a folder already reached through a link on the
-//! way down is not descended (it is still yielded when it matches); a
-//! link back to a plain ancestor is walked once more before it is
-//! caught. The break bounds each way down, not the walk: a folder that
-//! links reach by several routes is read once per route, so links that
-//! lead the same way more than once multiply the work (fifteen folders,
-//! each but the last holding two links to the next, give `**/f` 32,767
-//! paths), as in every walker that follows links. Walk a tree that
-//! others control with `follow_links: false`, the default of walkdir and
-//! wax: a symlink is yielded as itself when it matches and never
-//! descended. A symlink on a path a pattern spells out, a static prefix
-//! of that pattern or a folder on the way to one (`dist` in `dist/**`,
-//! `node_modules/foo` in `node_modules/foo/dist/**`), is still read
-//! through, whatever the other patterns are (WALKER_SPEC §10).
+//! Followed by default. A link to a folder already reached through a
+//! link on the way down is not descended, but a folder that links reach
+//! by several routes is read once per route, so links can multiply the
+//! work (fifteen folders, each holding two links to the next, give `**/f`
+//! 32,767 paths). Walk a tree that others control with
+//! `follow_links: false`: a link is yielded as itself and never
+//! descended, except on a path a pattern spells out (`dist` in
+//! `dist/**`).
 //!
 //! # Seeds
 //!
-//! A seed is reached part by part, and a part whose spelling could open
-//! another entry must be in its folder's listing as written: a non-ASCII
-//! name (APFS opens an NFC spelling of a name stored NFD), and on
-//! Windows a name Win32 rewrites (one ending in `.` or a space, a device
-//! name such as `NUL` or `con.txt`, one with a `:`) or that holds a `~`,
-//! which NTFS may open as the 8.3 short name of a long one (`NODE_M~1`).
-//! Otherwise the seed is dropped, as a root walk never lists such a
-//! spelling.
+//! A pattern's literal head is reached part by part, as written. A part
+//! whose spelling could open another entry (a non-ASCII name; on Windows
+//! a device name, a trailing `.` or space, a `:` or a `~`) counts only
+//! when its folder lists it as written, as a walk from `base` would.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -105,50 +64,38 @@ use std::sync::Arc;
 use globstar::error::MAX_PATTERN_LEN;
 use globstar::{CompileOptions, Glob, GlobError};
 
-/// An iterator over the paths under a base folder that match one or
-/// more glob patterns: [`Walk::new`] for one pattern,
-/// [`Walk::from_patterns`] for a union. Both take anything that converts
-/// to [`WalkOptions`]: a path string, a `PathBuf`, or the struct itself.
+/// An iterator over the entries under a base folder that match one or
+/// more glob patterns.
 #[derive(Debug)]
 pub struct Walk {
-    /// `None` when no pattern selects anything.
     rules: Option<Rules>,
     base: PathBuf,
-    /// The seeds are laid out on the first `next()`, so they see the
-    /// tree the walk does.
+    // Seeded on the first `next()`, so the seeds see the tree the walk does.
     seeded: bool,
-    /// Folders found but not read yet, the next on top.
     stack: Vec<Frame>,
     reading: Option<Reading>,
-    /// The seeds' entries and errors, popped, so stored in reverse.
     ready: Vec<Result<DirEntry, WalkError>>,
-    /// Scratch: the relative path of the entry being judged.
     rel: Vec<u8>,
 }
 
-/// A folder being read: its entries stream out as `read_dir` yields
-/// them, and its child folders go on the stack to be read after it.
 #[derive(Debug)]
 struct Reading {
     frame: Frame,
     entries: fs::ReadDir,
-    /// Where its children start on the stack: in reading order until the
-    /// folder is done, then turned, so the first child is read first.
+    // Where the folder's children start on the stack: turned once it is
+    // read, so the first child is read first.
     mark: usize,
 }
 
 #[derive(Debug, Clone)]
 struct Frame {
     absolute: PathBuf,
-    /// From `base`, with `/`; empty for `base` itself.
     relative: Vec<u8>,
-    /// `base` is 0.
     depth: usize,
     links: Links,
 }
 
-/// The symlinks descended through to reach a frame, the nearest first;
-/// shared with the frame it was found in, so each link is held once.
+// Shared with the parent frame, so each link is held once.
 #[derive(Debug, Clone, Default)]
 struct Links(Option<Arc<LinkNode>>);
 
@@ -158,41 +105,33 @@ struct LinkNode {
     up: Links,
 }
 
-/// A symlink descended through: its target's identity, so a link back
-/// to it on the way down is found.
 #[derive(Debug)]
 struct Link {
-    /// The target's `(dev, ino)`, from the `stat` that typed the link.
     #[cfg(unix)]
     id: (u64, u64),
-    /// The link as walked, to confirm an identity hit by canonical path.
     #[cfg(unix)]
     path: PathBuf,
     #[cfg(not(unix))]
     canonical: PathBuf,
 }
 
-/// What decides each entry of a folder.
 #[derive(Debug)]
 struct Rules {
     matcher: Glob,
-    /// `opts.ignore` and the `!`-split patterns.
     ignore: Option<Glob>,
-    /// The patterns that end in `/`: asked about a folder with its `/`.
+    // The patterns that end in `/`, asked with the folder's `/`.
     dirs: Option<Glob>,
     follow_links: bool,
-    /// Without `follow_links`, the paths the patterns spell out, where a
-    /// link is still read through (WALKER_SPEC §10).
+    // The paths the patterns spell out: a link there is read through
+    // without `follow_links` too (WALKER_SPEC §10).
     named: Option<Glob>,
-    /// The length of `base` and the separator after it, which every
-    /// yielded path starts with.
+    // Every yielded path is `base`, one separator and the relative path:
+    // `DirEntry::relative` slices from here.
     skip: usize,
 }
 
-/// An entry as its folder lists it.
 struct Listed<'a> {
     name: &'a OsStr,
-    /// Symlink-preserving.
     file_type: fs::FileType,
     #[cfg(windows)]
     metadata: fs::Metadata,
@@ -207,16 +146,10 @@ impl Walk {
     /// A walker for the union of `patterns`; an empty list yields
     /// nothing but a bad base's `Io` error.
     ///
-    /// A leading `/` in a pattern is stripped, never read as an absolute
-    /// path: `/a/b/*.ts` walks `base/a/b`, so a caller that forwards
-    /// user input cannot be led out of `base`.
-    ///
-    /// A `!`-prefixed pattern goes to the ignore set by leading-`!`
-    /// parity (GLOB_SPEC §11.1): an odd count ignores the body, an even
-    /// count selects it, every leading `!` stripped. `["**/*.ts",
-    /// "!**/*.test.ts"]` is `patterns: ["**/*.ts"]` with `ignore:
-    /// ["**/*.test.ts"]`. A name that starts with `!` is written escaped
-    /// (`\!foo`, `[\!]foo`; GLOB_SPEC §11.3).
+    /// A leading `/` is stripped, never read as an absolute path, so a
+    /// caller that forwards user input cannot be led out of `base`. A
+    /// pattern with an odd count of leading `!` goes to the ignore set
+    /// (`!!x` is `x`); a name that starts with `!` is written `\!foo`.
     pub fn from_patterns<I, S>(patterns: I, opts: impl Into<WalkOptions>) -> Result<Self, WalkError>
     where
         I: IntoIterator<Item = S>,
@@ -227,7 +160,7 @@ impl Walk {
             .dot(opts.dot)
             .case_insensitive(opts.case_insensitive);
 
-        // Each body keeps the text it came from, for error messages.
+        // (written, normalized): an error names the pattern as written.
         let mut positives: Vec<(String, String)> = Vec::new();
         let mut negatives: Vec<(String, String)> = Vec::new();
         for pattern in patterns {
@@ -246,8 +179,6 @@ impl Walk {
 
         let matcher = compile_union(&positives, compile_opts)?;
         let dirs = compile_union(&folders_only(&positives), compile_opts)?;
-        // An ignore entry is normalized but never `!`-split (WALKER_SPEC
-        // §3.2); a leading `!` there would ignore everything else.
         let mut ignore_patterns: Vec<(String, String)> = Vec::new();
         for raw in &opts.ignore {
             check_length(raw)?;
@@ -268,8 +199,6 @@ impl Walk {
         }
         ignore_patterns.extend(negatives);
         let ignore = compile_union(&ignore_patterns, compile_opts)?;
-        // As Node's `path.resolve`: against the current directory, `.`
-        // and `..` taken out as text, no symlink resolved.
         let given: &Path = if opts.base.as_os_str().is_empty() {
             Path::new(".")
         } else {
@@ -308,30 +237,16 @@ impl Walk {
         })
     }
 
-    /// The absolute base folder the walk is rooted at (see
-    /// [`WalkOptions::base`]). Yielded paths start with it:
-    ///
-    /// ```no_run
-    /// use globstar_walk::Walk;
-    ///
-    /// let walker = Walk::new("**/*.rs", "./src")?;
-    /// let base = walker.base().to_path_buf();
-    /// for entry in walker {
-    ///     let p = entry?.into_path();
-    ///     println!("{}", p.strip_prefix(&base).unwrap().display());
-    /// }
-    /// # Ok::<(), globstar_walk::WalkError>(())
-    /// ```
+    /// The absolute folder the walk is rooted at; every yielded path
+    /// starts with it.
     pub fn base(&self) -> &Path {
         &self.base
     }
 
-    /// Lay out the seeds. Each is reached the way a root walk reaches it:
-    /// part by part from `base`, each part judged as its folder's only
-    /// entry (its `lstat` stands in for the listing). An ancestor that
-    /// gives no child frame drops the seed.
+    // WALKER_SPEC §7: each part of a seed is judged as its folder's only
+    // entry, its `lstat` standing in for the listing.
     fn init_from_prefixes(&mut self) {
-        // A bad base fails loudly whatever the patterns are.
+        // A bad base fails whatever the patterns are.
         let base_error = match fs::metadata(&self.base) {
             Ok(meta) if meta.is_dir() => None,
             Ok(_) => Some(io::Error::new(
@@ -351,11 +266,9 @@ impl Walk {
             return;
         };
         let mut listings = Listings::new();
-        // The folders on the way to the previous prefix, each with the
-        // frame it gave or none. Prefixes come sorted, so ones that share
-        // folders mostly follow each other, and a prefix goes on from the
-        // folders it shares with the one before instead of judging them
-        // again.
+        // The folders on the way to the previous prefix, each with its
+        // frame or none: sorted prefixes that share folders go on from
+        // them instead of judging them again.
         let mut trail: Vec<(PathBuf, Option<Frame>)> = Vec::new();
         for prefix in rules.matcher.static_prefixes() {
             let mut frame = Frame {
@@ -371,9 +284,8 @@ impl Walk {
             let Ok(text) = std::str::from_utf8(&prefix) else {
                 continue;
             };
-            // A walked path never holds `..`, `.` or an empty segment, so
-            // no root walk reaches such a prefix. Split on every platform
-            // separator: a root walk lists `a\b` on Windows as `a`, `b`.
+            // No walk from `base` reaches a `..`, `.` or empty part. On
+            // Windows `\` splits too, as a listing never holds `a\b`.
             let parts: Vec<&str> = text.split(path::is_separator).collect();
             if parts
                 .iter()
@@ -433,8 +345,6 @@ impl Walk {
         self.stack.reverse();
     }
 
-    /// The next item of the folder being read; `None` once it is done,
-    /// its children turned on the stack.
     fn read_next(&mut self) -> Option<Result<DirEntry, WalkError>> {
         let reading = self.reading.as_mut()?;
         let rules = self.rules.as_ref()?;
@@ -453,7 +363,6 @@ impl Walk {
 }
 
 impl Rules {
-    /// One `read_dir` item of the folder `frame`.
     fn visit(
         &self,
         entry: io::Result<fs::DirEntry>,
@@ -461,7 +370,6 @@ impl Rules {
         rel: &mut Vec<u8>,
         children: &mut Vec<Frame>,
     ) -> Result<Option<DirEntry>, WalkError> {
-        // An error names the folder being read.
         let fail = |source| WalkError::Io {
             path: frame.absolute.clone(),
             source,
@@ -470,8 +378,7 @@ impl Rules {
         let name = entry.file_name();
         let file_type = match entry.file_type() {
             Ok(t) => t,
-            // Typed by its own `lstat` where the listing keeps no types,
-            // and gone since the read: as if it had gone before it.
+            // Gone since the listing, on a file system that types by `lstat`.
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(source) => return Err(fail(source)),
         };
@@ -485,8 +392,7 @@ impl Rules {
         Ok(self.judge(frame, listed, rel, children))
     }
 
-    /// The entry `name` of the folder `frame`: what it yields, if
-    /// anything. A folder to walk goes to `children`; `rel` is scratch.
+    // WALKER_SPEC §6.1.
     fn judge(
         &self,
         frame: &Frame,
@@ -497,7 +403,7 @@ impl Rules {
         let Listed {
             name, file_type, ..
         } = listed;
-        // A name that is not UTF-8 is skipped (WALKER_SPEC §6.1).
+        // A name that is not UTF-8 is skipped.
         let text = name.to_str()?;
         rel.clear();
         rel.extend_from_slice(&frame.relative);
@@ -511,9 +417,7 @@ impl Rules {
             return None;
         }
         let path = || join(&frame.absolute, name);
-        // A symlink read through takes its target's type; one not read
-        // through, or that resolves to nothing, stays a link, yielded like
-        // a file.
+        // A dangling or looping link stays a link, yielded like a file.
         let reads_through =
             || self.follow_links || self.named.as_ref().is_some_and(|n| n.is_match(rel));
         let target = (file_type.is_symlink() && reads_through())
@@ -536,8 +440,7 @@ impl Rules {
         if !typed.is_dir() {
             return self.matcher.is_match(rel).then(|| entry(path()));
         }
-        // Asked with its `/`, a folder is pruned by an ignore entry that
-        // matches it so, as `d/`, `d/**` and `d/*` do (WALKER_SPEC §3.2).
+        // `d/`, `d/*` and `d/**` prune the folder too (WALKER_SPEC §3.2).
         if folder_matches(self.ignore.as_ref(), rel) {
             return None;
         }
@@ -600,8 +503,7 @@ impl Iterator for Walk {
                         mark: self.stack.len(),
                     });
                 }
-                // Removed, or made a file, since its parent listed it: as
-                // if it had gone before (WALKER_SPEC §9.3).
+                // Removed or made a file since its parent listed it.
                 Err(e) if gone(&e) => {}
                 Err(source) => {
                     return Some(Err(WalkError::Io {
@@ -614,15 +516,10 @@ impl Iterator for Walk {
     }
 }
 
-/// After its first `None` the stack and the folder being read stay
-/// empty.
+// After the first `None`, `stack`, `reading` and `ready` stay empty.
 impl std::iter::FusedIterator for Walk {}
 
-/// A pattern spelled the way walked paths are (WALKER_SPEC §4.3):
-/// leading `/`s stripped, `//` collapsed, `.` segments dropped, a last
-/// `.` kept as a trailing `/` (`d/.` ≡ `d/`). `None` when nothing
-/// remains (`.`, `./`, `//`); the written `""` stays, for the core to
-/// refuse.
+// WALKER_SPEC §4.3. The written `""` stays, for the core to refuse.
 fn normalize_pattern(raw: &str) -> Option<String> {
     let s = raw.trim_start_matches('/');
     let trailing = s.ends_with('/') || s.ends_with("/.");
@@ -640,11 +537,8 @@ fn normalize_pattern(raw: &str) -> Option<String> {
     Some(out)
 }
 
-/// The `!` count and the body of a written pattern (WALKER_SPEC §4.2);
-/// `None` when it selects or ignores nothing (`.`, `//`, `!.`).
-/// Normalized first, so `/!x` ≡ `!x`; cutting a `!` run can leave only
-/// its own segment empty or `.`, which goes with its `/`, and a run
-/// after it counts too (`!/!x` ≡ `!!x`).
+// WALKER_SPEC §4.2: a `!` run that leaves its segment empty or `.`
+// takes the `/` with it, and the run after counts too (`!/!x` is `!!x`).
 fn split_bangs(raw: &str) -> Option<(usize, String)> {
     let mut body = normalize_pattern(raw)?;
     let mut rest = body.as_str();
@@ -671,8 +565,6 @@ fn split_bangs(raw: &str) -> Option<(usize, String)> {
     }
 }
 
-/// A written pattern longer than [`MAX_PATTERN_LEN`] is refused before
-/// it is read (WALKER_SPEC §9.2), named by its first characters.
 fn check_length(raw: &str) -> Result<(), WalkError> {
     if raw.len() <= MAX_PATTERN_LEN {
         return Ok(());
@@ -689,9 +581,6 @@ fn check_length(raw: &str) -> Result<(), WalkError> {
     })
 }
 
-/// The (written, normalized) patterns as one [`Glob`], or `None` for
-/// none. A failure names the member as written, with that member's
-/// error, and the text its offsets count in when normalizing changed it.
 fn compile_union(
     patterns: &[(String, String)],
     opts: CompileOptions,
@@ -726,9 +615,8 @@ fn folders_only(entries: &[(String, String)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The paths the patterns spell out (WALKER_SPEC §10), each escaped to
-/// match itself alone: a pattern's own static prefixes, which the union's
-/// drop when a shorter one covers them, and the folders on the way.
+// Each pattern's own static prefixes and the folders on the way: the
+// union's drop a prefix that a shorter one covers.
 fn named_paths(patterns: &[(String, String)], opts: CompileOptions) -> Vec<(String, String)> {
     let mut named = Vec::new();
     for (raw, body) in patterns {
@@ -749,7 +637,6 @@ fn named_paths(patterns: &[(String, String)], opts: CompileOptions) -> Vec<(Stri
     named
 }
 
-/// Does `glob` match the folder `rel`, asked with its `/`?
 fn folder_matches(glob: Option<&Glob>, rel: &mut Vec<u8>) -> bool {
     glob.is_some_and(|g| {
         rel.push(b'/');
@@ -759,8 +646,7 @@ fn folder_matches(glob: Option<&Glob>, rel: &mut Vec<u8>) -> bool {
     })
 }
 
-/// A stat error that means no entry can be at the path, so a root walk
-/// would never list one (WALKER_SPEC §9.4).
+// WALKER_SPEC §9.4.
 fn nothing_there(err: &io::Error, seen: &mut Listings, dir: &Path, name: &str) -> bool {
     let kind = err.kind();
     matches!(
@@ -774,7 +660,6 @@ fn nothing_there(err: &io::Error, seen: &mut Listings, dir: &Path, name: &str) -
     || format!("{kind:?}") == "FilesystemLoop"
 }
 
-/// A read error that says the folder is no longer there.
 fn gone(err: &io::Error) -> bool {
     matches!(
         err.kind(),
@@ -782,7 +667,7 @@ fn gone(err: &io::Error) -> bool {
     )
 }
 
-/// `dir/name` in one allocation (`Path::join` takes two).
+// One allocation, where `Path::join` takes two.
 fn join(dir: &Path, name: &OsStr) -> PathBuf {
     let mut path = PathBuf::with_capacity(dir.as_os_str().len() + 1 + name.len());
     path.push(dir);
@@ -790,10 +675,8 @@ fn join(dir: &Path, name: &OsStr) -> PathBuf {
     path
 }
 
-/// The link `path`, whose target `target` typed, as a frame's [`Link`];
-/// `None` when its target is on the way down already (`links`). A
-/// `(dev, ino)` hit is confirmed by canonical path, since some file
-/// systems hand out inode numbers that are not unique.
+// `None` when the target is on the way down already. A `(dev, ino)` hit
+// is confirmed by canonical path: some file systems reuse inode numbers.
 #[cfg(unix)]
 fn link_to_descend(links: &Links, path: &Path, target: &fs::Metadata) -> Option<Link> {
     use std::os::unix::fs::MetadataExt;
@@ -811,33 +694,28 @@ fn link_to_descend(links: &Links, path: &Path, target: &fs::Metadata) -> Option<
     })
 }
 
-/// Windows has no cheap identity in a `stat`: the canonical path is
-/// compared.
+// Windows has no cheap identity in a `stat`.
 #[cfg(not(unix))]
 fn link_to_descend(links: &Links, path: &Path, _target: &fs::Metadata) -> Option<Link> {
     let canonical = fs::canonicalize(path).ok()?;
     (!links.iter().any(|l| l.canonical == canonical)).then_some(Link { canonical })
 }
 
-/// A FIFO, a socket or a device: a reader would block on a FIFO.
 fn is_special(t: fs::FileType) -> bool {
     !t.is_dir() && !t.is_file() && !t.is_symlink()
 }
 
-/// Can opening `name` reach an entry its folder lists under another
-/// name? APFS opens an NFC spelling of a name stored NFD; Win32 drops a
-/// trailing `.` or space, opens the device names as devices, and reads
-/// `C:` as a drive; NTFS opens a long name by its 8.3 short name.
+// APFS opens an NFC spelling of a name stored NFD; Win32 drops a
+// trailing `.` or space, opens device names as devices and `C:` as a
+// drive; NTFS opens a long name by its 8.3 short name.
 fn opens_as_another(name: &str) -> bool {
     !name.is_ascii() || (cfg!(windows) && win32_rewrites(name.as_bytes()))
 }
 
-/// The names each folder lists, read once while seeding; `None` for a
-/// folder that cannot be read.
+// `None` for a folder that cannot be read.
 type Listings = HashMap<PathBuf, Option<HashSet<OsString>>>;
 
-/// Is `name` in the listing of `dir` as written? A folder that cannot
-/// be read leaves it to the `lstat`.
+// A folder that cannot be read leaves it to the `lstat`.
 fn listed(seen: &mut Listings, dir: &Path, name: &str) -> bool {
     if !seen.contains_key(dir) {
         let names = fs::read_dir(dir).ok();
@@ -848,8 +726,6 @@ fn listed(seen: &mut Listings, dir: &Path, name: &str) -> bool {
     names.is_none_or(|names| names.contains(OsStr::new(name)))
 }
 
-/// A trailing `.` or space, a device name (`NUL`, `com1`, `con.txt`), a
-/// `:` (a drive, a stream), or a `~` (a short name, `PROGRA~1`).
 fn win32_rewrites(seg: &[u8]) -> bool {
     if matches!(seg.last(), Some(b'.' | b' ')) || seg.contains(&b':') || seg.contains(&b'~') {
         return true;
@@ -863,8 +739,7 @@ fn win32_rewrites(seg: &[u8]) -> bool {
     }
 }
 
-/// `p` with `.` and `..` taken out as text (`..` at the root stays at
-/// the root), as Node's `path.resolve` does.
+// As Node's `path.resolve`: `..` at the root stays at the root.
 fn lexical(p: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for comp in p.components() {
