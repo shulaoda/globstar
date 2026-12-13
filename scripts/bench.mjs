@@ -687,9 +687,9 @@ matcher picks from the tree's own file list.
 The walkers differ in ways the times hold: the Rust ones read one folder
 at a time, while \`@globstar/walk\` keeps every folder it has found in
 flight on Node's thread pool (over a hundred reads at once on the large
-tree); JS globstar returns absolute paths and fast-glob, globby and
-tinyglobby relative ones; globstar-walk follows symlinks (its default)
-and globwalk and ignore do not, though the trees hold none.
+tree); the JS walkers all return relative paths; globstar-walk follows
+symlinks (its default) and globwalk and ignore do not, though the trees
+hold none.
 
 | Scale | ~Files | Generator parameters (\`packages/bench/benches/walker.js\`) |
 |---|---|---|

@@ -31,10 +31,10 @@ import { glob, globSync } from "@globstar/walk";
 
 const files = await glob("src/**/*.ts", { cwd: "app" });
 // [
-//   "/home/me/app/src/index.ts",
-//   "/home/me/app/src/index.test.ts",
-//   "/home/me/app/src/generated/api.ts",
-//   "/home/me/app/src/lib/util.ts",
+//   "src/index.ts",
+//   "src/index.test.ts",
+//   "src/generated/api.ts",
+//   "src/lib/util.ts",
 // ]
 
 const same = globSync("src/**/*.ts", { cwd: "app" });
@@ -44,14 +44,14 @@ const same = globSync("src/**/*.ts", { cwd: "app" });
 use globstar_walk::Walk;
 
 for entry in Walk::new("src/**/*.ts", "app")? {
-    println!("{}", entry?.path().display());
+    println!("{}", entry?.relative());
 }
 ```
 
 :::
 
 - `glob` returns a promise and reads several folders at once. `globSync` reads one folder at a time and returns the list. Both find the same files.
-- The paths are absolute. For paths relative to the folder, use `path.relative(cwd, file)` in JavaScript, or `entry.path().strip_prefix(walk.base())` in Rust.
+- The paths are relative to the folder you walk, with `/` on every platform: the text the patterns matched. For absolute paths, pass `absolute: true` in JavaScript, or use `entry.path()` in Rust.
 - The order comes from the disk. Sort the list if you need a fixed order.
 
 ## Choose the folder
@@ -177,7 +177,8 @@ The walkers never hide a read error. In JavaScript, the walk stops: `globSync` t
 
 |                 | `@globstar/walk`           | `globstar-walk`                     |
 | --------------- | -------------------------- | ----------------------------------- |
-| Returns         | absolute paths, files only | `DirEntry` items, files and folders |
+| Returns         | relative paths, files only | `DirEntry` items, files and folders |
+| Absolute paths  | `absolute: true`           | `entry.path()`                      |
 | A read error    | stops the walk             | is one item; the walk goes on       |
 | The folder      | `cwd`                      | `base`, or the second argument      |
 | Following links | `followSymlinks`           | `follow_links`                      |

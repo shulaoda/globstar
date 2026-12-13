@@ -208,14 +208,14 @@ impl Iterator for Walk {
 for entry in Walk::from_patterns(["src/**/*.ts", "!**/*.test.ts"], "app")? {
     let entry = entry?;
     if !entry.is_dir() {
-        println!("{}", entry.path().display());
+        println!("{}", entry.relative());
     }
 }
 ```
 
 - `opts` is a `WalkOptions`, or anything that turns into a folder path (`&str`, `String`, `&Path`, `PathBuf`), which walks that folder with the default options.
 - A pattern that starts with `!` leaves entries out; a folder it matches is left out with everything inside it.
-- Each item is a matching file or folder, with an absolute path under `base()`. The order is depth first, a folder's files before its subfolders.
+- Each item is a matching file or folder, with an absolute path under `base()` and its path relative to `base()`. The order is depth first, a folder's files before its subfolders.
 - A read error is one `Err` item, and the walk goes on after it. A bad pattern is an error from `new` or `from_patterns`.
 
 [Finding files](../guide/walking.md) explains all of this with examples.
@@ -240,6 +240,7 @@ let opts = WalkOptions { dot: true, ..WalkOptions::new("app") };
 | ------------- | ---------------------- | ----------------------------------------------------------------- |
 | `path()`      | `&Path`                | the absolute path                                                 |
 | `into_path()` | `PathBuf`              | the same, owned                                                   |
+| `relative()`  | `&str`                 | the path below `base`, with `/` on every platform (`src/a.ts`)    |
 | `file_name()` | `&OsStr`               | the last part of the path                                         |
 | `is_dir()`    | `bool`                 | whether the walk took it for a folder: a folder, or a link to one |
 | `file_type()` | `FileType`             | the type the listing gave, links not followed                     |

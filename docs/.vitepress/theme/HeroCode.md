@@ -20,7 +20,7 @@ use globstar_walk::Walk;
 // Find files under the current folder
 let patterns = ["src/**/*.rs", "!**/tests/**"];
 for entry in Walk::from_patterns(patterns, ".")? {
-    println!("{}", entry?.path().display());
+    println!("{}", entry?.relative());
 }
 
 // Or test the paths you already have

@@ -176,7 +176,7 @@ function globSync(patterns: string | Iterable<string>, options?: GlobOptions): s
 const files = await glob(["src/**/*.ts", "!**/*.test.ts"], { cwd: "app" });
 ```
 
-- The result holds files only, as absolute paths, in the order the disk gives them.
+- The result holds files only, as paths relative to `cwd` with `/` (`src/a.ts`), in the order the disk gives them. `absolute: true` returns absolute paths.
 - A pattern that starts with `!` leaves files out; a folder it matches is left out with everything inside it.
 - `glob` reads several folders at once. `globSync` reads one at a time and blocks.
 - An error rejects the promise (`glob`) or throws (`globSync`), and there is no partial result.
@@ -191,6 +191,7 @@ const files = await glob(["src/**/*.ts", "!**/*.test.ts"], { cwd: "app" });
 | `dot`             | `boolean`            | `false` | Lets wildcards match names that start with `.`.                                                                            |
 | `caseInsensitive` | `boolean`            | `false` | Makes the ASCII letters match in either case.                                                                              |
 | `followSymlinks`  | `boolean`            | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                                     |
+| `absolute`        | `boolean`            | `false` | Returns absolute paths instead of paths relative to `cwd`.                                                                 |
 | `ignore`          | `string \| string[]` | `[]`    | More patterns to leave out, the same as `!` patterns; a folder goes with everything in it. An entry cannot start with `!`. |
 
 Options are checked as in the matcher: an unknown option or a value of the wrong type is a `TypeError`.

@@ -26,14 +26,14 @@ The JavaScript packages need Node 22 or newer. `@globstar/core` has no Node impo
 import { glob } from "@globstar/walk";
 
 const files = await glob(["src/**/*.ts", "!**/*.test.ts"]);
-// ["/home/me/app/src/index.ts", "/home/me/app/src/lib/util.ts"]
+// ["src/index.ts", "src/lib/util.ts"]
 ```
 
 ```rust [Rust]
 use globstar_walk::Walk;
 
 for entry in Walk::from_patterns(["src/**/*.rs", "!**/tests/**"], ".")? {
-    println!("{}", entry?.path().display());
+    println!("{}", entry?.relative());
 }
 ```
 
@@ -41,7 +41,7 @@ for entry in Walk::from_patterns(["src/**/*.rs", "!**/tests/**"], ".")? {
 
 - The walk starts in the current folder. Pass `cwd` (in Rust, the second argument) to start somewhere else.
 - A pattern that starts with `!` leaves files out.
-- The paths you get back are absolute.
+- The paths you get back are relative to that folder, with `/`. Pass `absolute: true` for absolute ones (in Rust, `entry.path()`).
 - Names that start with `.`, such as `.env` or `.git`, are skipped unless you ask for them with `dot: true`.
 
 [Finding files](./walking.md) explains the walker in full.
