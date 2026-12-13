@@ -218,7 +218,7 @@ Seeding gives the result of a walk from `cwd`. It skips work and does not change
    - The segment is `lstat`ed. If nothing can be there (§9.4), the prefix is dropped silently. `{a,b}/foo` returns the results of the branch `a` when only `a/` exists. Any other failure is raised, as the walk would raise it (§9.3).
    - The entry is judged by §6.1. A segment before the last must yield a directory frame, from which the next segment continues. Otherwise the prefix is dropped, as a walk from `cwd` would not enter there. The last segment's result is the seed's. A matching file goes to the output, and a directory worth walking becomes a seed frame.
 
-Seed frames, and the files seeds emit, keep the order of the prefixes: shorter first, and those of one length in byte order (GLOB_SPEC §17). Seed files are emitted before any directory is read (§8.4).
+Seed frames, and the files seeds emit, keep the order of the prefixes, byte order (GLOB_SPEC §17). Seed files are emitted before any directory is read (§8.4).
 
 **Case.** A static prefix is reached by its spelling in the pattern, whatever `caseInsensitive` is. The option reaches the matcher only, and what a spelling opens is the filesystem's decision.
 

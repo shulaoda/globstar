@@ -44,7 +44,7 @@ assert!(glob.is_match(b"src/engine/mod.rs"));
 
 let set = Glob::union(["src/**/*.rs", "docs/**/*.md"])?;
 assert!(set.is_match(b"docs/guide/intro.md"));
-assert_eq!(set.static_prefixes(), vec![b"src".to_vec(), b"docs".to_vec()]);
+assert_eq!(set.static_prefixes(), vec![b"docs".to_vec(), b"src".to_vec()]);
 ```
 
 - Paths are bytes, so names that are not valid UTF-8 work. From a `Path`, use `path.as_os_str().as_encoded_bytes()`.

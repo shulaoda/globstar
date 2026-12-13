@@ -819,7 +819,7 @@ A union reports `Pruned` only when every member does. A negated member, in the J
 
 The set is sound: every path in `L(P)` starts with one of its members, as the whole path or followed by a separator.
 
-Each brace expansion of `P` (§10.1) gives one prefix: its literal head up to its last whole segment, without a trailing `/`. A prefix that a shorter one covers is removed. The set lists shorter prefixes first, and prefixes of one length in byte order.
+Each brace expansion of `P` (§10.1) gives one prefix: its literal head up to its last whole segment, without a trailing `/`. A prefix that a shorter one covers is removed. The set lists the prefixes in byte order, so those under one directory follow each other.
 
 | Pattern             | Static prefixes                    |
 | ------------------- | ---------------------------------- |

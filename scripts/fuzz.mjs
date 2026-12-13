@@ -9,7 +9,7 @@
 // Three properties hold besides, checked on the JS side (Rust agrees with
 // it token for token): a union answers what its members do together,
 // every path a pattern matches lies under one of its static prefixes,
-// which come shorter first and none under another, and a directory's
+// which come in byte order and none under another, and a directory's
 // verdict holds for the directory and the paths below it. So do the
 // spec's cheaper rules, on every case but a prefix one (`ruleFailure`),
 // among them that `escape` turns each path into a pattern matching that
@@ -309,8 +309,7 @@ function propertyFailure(c) {
   }
   if (c.cmd === "s") {
     const px = union.staticPrefixes().map((b) => Buffer.from(b).toString("latin1"));
-    const before = (a, b) => a.length < b.length || (a.length === b.length && a < b);
-    if (px.some((p, k) => k > 0 && !before(px[k - 1], p))) {
+    if (px.some((p, k) => k > 0 && !(px[k - 1] < p))) {
       return `static prefixes ${JSON.stringify(px)} out of order`;
     }
     const covers = (a, b) => a !== b && b.startsWith(a) && (a === "" || b[a.length] === "/");

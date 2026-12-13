@@ -54,7 +54,7 @@ for each prefix p of matcher.static_prefixes():
         else frame ← that child frame
 ```
 
-A prefix reuses only what the previous one judged. The prefixes come shorter first and in byte order within a length (GLOB_SPEC §17), so ones that share folders mostly follow each other. A table of every folder judged would save more `lstat`s, but its memory grows with the folders, while the previous prefix's folders are one path.
+A prefix reuses only what the previous one judged. The prefixes come in byte order (GLOB_SPEC §17), so the ones under a folder follow each other, and each folder on the way is judged once. A table of every folder judged would do the same with memory that grows with the folders, while the previous prefix's folders are one path.
 
 The Rust walker seeds on the first `next()`, so the seeds see the tree the walk sees. Seed results are yielded before any directory is read.
 

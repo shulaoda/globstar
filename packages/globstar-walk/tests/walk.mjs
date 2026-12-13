@@ -490,6 +490,27 @@ await check("seeds in one folder list it once", async () => {
   assert.equal(lists, 3, "one listing per walk");
 });
 
+await check("seeds come in byte order and stat each folder once", async () => {
+  const files = ["d/sub/a.txt", "d/xx/ccc.txt", "d/sub/bbbb.txt"];
+  const root = tmpTree("seedorder", files);
+  const fsMod = (await import("node:fs")).default;
+  const real = fsMod.lstatSync;
+  const stats = [];
+  try {
+    fsMod.lstatSync = (p, ...rest) => (stats.push(path.relative(root, p)), real(p, ...rest));
+    syncBuiltinESMExports();
+    assert.deepEqual(globSync(files, { cwd: root }), [
+      "d/sub/a.txt",
+      "d/sub/bbbb.txt",
+      "d/xx/ccc.txt",
+    ]);
+  } finally {
+    fsMod.lstatSync = real;
+    syncBuiltinESMExports();
+  }
+  assert.equal(stats.length, 6, `d, d/sub and d/xx once each, then the files: ${stats.join()}`);
+});
+
 await check("a pattern that ends in / reads no folder", async () => {
   const root = tmpTree("dironly", ["a/x.txt", "b/c/y.txt"]);
   const fsMod = (await import("node:fs")).default;

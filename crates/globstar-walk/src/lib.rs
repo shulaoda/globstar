@@ -267,8 +267,8 @@ impl Walk {
         };
         let mut listings = Listings::new();
         // The folders on the way to the previous prefix, each with its
-        // frame or none: sorted prefixes that share folders go on from
-        // them instead of judging them again.
+        // frame or none: in byte order the prefixes under a folder follow
+        // each other, so each folder is judged once.
         let mut trail: Vec<(PathBuf, Option<Frame>)> = Vec::new();
         for prefix in rules.matcher.static_prefixes() {
             let mut frame = Frame {

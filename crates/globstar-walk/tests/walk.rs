@@ -856,13 +856,19 @@ fn walker_folder_modes() {
     }
 }
 
-// A folder on the way to the previous seed is not judged again, so its
-// EACCES is one Io error, not one per seed.
+// Seeds come in byte order, so the ones under a folder follow each other
+// and its EACCES is one Io error, even when another folder's seed is
+// shorter than the last of them.
 #[cfg(unix)]
 #[test]
 fn walker_seed_reports_a_shared_folder_once() {
     use std::os::unix::fs::PermissionsExt;
-    let t = TmpTree::new("eacces_head", &["locked/sub/a.txt", "locked/sub/b.txt"]);
+    let files = [
+        "locked/sub/a.txt",
+        "locked/xx/ccc.txt",
+        "locked/sub/bbbb.txt",
+    ];
+    let t = TmpTree::new("eacces_head", &files);
     let locked = t.root().join("locked");
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
 
@@ -872,13 +878,16 @@ fn walker_seed_reports_a_shared_folder_once() {
         return;
     }
 
-    let patterns = ["locked/sub/a.txt", "locked/sub/b.txt"];
-    let results: Vec<_> = Walk::from_patterns(patterns, t.root()).unwrap().collect();
+    let results: Vec<_> = Walk::from_patterns(files, t.root()).unwrap().collect();
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(
-        matches!(results.as_slice(), [Err(WalkError::Io { path, .. })] if path.ends_with("locked/sub")),
-        "the shared folder must fail once: {results:?}"
-    );
+    let failed: Vec<_> = results
+        .iter()
+        .map(|r| match r {
+            Err(WalkError::Io { path, .. }) => path.strip_prefix(t.root()).unwrap(),
+            other => panic!("only errors expected: {other:?}"),
+        })
+        .collect();
+    assert_eq!(failed, [Path::new("locked/sub"), Path::new("locked/xx")]);
 }
 
 // WALKER_SPEC §4.3: same path, same depth; a bare `.` matches nothing.
@@ -909,16 +918,16 @@ fn walker_normalizes_dot_and_doubleslash_patterns() {
 // WALKER_SPEC §6.2.
 #[test]
 fn walker_seed_order_is_forward() {
-    let t = TmpTree::new("seed_order", &["sa/1.txt", "sb/2.txt", "sc/3.txt"]);
+    let t = TmpTree::new("seed_order", &["sa/1.txt", "sbb/2.txt", "sc/3.txt"]);
 
-    let got: Vec<String> = Walk::new("{sc,sa,sb}/*.txt", t.root())
+    let got: Vec<String> = Walk::new("{sc,sa,sbb}/*.txt", t.root())
         .unwrap()
         .map(|r| r.unwrap().relative().into_owned())
         .collect();
     assert_eq!(
         got,
-        vec!["sa/1.txt", "sb/2.txt", "sc/3.txt"],
-        "seeds must drain in (sorted) prefix order"
+        vec!["sa/1.txt", "sbb/2.txt", "sc/3.txt"],
+        "seeds must drain in prefix order, byte order"
     );
 }
 

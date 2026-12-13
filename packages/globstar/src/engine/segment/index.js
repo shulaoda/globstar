@@ -405,5 +405,5 @@ function dedupe(prefixes) {
     top = kept.length;
     kept.push(p);
   }
-  return kept.sort((a, b) => a.length - b.length);
+  return kept;
 }

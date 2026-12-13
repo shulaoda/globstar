@@ -109,7 +109,7 @@ The walkers do exactly this, and one thing more: a folder that `exclude` matches
 
 ```js
 const m = compileMatcher(["src/*.ts", "docs/*.md"]);
-m.staticPrefixes(); // ["src", "docs"]
+m.staticPrefixes(); // ["docs", "src"]
 compileMatcher(["src/*.ts", "**/*.md"]).staticPrefixes(); // [""]
 ```
 

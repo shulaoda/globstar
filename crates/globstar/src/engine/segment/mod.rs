@@ -395,7 +395,6 @@ fn dedupe(mut prefixes: Vec<Bytes>) -> Vec<Bytes> {
         top = kept.len();
         kept.push(p);
     }
-    kept.sort_by_key(|p| p.len());
     kept
 }
 
