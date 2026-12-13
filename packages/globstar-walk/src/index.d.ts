@@ -42,6 +42,14 @@ export interface GlobOptions {
    */
   followSymlinks?: boolean | undefined;
   /**
+   * Return absolute paths: the resolved `cwd`, a separator and the
+   * relative path. Default `false`: paths relative to `cwd`, the text
+   * the patterns matched (`src/a.ts`), `/`-separated on every platform
+   * and never starting with `./` or `../`, as fast-glob, tinyglobby
+   * and `fs.glob` return them.
+   */
+  absolute?: boolean | undefined;
+  /**
    * Extra patterns to exclude (in addition to any `!`-prefixed
    * entries). What an entry matches is left out as if it were not
    * there: a folder with everything inside it, unread. A bare string
@@ -69,12 +77,11 @@ export interface GlobOptions {
  * await glob("src/**", { ignore: ["src/generated/**"] }); // same thing
  * ```
  *
- * Output is always **absolute file paths** rooted at the resolved
- * `cwd`. Directory matches aren't emitted, nor FIFOs, sockets or devices;
- * a pattern or `ignore` entry that ends in `/` matches folders only, and
- * a folder an `ignore` entry matches is skipped unread with everything
- * inside it (`ignore: ["node_modules"]`). Callers wanting paths
- * relative to `cwd` should `path.relative(cwd, p)` at their boundary.
+ * Output is **file paths relative to `cwd`**, `/`-separated, or
+ * absolute with `absolute: true`. Directory matches aren't emitted, nor
+ * FIFOs, sockets or devices; a pattern or `ignore` entry that ends in `/`
+ * matches folders only, and a folder an `ignore` entry matches is skipped
+ * unread with everything inside it (`ignore: ["node_modules"]`).
  * Errors reject the returned Promise with a {@link WalkError} (never
  * silent); wrongly-typed patterns or options reject it with a
  * `TypeError`. An option key explicitly set to `undefined` keeps its
@@ -92,7 +99,7 @@ export function glob(patterns: string | Iterable<string>, options?: GlobOptions)
  * patterns or options throw a `TypeError`.
  *
  * ```ts
- * for (const p of globSync("src/**", { cwd: projectRoot })) {
+ * for (const p of globSync("src/**", { cwd: projectRoot, absolute: true })) {
  *   compile(p);
  * }
  * ```

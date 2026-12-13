@@ -463,9 +463,9 @@ const relOf = (p) => {
       ? p.slice(rootSlash.length + 1)
       : "<outside>" + p;
 };
-async function outcome(fn) {
+async function outcome(fn, map = (p) => p) {
   try {
-    return { ok: (await fn()).map(relOf) };
+    return { ok: (await fn()).map(map) };
   } catch (err) {
     return { err };
   }
@@ -549,8 +549,9 @@ async function fuzzTree(k) {
         caseInsensitive: c.ci,
         followSymlinks: c.follow,
       };
+      // One walk returns relative paths, the default, and one absolute.
       const js = await outcome(() => globSync(c.patterns, opts));
-      const jsAsync = await outcome(() => glob(c.patterns, opts));
+      const jsAsync = await outcome(() => glob(c.patterns, { ...opts, absolute: true }), relOf);
       const r = rust.answers[i];
       const problems = [];
       for (const [name, o] of [

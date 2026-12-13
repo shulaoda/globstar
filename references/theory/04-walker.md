@@ -90,7 +90,7 @@ if the entry is a link:
 child frame ← (frame / name, rel, links)
 ```
 
-The ignore test precedes the `stat` so that an ignored link is never resolved. The absolute path of an entry is built only when it is yielded or entered. The test with the trailing `/` catches, under either `dot`, every ignore entry that matches the directory's path with its `/`: one that ends in `/`, `/**` or `/*`, and `**/node_modules/**/*` as well. An ignore set that covers a subtree without matching its root so (`d/**/?*`) costs the one listing of that root, each of whose entries the ignore test then skips.
+The ignore test precedes the `stat` so that an ignored link is never resolved. The absolute path of an entry is built only when it is yielded or entered; the JS walker builds it for a yielded file only under `absolute: true`, and returns `rel` itself otherwise. The test with the trailing `/` catches, under either `dot`, every ignore entry that matches the directory's path with its `/`: one that ends in `/`, `/**` or `/*`, and `**/node_modules/**/*` as well. An ignore set that covers a subtree without matching its root so (`d/**/?*`) costs the one listing of that root, each of whose entries the ignore test then skips.
 
 The Rust walker tests a name's bytes. The JS walker's listing arrives decoded, with U+FFFD where the bytes did not decode, and that string may name another entry: `x\xff` reads as `x\uFFFD`, which a link beside it may be called. A listing that shows U+FFFD is therefore read again as bytes (`read_each_entry`, §6): a name that is not valid UTF-8 is dropped, and each of the others is typed by the `lstat` of its own name, so no entry is judged under the name of another.
 
@@ -124,7 +124,7 @@ The cycle test bounds each route down, not the walk: a directory that links reac
 
 ## 8. Paths
 
-A child's absolute path is its parent's with one separator and the name (`join`, `with_sep`): no normalization, since only listed names and the guarded segments of §3 are appended to the resolved base. The JS walker inserts `/`, or `\` under a verbatim Windows path (`\\?\C:\…`), and nothing after a parent that already ends in a separator; the Rust walker lets `PathBuf::push` insert the platform's separator. Relative paths are built with `/` in both, so the matcher sees one spelling on every platform.
+A child's absolute path is its parent's with one separator and the name (`join`, `with_sep`): no normalization, since only listed names and the guarded segments of §3 are appended to the resolved base. The JS walker inserts `/`, or `\` under a verbatim Windows path (`\\?\C:\…`), and nothing after a parent that already ends in a separator; the Rust walker lets `PathBuf::push` insert the platform's separator. Relative paths are built with `/` in both, so the matcher sees one spelling on every platform. The same string is the output: the JS walker's default result, and in Rust a copy kept in each `DirEntry` (`relative()`), one small allocation per yielded entry.
 
 ## 9. Complexity
 

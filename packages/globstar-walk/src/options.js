@@ -3,6 +3,7 @@ const DEFAULTS = {
   dot: false,
   caseInsensitive: false,
   followSymlinks: true,
+  absolute: false,
   ignore: [],
 };
 
@@ -28,6 +29,7 @@ export function normalizeOptions(input) {
   const dot = flag("dot");
   const caseInsensitive = flag("caseInsensitive");
   const followSymlinks = flag("followSymlinks");
+  const absolute = flag("absolute");
   const given = opt("ignore");
   const ignore = typeof given === "string" ? [given] : given;
   if (!Array.isArray(ignore)) {
@@ -40,7 +42,7 @@ export function normalizeOptions(input) {
   }
   const cwd = opt("cwd");
   if (typeof cwd !== "string") throw new TypeError(`cwd must be a string, got ${typeName(cwd)}`);
-  return { cwd, dot, caseInsensitive, followSymlinks, ignore };
+  return { cwd, dot, caseInsensitive, followSymlinks, absolute, ignore };
 }
 
 export function normalizePattern(raw) {

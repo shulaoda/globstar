@@ -54,10 +54,12 @@ async function check(name, fn) {
 }
 
 async function expectBoth(root, patterns, options, expected, note) {
-  const s = rel(root, globSync(patterns, { cwd: root, ...options }));
-  assert.deepEqual(s, expected.slice().sort(), `${note} (sync)`);
-  const a = rel(root, await glob(patterns, { cwd: root, ...options }));
-  assert.deepEqual(a, expected.slice().sort(), `${note} (async)`);
+  const want = expected.slice().sort();
+  const opts = { cwd: root, ...options };
+  assert.deepEqual(globSync(patterns, opts).sort(), want, `${note} (sync)`);
+  assert.deepEqual((await glob(patterns, opts)).sort(), want, `${note} (async)`);
+  const absolute = rel(root, globSync(patterns, { ...opts, absolute: true }));
+  assert.deepEqual(absolute, want, `${note} (absolute)`);
 }
 
 async function throwsBoth(patterns, options, check, note) {
@@ -176,6 +178,7 @@ await check("option misuse throws clear TypeErrors", async () => {
     [["a.txt"], { cwd: root, dot: "false" }],
     [["a.txt"], { cwd: root, caseInsensitive: 1 }],
     [["a.txt"], { cwd: root, followSymlinks: null }],
+    [["a.txt"], { cwd: root, absolute: "yes" }],
     [["a.txt"], { cwd: root, caseSensitiveMatch: false }],
     [["a.txt"], "src"],
     [["a.txt"], [root]],
@@ -189,6 +192,26 @@ await check("option misuse throws clear TypeErrors", async () => {
   } finally {
     delete Object.prototype.dot;
     delete Object.prototype.cwd;
+  }
+});
+
+await check("a path is the text the patterns matched", async () => {
+  const root = tmpTree("relative", ["a.ts", "src/b.ts", "src/sub/c.ts", "src/sub/.d.ts"]);
+  for (const patterns of [
+    ["**/*.ts"],
+    ["src/sub/c.ts"],
+    ["src/**", "!src/b.ts"],
+    ["{src,x}/*/*"],
+  ]) {
+    const relative = globSync(patterns, { cwd: root, dot: true });
+    const absolute = globSync(patterns, { cwd: root, dot: true, absolute: true });
+    assert.ok(relative.length > 0, String(patterns));
+    // `absolute` puts the cwd and a `/` before the same paths, in the same order.
+    assert.deepEqual(
+      absolute,
+      relative.map((p) => root + "/" + p),
+      String(patterns),
+    );
   }
 });
 
@@ -212,7 +235,7 @@ await check("bangs split in one pass", async () => {
   for (const p of ["!/".repeat(32000) + "x", "!./".repeat(21000) + "x"]) {
     for (const run of [globSync, glob]) {
       const start = performance.now();
-      assert.deepEqual(rel(root, await run(p, { cwd: root })), ["x"]);
+      assert.deepEqual(await run(p, { cwd: root }), ["x"]);
       assert.ok(performance.now() - start < 500, `${p.length} B took too long to split`);
     }
   }
@@ -349,10 +372,10 @@ await check(
     );
     for (const followSymlinks of [true, false]) {
       await expectBoth(
-        root,
+        path.join(root, "dlink"),
         ["*.txt"],
-        { cwd: path.join(root, "dlink"), followSymlinks },
-        ["dlink/a.txt"],
+        { followSymlinks },
+        ["a.txt"],
         "a link as cwd",
       );
     }
@@ -365,7 +388,7 @@ await check(
     );
     if (fs.existsSync("/etc/hosts")) {
       for (const run of [globSync, glob])
-        assert.deepEqual(await run(["etc/hosts"], { cwd: "/" }), ["/etc/hosts"]);
+        assert.deepEqual(await run(["etc/hosts"], { cwd: "/", absolute: true }), ["/etc/hosts"]);
     }
   },
 );
@@ -464,7 +487,7 @@ await check("seeds in one folder list it once", async () => {
     fsMod.readdirSync = real;
     syncBuiltinESMExports();
   }
-  assert.equal(lists, 2, "one listing per walk");
+  assert.equal(lists, 3, "one listing per walk");
 });
 
 await check("a pattern that ends in / reads no folder", async () => {
@@ -480,7 +503,7 @@ await check("a pattern that ends in / reads no folder", async () => {
     await expectBoth(root, ["**/", "b/**/"], {}, [], "folders only");
     assert.deepEqual(read, []);
     await expectBoth(root, ["a/*.txt", "**/"], {}, ["a/x.txt"], "beside a file pattern");
-    assert.deepEqual(read, ["a", "a"]);
+    assert.deepEqual(read, ["a", "a", "a"]);
   } finally {
     fsMod.readdirSync = real.readdirSync;
     fsMod.readdir = real.readdir;
@@ -502,7 +525,7 @@ await check("a seed through a symlink knows its cycle", async () => {
     ["a/link/link/**/*.txt", "*/link/link/**/*.txt"],
     ["a/link/link/x.txt", "*/link/link/x.txt"],
   ]) {
-    const want = rel(root, globSync([rootWalk], { cwd: root }));
+    const want = globSync([rootWalk], { cwd: root });
     await expectBoth(root, [seeded], {}, want, seeded);
   }
   await expectBoth(root, ["a/link/**/*.txt"], {}, ["a/link/x.txt"], "one level");
@@ -530,7 +553,7 @@ await check("cwd resolves `..` as text", async () => {
     jump: "real/inner",
   });
   for (const run of [globSync, glob]) {
-    const out = await run(["*.txt"], { cwd: path.join(root, "jump", "..") });
+    const out = await run(["*.txt"], { cwd: path.join(root, "jump", ".."), absolute: true });
     assert.deepEqual(rel(root, out), ["top.txt"]);
     assert.ok(!out[0].includes(".."), out[0]);
   }
@@ -542,7 +565,8 @@ await check("an empty cwd is the current folder", async () => {
   process.chdir(root);
   try {
     for (const run of [globSync, glob]) {
-      assert.deepEqual(rel(process.cwd(), await run(["*.txt"], { cwd: "" })), ["here.txt"]);
+      const out = await run(["*.txt"], { cwd: "", absolute: true });
+      assert.deepEqual(rel(process.cwd(), out), ["here.txt"]);
     }
   } finally {
     process.chdir(before);
@@ -690,7 +714,7 @@ await check("a folder gone before its read is left out", async () => {
     syncBuiltinESMExports();
     for (const walk of [globSync, glob]) {
       root = tmpTree("gone", ["a/1.txt", "b/2.txt", "b/c/3.txt", "d/4.txt"]);
-      assert.deepEqual(rel(root, await walk("**/*.txt", { cwd: root })), ["a/1.txt"], walk.name);
+      assert.deepEqual(await walk("**/*.txt", { cwd: root }), ["a/1.txt"], walk.name);
     }
   } finally {
     fsMod.readdirSync = real.readdirSync;
@@ -877,8 +901,8 @@ await check("a drive-root or verbatim cwd gives paths Win32 opens", async () => 
   const drive = path.parse(root).root;
   const below = path.relative(drive, root).split(path.sep).join("/");
   for (const out of [
-    globSync(`${below}/src/*.ts`, { cwd: drive }),
-    await glob(`${below}/src/*.ts`, { cwd: drive }),
+    globSync(`${below}/src/*.ts`, { cwd: drive, absolute: true }),
+    await glob(`${below}/src/*.ts`, { cwd: drive, absolute: true }),
   ]) {
     assert.equal(out.length, 1);
     assert.ok(!out[0].includes("\\/"), out[0]);
@@ -886,11 +910,14 @@ await check("a drive-root or verbatim cwd gives paths Win32 opens", async () => 
   }
   const unc = `\\\\localhost\\${drive[0]}$\\${path.relative(drive, root)}`;
   for (const pattern of ["src/*.ts", "**/*.ts"]) {
-    const [only, ...rest] = globSync(pattern, { cwd: "\\\\?\\" + root });
+    const [only, ...rest] = globSync(pattern, { cwd: "\\\\?\\" + root, absolute: true });
     assert.equal(rest.length, 0);
     assert.ok(only.startsWith("\\\\?\\") && !only.includes("/"), only);
     if (!fs.existsSync(unc)) continue;
-    for (const out of [globSync(pattern, { cwd: unc }), await glob(pattern, { cwd: unc })]) {
+    for (const out of [
+      globSync(pattern, { cwd: unc, absolute: true }),
+      await glob(pattern, { cwd: unc, absolute: true }),
+    ]) {
       assert.equal(out.length, 1);
       assert.ok(out[0].startsWith("\\\\localhost\\"), out[0]);
       fs.statSync(out[0]);
@@ -951,7 +978,8 @@ await check("seeds reach what a root walk lists", async () => {
     ["src/sub/b.ts"],
     ["src\\\\sub/*.ts", "src/sub/*.ts"],
   ]) {
-    assert.deepEqual(globSync(patterns, { cwd: root }), [root + "/src/sub/b.ts"], patterns);
+    const out = globSync(patterns, { cwd: root, absolute: true });
+    assert.deepEqual(out, [root + "/src/sub/b.ts"], patterns);
     await expectBoth(root, patterns, {}, ["src/sub/b.ts"], String(patterns));
   }
   fs.writeFileSync(path.join(root, "src", "a.ts:s"), "");

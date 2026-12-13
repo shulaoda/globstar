@@ -129,6 +129,7 @@ function prepare(patterns, optsInput) {
     ignore,
     cwd,
     followSymlinks: opts.followSymlinks,
+    absolute: opts.absolute,
     named: opts.followSymlinks
       ? null
       : compileUnion(namedPaths(positives, matcherOpts), matcherOpts),
@@ -185,6 +186,7 @@ function processDirents(ctx, dirents, frame, results, descend) {
   const matcher = ctx.matcher;
   const ignore = ctx.ignore;
   const followSymlinks = ctx.followSymlinks;
+  const absolute = ctx.absolute;
   const named = ctx.named;
   const links = frame.links;
   const relHead = frame.relative === "" ? "" : frame.relative + "/";
@@ -207,7 +209,7 @@ function processDirents(ctx, dirents, frame, results, descend) {
     if (isSpecial(typed)) continue;
 
     if (!typed.isDirectory()) {
-      if (matcher.match(childRel)) results.push(absHead + name);
+      if (matcher.match(childRel)) results.push(absolute ? absHead + name : childRel);
       continue;
     }
     if (ignore !== null && ignore.match(childRel + "/")) continue;

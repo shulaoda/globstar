@@ -2,7 +2,7 @@
 
 **Status.** This document defines the filesystem walker of globstar, built on the matcher of [GLOB_SPEC.md](./GLOB_SPEC.md). It is normative. The pattern language, matching and directory matching are defined there. This document defines what the walker adds: its inputs, the preprocessing of patterns, the traversal, the output and the errors.
 
-**Packages.** The walker is the JS package `@globstar/walk`. The Rust crate `globstar-walk` follows the same rules for the preprocessing (§4), the base directory (§5), the per-entry rule (§6.1) and seeding (§7). Its interface is its own: an iterator that yields the directories that match as well as the files, and that yields an I/O error in place and walks on. Since it yields directories, it keeps the patterns that end in `/` in its positive set (§4.4) and seeds from their prefixes as well, so where a seed and a walk from `cwd` see different things (**Case** in §7, §9.4) it can return what the JS walker does not: a file under a second spelling, or an `Io` error.
+**Packages.** The walker is the JS package `@globstar/walk`. The Rust crate `globstar-walk` follows the same rules for the preprocessing (§4), the base directory (§5), the per-entry rule (§6.1) and seeding (§7). Its interface is its own: an iterator that yields the directories that match as well as the files, each entry with its absolute path and its relative path (§8.2), and that yields an I/O error in place and walks on. Since it yields directories, it keeps the patterns that end in `/` in its positive set (§4.4) and seeds from their prefixes as well, so where a seed and a walk from `cwd` see different things (**Case** in §7, §9.4) it can return what the JS walker does not: a file under a second spelling, or an `Io` error.
 
 **Conventions.** Every sentence states what the walker does. Paragraphs headed *Remark* are informative.
 
@@ -28,7 +28,7 @@
 - Two enumeration operations, asynchronous and synchronous, that return the paths of the files under a base directory that a set of patterns selects.
 - Pattern preprocessing: the routing of `!`-prefixed patterns into an ignore set and the normalization of each pattern to the spelling of walked paths.
 - Traversal driven by the matcher's `match_dir` and `static_prefixes` (GLOB_SPEC §15, §17).
-- The output form: files only, as absolute paths under the base directory.
+- The output form: files only, as paths relative to the base directory or absolute ones.
 - The error model: pattern and I/O failures are reported, with the exceptions of §9.3, §9.4 and §10.
 
 ### 1.2 Out of scope
@@ -47,7 +47,7 @@ A call runs in four steps:
 1. The options are validated (§3), and the patterns are preprocessed and compiled into two matchers, `positive` and `ignore` (§4).
 2. `cwd` is resolved and validated (§5).
 3. The tree is traversed. Every entry of every directory read is judged by one rule (§6). The traversal starts at the directories the patterns name literally instead of at `cwd` (§7). This saves reads and gives the result of a walk from `cwd`, except in the cases §7 and §9.4 name.
-4. The files selected are returned as absolute paths (§8).
+4. The files selected are returned as paths relative to `cwd`, or as absolute paths (§8).
 
 §9 defines the errors a step can raise, and §10 the treatment of symbolic links.
 
@@ -61,13 +61,14 @@ A call runs in four steps:
 | `dot`             | boolean                       | `false` | GLOB_SPEC §3.1, forwarded to every matcher           |
 | `caseInsensitive` | boolean                       | `false` | GLOB_SPEC §3.2, forwarded to every matcher           |
 | `followSymlinks`  | boolean                       | `true`  | §10                                                  |
+| `absolute`        | boolean                       | `false` | §8.2                                                 |
 | `ignore`          | string or array of strings    | `[]`    | §3.2; a bare string is a one-element array           |
 
 An option present with the value `undefined` means its default, and so does an options value of `null` or `undefined`. Only the object's own keys are read. The walker rejects with a `TypeError`:
 
 - an options value that is an array or not an object;
-- a key outside the five above;
-- a non-boolean `dot`, `caseInsensitive` or `followSymlinks`;
+- a key outside the six above;
+- a non-boolean `dot`, `caseInsensitive`, `followSymlinks` or `absolute`;
 - a non-string `cwd`;
 - an `ignore` that is neither a string nor an array of strings.
 
@@ -82,6 +83,8 @@ The synchronous operation throws the error, and the asynchronous one rejects its
 **`caseInsensitive`.** Forwarded to the matcher (ASCII only, GLOB_SPEC §13). §7 states how seeding behaves under it.
 
 **`followSymlinks`.** Whether a symbolic link is read through to its target. With `false`, a link is returned as itself, and one on a path a pattern spells out is still read through (§10).
+
+**`absolute`.** Whether the returned paths are absolute instead of relative to `cwd` (§8.2).
 
 **`ignore`.** A second set of patterns, naming the entries to leave out. The walk behaves as if every ignored entry, with everything below it, were not there:
 
@@ -113,7 +116,7 @@ Each `ignore` entry is a positive pattern. The set is not subject to the split o
 
 ### 3.3 No other options
 
-The walker has these five options and no others. In particular, there is no switch for directories in the output (the output is files only, §8.1), for relative output (the output is absolute, §8.2), for an error callback (errors are reported, §9) or for entries with file types (the output is strings, §8.3).
+The walker has these six options and no others. In particular, there is no switch for directories in the output (the output is files only, §8.1), for an error callback (errors are reported, §9) or for entries with file types (the output is strings, §8.3).
 
 ## 4. Pattern Preprocessing
 
@@ -232,7 +235,11 @@ The result holds file paths only. A directory is never returned, even when a pat
 
 ### 8.2 Path form
 
-Each path is absolute, formed from the resolved `cwd` (§5) and the names below it. The separators the walker inserts are `/`, while the resolved `cwd` keeps the platform's form (`C:\proj` on Windows). A `cwd` that ends in a separator (`/`, a drive root `C:\`) gets none added. Under a verbatim `cwd` on Windows (`\\?\C:\proj`), where Win32 reads no `/`, the walker inserts `\`. One file has one spelling whatever the pattern's shape. A caller who needs paths relative to `cwd` derives them from the result.
+Each path is the file's relative path (§6.1): the text the patterns matched, its names joined with `/` on every platform. It is never empty and never begins with `./` or `../`, since no walked path leaves `cwd` (§4.3, §7). One file has one spelling whatever the pattern's shape.
+
+With `absolute: true`, each path is absolute instead, formed from the resolved `cwd` (§5) and the relative path. The separators the walker inserts are `/`, while the resolved `cwd` keeps the platform's form (`C:\proj` on Windows). A `cwd` that ends in a separator (`/`, a drive root `C:\`) gets none added. Under a verbatim `cwd` on Windows (`\\?\C:\proj`), where Win32 reads no `/`, the walker inserts `\`.
+
+The Rust walker's entries carry both: the absolute path, joined with the platform's separator, and the relative path as here.
 
 ### 8.3 Result
 
