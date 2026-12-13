@@ -178,7 +178,12 @@ impl Walk {
         }
 
         let matcher = compile_union(&positives, compile_opts)?;
-        let dirs = compile_union(&folders_only(&positives), compile_opts)?;
+        let folders: Vec<_> = positives
+            .iter()
+            .filter(|(_, body)| body.ends_with('/'))
+            .cloned()
+            .collect();
+        let dirs = compile_union(&folders, compile_opts)?;
         let mut ignore_patterns: Vec<(String, String)> = Vec::new();
         for raw in &opts.ignore {
             check_length(raw)?;
@@ -307,7 +312,13 @@ impl Walk {
                     trail.truncate(i);
                     trail.push((path.clone(), None));
                 }
-                if opens_as_another(name) && !listed(&mut listings, &frame.absolute, name) {
+                // APFS opens an NFC spelling of a name stored NFD; Win32
+                // drops a trailing `.` or space, opens device names as
+                // devices and `C:` as a drive; NTFS opens a long name by its
+                // 8.3 short name.
+                let opens_another =
+                    !name.is_ascii() || (cfg!(windows) && win32_rewrites(name.as_bytes()));
+                if opens_another && !listed(&mut listings, &frame.absolute, name) {
                     break;
                 }
                 let meta = match fs::symlink_metadata(&path) {
@@ -424,7 +435,8 @@ impl Rules {
             .then(|| fs::metadata(path()).ok())
             .flatten();
         let typed = target.as_ref().map_or(file_type, fs::Metadata::file_type);
-        if is_special(typed) {
+        // FIFOs, sockets and devices (WALKER_SPEC §6.1).
+        if !typed.is_dir() && !typed.is_file() && !typed.is_symlink() {
             return None;
         }
         let depth = frame.depth + 1;
@@ -504,7 +516,11 @@ impl Iterator for Walk {
                     });
                 }
                 // Removed or made a file since its parent listed it.
-                Err(e) if gone(&e) => {}
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                    ) => {}
                 Err(source) => {
                     return Some(Err(WalkError::Io {
                         path: frame.absolute,
@@ -607,14 +623,6 @@ fn compile_union(
     })
 }
 
-fn folders_only(entries: &[(String, String)]) -> Vec<(String, String)> {
-    entries
-        .iter()
-        .filter(|(_, body)| body.ends_with('/'))
-        .cloned()
-        .collect()
-}
-
 // Each pattern's own static prefixes and the folders on the way: the
 // union's drop a prefix that a shorter one covers.
 fn named_paths(patterns: &[(String, String)], opts: CompileOptions) -> Vec<(String, String)> {
@@ -628,29 +636,23 @@ fn named_paths(patterns: &[(String, String)], opts: CompileOptions) -> Vec<(Stri
             let Ok(prefix) = String::from_utf8(prefix) else {
                 continue;
             };
-            let prefix = literal(&prefix);
-            let ends = prefix.match_indices('/').map(|(i, _)| i);
-            for end in ends.chain([prefix.len()]).filter(|&end| end > 0) {
-                named.push((raw.clone(), prefix[..end].to_string()));
+            // Escaped as a pattern of its own, where `,` `]` `}` are plain
+            // (GLOB_SPEC §4.1): `escape` escapes them for a brace too, and so
+            // could double a path past the length limit.
+            let mut literal = String::with_capacity(prefix.len());
+            for (i, c) in prefix.char_indices() {
+                if matches!(c, '*' | '?' | '\\' | '[' | '{') || (c == '!' && i == 0) {
+                    literal.push('\\');
+                }
+                literal.push(c);
+            }
+            let ends = literal.match_indices('/').map(|(i, _)| i);
+            for end in ends.chain([literal.len()]).filter(|&end| end > 0) {
+                named.push((raw.clone(), literal[..end].to_string()));
             }
         }
     }
     named
-}
-
-// `path` as a pattern of its own. Not `escape`, which also escapes `,`
-// `]` `}` for use inside a brace and can so double a path past the length
-// limit: alone they are plain (GLOB_SPEC §4.1), and with them unescaped
-// the result is never longer than the pattern the path came from.
-fn literal(path: &str) -> String {
-    let mut out = String::with_capacity(path.len());
-    for (i, c) in path.char_indices() {
-        if matches!(c, '*' | '?' | '\\' | '[' | '{') || (c == '!' && i == 0) {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out
 }
 
 fn folder_matches(glob: Option<&Glob>, rel: &mut Vec<u8>) -> bool {
@@ -674,13 +676,6 @@ fn nothing_there(err: &io::Error, seen: &mut Listings, dir: &Path, name: &str) -
     || kind == io::ErrorKind::InvalidFilename && !listed(seen, dir, name)
     // `ErrorKind::FilesystemLoop` cannot be named on stable Rust yet.
     || format!("{kind:?}") == "FilesystemLoop"
-}
-
-fn gone(err: &io::Error) -> bool {
-    matches!(
-        err.kind(),
-        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-    )
 }
 
 // One allocation, where `Path::join` takes two.
@@ -715,17 +710,6 @@ fn link_to_descend(links: &Links, path: &Path, target: &fs::Metadata) -> Option<
 fn link_to_descend(links: &Links, path: &Path, _target: &fs::Metadata) -> Option<Link> {
     let canonical = fs::canonicalize(path).ok()?;
     (!links.iter().any(|l| l.canonical == canonical)).then_some(Link { canonical })
-}
-
-fn is_special(t: fs::FileType) -> bool {
-    !t.is_dir() && !t.is_file() && !t.is_symlink()
-}
-
-// APFS opens an NFC spelling of a name stored NFD; Win32 drops a
-// trailing `.` or space, opens device names as devices and `C:` as a
-// drive; NTFS opens a long name by its 8.3 short name.
-fn opens_as_another(name: &str) -> bool {
-    !name.is_ascii() || (cfg!(windows) && win32_rewrites(name.as_bytes()))
 }
 
 // `None` for a folder that cannot be read.

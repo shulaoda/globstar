@@ -164,7 +164,8 @@ function initFromPrefixes(ctx) {
         trail.length = i;
         trail.push([abs, undefined]);
       }
-      if (opensAsAnother(name) && !listed(listings, frame.absolute, name)) break;
+      const opensAnother = /[\u0080-\uffff]/.test(name) || (WINDOWS && win32Rewrites(name));
+      if (opensAnother && !listed(listings, frame.absolute, name)) break;
       let entry;
       try {
         entry = fs.lstatSync(abs);
@@ -206,7 +207,7 @@ function processDirents(ctx, dirents, frame, results, descend) {
       } catch {}
     }
     const typed = target ?? dirent;
-    if (isSpecial(typed)) continue;
+    if (!typed.isDirectory() && !typed.isFile() && !typed.isSymbolicLink()) continue;
 
     if (!typed.isDirectory()) {
       if (matcher.match(childRel)) results.push(absolute ? absHead + name : childRel);
@@ -229,15 +230,15 @@ function namedPaths(positives, opts) {
   const named = [];
   for (const { raw, body } of positives) {
     for (const bytes of compileMatcher(body, opts).staticPrefixes()) {
-      const prefix = literal(Buffer.from(bytes).toString());
+      const prefix = Buffer.from(bytes)
+        .toString()
+        .replace(/^!|[*?\\[{]/g, "\\$&");
       const ends = [...prefix.matchAll(/\//g)].map((m) => m.index).concat(prefix.length);
       for (const end of ends) if (end > 0) named.push({ raw, body: prefix.slice(0, end) });
     }
   }
   return named;
 }
-
-const literal = (path) => path.replace(/^!|[*?\\[{]/g, "\\$&");
 
 function linkToDescend(links, abs, stat) {
   if (WINDOWS) {
@@ -267,18 +268,16 @@ function realpath(p) {
 
 function listing(dir, err, dirents) {
   try {
-    if (err === null ? dirents.some(mayNotDecode) : vanishedDuringRead(err)) {
+    if (err === null ? dirents.some((d) => d.name.includes("\uFFFD")) : vanishedDuringRead(err)) {
       return readEachEntry(dir);
     }
   } catch (cause) {
     err = cause;
   }
   if (err === null) return dirents;
-  if (gone(err)) return null;
+  if (err?.code === "ENOENT" || err?.code === "ENOTDIR") return null;
   throw new WalkError("Io", { path: dir, cause: err });
 }
-
-const mayNotDecode = (dirent) => dirent.name.includes("\uFFFD");
 
 const vanishedDuringRead = (err) => err?.code === "ENOENT" && err?.syscall === "lstat";
 
@@ -312,8 +311,6 @@ function readEachEntry(dir) {
   }
   return out;
 }
-
-const gone = (err) => err?.code === "ENOENT" || err?.code === "ENOTDIR";
 
 function nothingThere(err, seen, dir, name) {
   switch (err?.code) {
@@ -360,10 +357,6 @@ function checkLength(raw) {
   throw new WalkError("InvalidPattern", { pattern: `${head}…`, reason: cause.message, cause });
 }
 
-function opensAsAnother(name) {
-  return isNonAscii(name) || (WINDOWS && win32Rewrites(name));
-}
-
 function listed(seen, dir, name) {
   let names = seen.get(dir);
   if (names === undefined) {
@@ -380,15 +373,6 @@ function listed(seen, dir, name) {
 function win32Rewrites(name) {
   if (name.endsWith(".") || name.endsWith(" ") || /[:~]/.test(name)) return true;
   return /^(?:CON|PRN|AUX|NUL|COM\d|LPT\d)[ \t\n\f\r]*$/i.test(name.split(".", 1)[0]);
-}
-
-function isSpecial(s) {
-  return !s.isDirectory() && !s.isFile() && !s.isSymbolicLink();
-}
-
-function isNonAscii(s) {
-  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 0x7f) return true;
-  return false;
 }
 
 function withSep(parent) {
