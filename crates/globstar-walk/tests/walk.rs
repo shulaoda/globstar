@@ -337,15 +337,12 @@ fn walker_base_locked_to_construct_time_cwd() {
 fn walker_refuses_a_leading_slash() {
     let t = TmpTree::new("leading_slash", &["x.ts"]);
     let outside = format!("{}/*.ts", t.root().display());
-    for p in [
-        "/x.ts",
-        "//x.ts",
-        "/",
-        "//",
-        "!/x.ts",
-        "!!/x.ts",
-        outside.as_str(),
-    ] {
+    let mut patterns = vec!["/x.ts", "//x.ts", "/", "//", "!/x.ts", "!!/x.ts"];
+    // A Windows absolute path starts with its drive, not with `/`.
+    if cfg!(unix) {
+        patterns.push(&outside);
+    }
+    for p in patterns {
         let err = Walk::from_patterns(["**", p], t.root()).unwrap_err();
         let (pattern, _, source) = invalid(&err);
         assert_eq!(pattern, p);
