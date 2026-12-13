@@ -695,26 +695,6 @@ fn walker_ignore_applies_to_seeded_prefixes() {
     assert_eq!(got, set(&["src/index.ts"]));
 }
 
-// Normalization (WALKER_SPEC §4.3) runs before the `!` split (§4.2):
-// `/!x` ≡ `!x`.
-#[test]
-fn walker_slash_bang_routes_to_ignore() {
-    let t = TmpTree::new("slash_bang", &["a.txt", "b.txt"]);
-
-    let got = t.walk(&["**/*.txt", "/!b.txt"]);
-    assert_eq!(
-        got,
-        set(&["a.txt"]),
-        "`/!b.txt` must act as ignore, not negation"
-    );
-
-    let got = t.walk(&["/!b.txt"]);
-    assert!(
-        got.is_empty(),
-        "ignore-only input must yield nothing: {got:?}"
-    );
-}
-
 // A seed is `lstat`-ed, so a broken link is an entry either way.
 #[test]
 fn walker_seed_emits_broken_symlink_like_walk() {
@@ -1212,26 +1192,29 @@ fn walker_skips_a_subtree_the_ignore_covers() {
     assert_eq!(paths, [t.root().join("src/a.js")]);
 }
 
-// `!/!x` ≡ `!!x` ≡ `x`; a run that leaves `.` hides nothing either, and
-// `!.`, `!/`, `!!/.` select nothing.
+// WALKER_SPEC §4.2: only the leading `!`s count; the rest is normalized.
 #[test]
-fn walker_bangs_exposed_by_normalization_count_too() {
-    let t = TmpTree::new("bang_fold", &["x", "y", "d/z"]);
-    assert_eq!(t.walk(&["!/!x"]), set(&["x"]));
-    assert_eq!(t.walk(&["**", "!!/!x"]), set(&["y", "d", "d/z"]));
-    assert_eq!(t.walk(&["**", "!/!/!x"]), set(&["y", "d", "d/z"]));
-    assert_eq!(t.walk(&["!./!x"]), set(&["x"]));
-    assert_eq!(t.walk(&["**", "!./!./!x"]), set(&["y", "d", "d/z"]));
+fn walker_counts_only_the_leading_bangs() {
+    let t = TmpTree::new("bang_lead", &["x", "y", "d/z"]);
+    assert_eq!(t.walk(&["**", "!/x"]), set(&["y", "d", "d/z"]));
+    assert_eq!(t.walk(&["**", "!./d/**"]), set(&["x", "y"]));
+    assert_eq!(t.walk(&["!!x"]), set(&["x"]));
     assert_eq!(t.walk(&["x", "!.", "!/", "!!/."]), set(&["x"]));
 }
 
+// A `!` that comes after a leading `/` or `./` is refused, not guessed at.
 #[test]
-fn walker_splits_bangs_in_one_pass() {
-    let t = TmpTree::new("bang_pass", &["x"]);
-    for p in ["!/".repeat(32_000) + "x", "!./".repeat(21_000) + "x"] {
+fn walker_refuses_a_bang_that_does_not_come_first() {
+    let t = TmpTree::new("bang_late", &["x"]);
+    let long = "!/".repeat(32_000) + "x";
+    for p in ["/!x", "!/!x", "!./!x", "./!x", long.as_str()] {
         let start = std::time::Instant::now();
-        assert_eq!(t.walk(&[p.as_str()]), set(&["x"]));
+        let err = Walk::from_patterns(["**", p], t.root()).unwrap_err();
         assert!(start.elapsed().as_millis() < 500, "{:?}", start.elapsed());
+        let (pattern, _, source) = invalid(&err);
+        assert!(pattern.starts_with(&p[..p.len().min(64)]), "{pattern}");
+        assert!(source.is_none());
+        assert!(err.to_string().contains("`!` must come first"), "{err}");
     }
 }
 

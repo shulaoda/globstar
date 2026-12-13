@@ -275,25 +275,11 @@ function normalize(raw) {
   return segs.join("/") + (trailing ? "/" : "");
 }
 
-// WALKER_SPEC §4.2: leading `!`s counted, each run read again after a
-// leading `/` or `./` goes.
+// WALKER_SPEC §4.2: the leading `!`s counted, the rest normalized.
 function split(raw) {
-  let body = normalize(raw);
-  if (body === null) return null;
-  let bangs = 0;
-  for (;;) {
-    const m = /^!+/.exec(body);
-    if (!m) return { bangs, body };
-    bangs += m[0].length;
-    body = body.slice(m[0].length);
-    if (body === "") return { bangs, body };
-    let segs = body.split("/");
-    if (segs[0] === "" || segs[0] === ".") {
-      segs = segs.slice(1);
-      body = segs.join("/");
-      if (body === "") return null;
-    }
-  }
+  const bangs = /^!*/.exec(raw)[0].length;
+  const body = normalize(raw.slice(bangs));
+  return body === null ? null : { bangs, body };
 }
 
 function rules(c) {
@@ -380,7 +366,8 @@ function genCase(t) {
     else if (how === 11) patterns.push(pick(["./", "/", "//", ""]) + d + "/" + pick(FN));
     else if (how === 12) patterns.push(d + "/" + pick(DN) + "/" + pick(FN));
     else if (how === 13) patterns.push("x�/" + pick(["*", "in.txt"]));
-    else if (how === 14 && chance(0.1)) patterns.push(pick(["[z-a]", "{a", "!", "\\"]));
+    else if (how === 14 && chance(0.1))
+      patterns.push(pick(["[z-a]", "{a", "!", "\\", "/!x", "!/!x"]));
     else patterns.push(d + "/" + pick(DN) + "/" + pick(DN) + "/" + pick(FN));
   }
   const ignore = chance(0.35)

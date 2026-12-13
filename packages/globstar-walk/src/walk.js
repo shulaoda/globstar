@@ -84,6 +84,12 @@ function prepare(patterns, optsInput) {
     checkLength(raw);
     const split = splitBangs(raw);
     if (split === null) continue;
+    if (split.body.startsWith("!")) {
+      throw new WalkError("InvalidPattern", {
+        pattern: raw,
+        reason: "`!` must come first in a pattern; write `\\!` for a name that starts with `!`",
+      });
+    }
     (split.bangs & 1 ? negatives : positives).push({ raw, body: split.body });
   }
 

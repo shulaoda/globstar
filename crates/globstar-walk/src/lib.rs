@@ -100,9 +100,20 @@ impl Walk {
         for pattern in patterns {
             let raw = pattern.as_ref();
             check_length(raw)?;
-            let Some((bangs, body)) = split_bangs(raw) else {
+            // WALKER_SPEC §4.2.
+            let bangs = raw.bytes().take_while(|&b| b == b'!').count();
+            let Some(body) = normalize_pattern(&raw[bangs..]) else {
                 continue;
             };
+            if body.starts_with('!') {
+                return Err(WalkError::InvalidPattern {
+                    pattern: raw.to_string(),
+                    reason: "`!` must come first in a pattern; write `\\!` for a name \
+                             that starts with `!`"
+                        .to_string(),
+                    source: None,
+                });
+            }
             let entry = (raw.to_string(), body);
             if bangs & 1 == 1 {
                 negatives.push(entry);
@@ -485,34 +496,6 @@ fn normalize_pattern(raw: &str) -> Option<String> {
         out.push('/');
     }
     Some(out)
-}
-
-// WALKER_SPEC §4.2: a `!` run that leaves its segment empty or `.`
-// takes the `/` with it, and the run after counts too (`!/!x` is `!!x`).
-fn split_bangs(raw: &str) -> Option<(usize, String)> {
-    let mut body = normalize_pattern(raw)?;
-    let mut rest = body.as_str();
-    let mut bangs = 0;
-    loop {
-        let run = rest.bytes().take_while(|&b| b == b'!').count();
-        if run == 0 {
-            let cut = body.len() - rest.len();
-            body.drain(..cut);
-            return Some((bangs, body));
-        }
-        bangs += run;
-        rest = &rest[run..];
-        if rest.is_empty() {
-            return Some((bangs, String::new()));
-        }
-        let left = rest.strip_prefix('.').unwrap_or(rest);
-        if left.is_empty() || left.starts_with('/') {
-            rest = left.strip_prefix('/').unwrap_or(left);
-            if rest.is_empty() {
-                return None;
-            }
-        }
-    }
 }
 
 fn check_length(raw: &str) -> Result<(), WalkError> {

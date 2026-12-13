@@ -56,20 +56,8 @@ export function normalizePattern(raw) {
 }
 
 export function splitBangs(raw) {
-  let rest = normalizePattern(raw);
-  if (rest === null) return null;
   let bangs = 0;
-  for (;;) {
-    let run = 0;
-    while (run < rest.length && rest.charCodeAt(run) === 0x21) run++;
-    if (run === 0) return { bangs, body: rest };
-    bangs += run;
-    rest = rest.slice(run);
-    if (rest === "") return { bangs, body: "" };
-    const left = rest.startsWith(".") ? rest.slice(1) : rest;
-    if (left === "" || left.startsWith("/")) {
-      rest = left.slice(1);
-      if (rest === "") return null;
-    }
-  }
+  while (bangs < raw.length && raw.charCodeAt(bangs) === 0x21) bangs++;
+  const body = normalizePattern(raw.slice(bangs));
+  return body === null ? null : { bangs, body };
 }

@@ -192,9 +192,9 @@ The other options, `dot`, `caseInsensitive` (`case_insensitive`) and `ignore`, a
 
 A `!` pattern leaves out any folder it matches, with everything inside. `!**/*.log` also leaves out a folder named `old.log`. End the pattern in `/` to match folders only, or name the files more exactly.
 
-### `ignore` entries cannot start with `!`
+### A `!` goes first
 
-`ignore: ["!x"]` is an `InvalidPattern` error: it would leave out everything except `x`, which is never what an ignore list means. For a name that starts with `!`, write `\!`. In the pattern list, `!!x` is the same as `x`.
+In the pattern list, a `!` counts only at the very start: `!x` leaves `x` out, `!!x` is the same as `x`, and `/!x` or `!/!x` is an `InvalidPattern` error. `ignore: ["!x"]` is an error too: it would leave out everything except `x`, which is never what an ignore list means. For a name that starts with `!`, write `\!`.
 
 ### Upper and lower case on macOS and Windows
 

@@ -96,12 +96,6 @@ await check("ignore applies to seeded prefixes", async () => {
   );
 });
 
-await check("slash-bang routes to ignore", async () => {
-  const root = tmpTree("slashbang", ["a.txt", "b.txt"]);
-  await expectBoth(root, ["**/*.txt", "/!b.txt"], {}, ["a.txt"], "acts as exclusion");
-  await expectBoth(root, ["/!b.txt"], {}, [], "ignore-only yields nothing");
-});
-
 await check("seed emits broken symlink like walk", async () => {
   if (!symlinksOk) return "no symlinks here";
   const root = tmpTree("brokenseed", [], { "links/broken.txt": "/nonexistent-target-xyz" });
@@ -220,24 +214,26 @@ await check("any iterable is a pattern list", async () => {
   await expectBoth(root, new Set(["*.ts", "*.js"]), {}, ["a.ts", "b.js"], "Set");
 });
 
-await check("bangs exposed by normalization count too", async () => {
-  const root = tmpTree("bangfold", ["x", "y", "d/z"]);
-  await expectBoth(root, ["!/!x"], {}, ["x"], "!/!x");
-  await expectBoth(root, ["**", "!!/!x"], {}, ["d/z", "y"], "!!/!x");
-  await expectBoth(root, ["**", "!/!/!x"], {}, ["d/z", "y"], "!/!/!x");
-  await expectBoth(root, ["!./!x"], {}, ["x"], "!./!x");
-  await expectBoth(root, ["**", "!./!./!x"], {}, ["d/z", "y"], "!./!./!x");
+await check("only the leading bangs count", async () => {
+  const root = tmpTree("banglead", ["x", "y", "d/z"]);
+  await expectBoth(root, ["**", "!/x"], {}, ["d/z", "y"], "!/x");
+  await expectBoth(root, ["**", "!./d/**"], {}, ["x", "y"], "!./d/**");
+  await expectBoth(root, ["!!x"], {}, ["x"], "!!x");
   await expectBoth(root, ["x", "!.", "!/", "!!/."], {}, ["x"], "!. !/ !!/.");
 });
 
-await check("bangs split in one pass", async () => {
-  const root = tmpTree("bangpass", ["x"]);
-  for (const p of ["!/".repeat(32000) + "x", "!./".repeat(21000) + "x"]) {
-    for (const run of [globSync, glob]) {
-      const start = performance.now();
-      assert.deepEqual(await run(p, { cwd: root }), ["x"]);
-      assert.ok(performance.now() - start < 500, `${p.length} B took too long to split`);
-    }
+await check("a bang that does not come first is refused", async () => {
+  const root = tmpTree("banglate", ["x"]);
+  for (const p of ["/!x", "!/!x", "!./!x", "./!x", "!/".repeat(32000) + "x"]) {
+    const refused = (e) =>
+      e instanceof WalkError &&
+      e.kind === "InvalidPattern" &&
+      e.pattern === p &&
+      e.cause === undefined &&
+      e.message.includes("`!` must come first");
+    const start = performance.now();
+    await throwsBoth(["**", p], { cwd: root }, refused);
+    assert.ok(performance.now() - start < 500, `${p.length} B took too long to refuse`);
   }
 });
 

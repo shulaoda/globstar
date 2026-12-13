@@ -121,10 +121,22 @@ interface Member {
 const compiled = computed(() => {
   const select: Member[] = [];
   const exclude: Member[] = [];
-  patternLines.value.forEach((raw, line) => {
+  for (const [line, raw] of patternLines.value.entries()) {
     const split = raw === "" ? null : splitBangs(raw);
-    if (split !== null) (split.bangs % 2 ? exclude : select).push({ line, body: split.body });
-  });
+    if (split === null) continue;
+    if (split.body.startsWith("!")) {
+      const at = raw.indexOf("!", split.bangs);
+      const message =
+        "A `!` only counts at the very start. Write `\\!` to match a name that starts with `!`.";
+      return {
+        selector: null,
+        excluder: null,
+        lines: 0,
+        problem: { line, text: raw, at, message },
+      };
+    }
+    (split.bangs % 2 ? exclude : select).push({ line, body: split.body });
+  }
   const options = { dot: dot.value, caseInsensitive: caseInsensitive.value };
   const build = (members: Member[]) =>
     members.length === 0

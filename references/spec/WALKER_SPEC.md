@@ -128,9 +128,9 @@ The patterns are a string or an iterable of strings (an array, a set), read once
 
 Each pattern of the input is routed by its leading run of `!`:
 
-1. The pattern is normalized (§4.3), so that a leading `/` does not hide a `!`. `/!x` is read as `!x`.
-2. The leading `!`s are counted and removed.
-3. When that leaves an empty or `.` first segment (`!/x`, `!./x`), the segment is removed, and step 2 repeats on what follows, so `!/!x` counts two. A pattern with nothing left after that (`!/`, `!.`) is dropped, as §4.3 drops `/` and `.`.
+1. The `!`s at the very start of the pattern are counted and removed.
+2. The rest is normalized (§4.3), which makes `!./x` and `!/x` read as `!x`. A pattern with nothing left (`!/`, `!.`) is dropped, as §4.3 drops `/` and `.`.
+3. A body that still starts with `!` is the error `InvalidPattern` (§9.2): a `!` counts only at the very start, so `/!x`, `./!x` and `!/!x` are refused rather than read one way or the other.
 4. An odd count sends the body to the ignore set, an even count to the positive set. This is the parity rule of GLOB_SPEC §11.1.
 
 | Input           | `!` count | Body           | Set      |
@@ -139,7 +139,7 @@ Each pattern of the input is routed by its leading run of `!`:
 | `!**/*.test.ts` | 1         | `**/*.test.ts` | ignore   |
 | `!!**/*.ts`     | 2         | `**/*.ts`      | positive |
 | `!!!**/*.ts`    | 3         | `**/*.ts`      | ignore   |
-| `!/!x`          | 2         | `x`            | positive |
+| `!./dist/**`    | 1         | `dist/**`      | ignore   |
 
 So `["src/**/*.ts", "!**/*.test.ts"]` is equivalent to `["src/**/*.ts"]` with `ignore: ["**/*.test.ts"]`. A file name that starts with `!` is written escaped (`\!foo` or `[\!]foo`, GLOB_SPEC §11.3).
 
@@ -266,7 +266,7 @@ The synchronous operation throws the error, and the asynchronous one rejects its
 
 ### 9.2 `InvalidPattern`
 
-Raised before any read, when a positive or `ignore` pattern does not compile, is too long as written, or is an `ignore` entry that starts with `!` (§3.2). The matcher's error (GLOB_SPEC §6) is the cause. The last case has none.
+Raised before any read, when a positive or `ignore` pattern does not compile, is too long as written, is a pattern whose `!` does not come first (§4.2), or is an `ignore` entry that starts with `!` (§3.2). The matcher's error (GLOB_SPEC §6) is the cause. The last two cases have none.
 
 A pattern or `ignore` entry longer than 65,536 bytes of UTF-8 as written is refused before the split of §4.2 and the normalization of §4.3, which could hide its length (`/` repeated 100,000 times and then `x` normalizes to `x`). The `cause` is the matcher's `TooLong` for that length, and the `pattern` field holds the first 64 characters of the text followed by `…`. Every pattern an error quotes is therefore within the limit.
 
