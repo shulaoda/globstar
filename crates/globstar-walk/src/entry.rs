@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone)]
 pub struct DirEntry {
     pub(crate) path: PathBuf,
-    pub(crate) skip: usize,
+    pub(crate) rel_start: usize,
     pub(crate) file_type: std::fs::FileType,
     pub(crate) is_dir: bool,
     pub(crate) depth: usize,
@@ -30,7 +30,7 @@ impl DirEntry {
     /// the patterns matched (`src/a.ts`). Borrowed, except on Windows for
     /// a path of more than one name.
     pub fn relative(&self) -> Cow<'_, str> {
-        let below = &self.path.as_os_str().as_encoded_bytes()[self.skip..];
+        let below = &self.path.as_os_str().as_encoded_bytes()[self.rel_start..];
         // Only names that are UTF-8 are walked (WALKER_SPEC §6.1).
         let below = std::str::from_utf8(below).expect("a walked path is UTF-8 below base");
         if cfg!(windows) && below.contains('\\') {

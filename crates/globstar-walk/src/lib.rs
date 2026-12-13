@@ -70,7 +70,7 @@ pub struct Walk {
     seeded: bool,
     stack: Vec<Frame>,
     reading: Option<Reading>,
-    ready: Vec<Result<DirEntry, WalkError>>,
+    seed_results: Vec<Result<DirEntry, WalkError>>,
     rel: Vec<u8>,
 }
 
@@ -78,9 +78,9 @@ pub struct Walk {
 struct Reading {
     frame: Frame,
     entries: fs::ReadDir,
-    // Where the folder's children start on the stack: turned once it is
-    // read, so the first child is read first.
-    mark: usize,
+    // The frames from here up are turned once the folder is read, so the
+    // first child is read first.
+    first_child: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -116,14 +116,14 @@ struct Rules {
     matcher: Glob,
     ignore: Option<Glob>,
     // The patterns that end in `/`, asked with the folder's `/`.
-    dirs: Option<Glob>,
+    dir_only: Option<Glob>,
     follow_links: bool,
     // The paths the patterns spell out: a link there is read through
     // without `follow_links` too (WALKER_SPEC §10).
     named: Option<Glob>,
     // Every yielded path is `base`, one separator and the relative path:
     // `DirEntry::relative` slices from here.
-    skip: usize,
+    rel_start: usize,
 }
 
 struct Listed<'a> {
@@ -179,7 +179,7 @@ impl Walk {
             .filter(|(_, body)| body.ends_with('/'))
             .cloned()
             .collect();
-        let dirs = compile_union(&folders, compile_opts)?;
+        let dir_only = compile_union(&folders, compile_opts)?;
         let mut ignore_patterns: Vec<(String, String)> = Vec::new();
         for raw in &opts.ignore {
             check_length(raw)?;
@@ -217,15 +217,15 @@ impl Walk {
             compile_union(&named_paths(&positives, compile_opts), compile_opts)?
         };
         let bytes = base.as_os_str().as_encoded_bytes();
-        let skip =
+        let rel_start =
             bytes.len() + usize::from(!bytes.last().is_some_and(|&b| path::is_separator(b.into())));
         let rules = matcher.map(|matcher| Rules {
             matcher,
             ignore,
-            dirs,
+            dir_only,
             follow_links: opts.follow_links,
             named,
-            skip,
+            rel_start,
         });
         Ok(Self {
             rules,
@@ -233,7 +233,7 @@ impl Walk {
             seeded: false,
             stack: Vec::new(),
             reading: None,
-            ready: Vec::new(),
+            seed_results: Vec::new(),
             rel: Vec::new(),
         })
     }
@@ -257,7 +257,7 @@ impl Walk {
             Err(err) => Some(err),
         };
         if let Some(source) = base_error {
-            self.ready.push(Err(WalkError::Io {
+            self.seed_results.push(Err(WalkError::Io {
                 path: self.base.clone(),
                 source,
             }));
@@ -321,7 +321,7 @@ impl Walk {
                     Ok(m) => m,
                     Err(e) if nothing_there(&e, &mut listings, &frame.absolute, name) => break,
                     Err(source) => {
-                        self.ready.push(Err(WalkError::Io { path, source }));
+                        self.seed_results.push(Err(WalkError::Io { path, source }));
                         break;
                     }
                 };
@@ -334,7 +334,7 @@ impl Walk {
                 let mut below = Vec::new();
                 let item = rules.judge(&frame, listed, &mut self.rel, &mut below);
                 if last {
-                    self.ready.extend(item.map(Ok));
+                    self.seed_results.extend(item.map(Ok));
                     self.stack.extend(below);
                     break;
                 }
@@ -348,7 +348,7 @@ impl Walk {
             }
         }
         // Popped: the first seed walks first (WALKER_SPEC §6.2).
-        self.ready.reverse();
+        self.seed_results.reverse();
         self.stack.reverse();
     }
 
@@ -364,7 +364,7 @@ impl Walk {
             }
         }
         let done = self.reading.take()?;
-        self.stack[done.mark..].reverse();
+        self.stack[done.first_child..].reverse();
         None
     }
 }
@@ -438,7 +438,7 @@ impl Rules {
         let depth = frame.depth + 1;
         let entry = |path| DirEntry {
             path,
-            skip: self.skip,
+            rel_start: self.rel_start,
             file_type,
             is_dir: typed.is_dir(),
             depth,
@@ -453,8 +453,8 @@ impl Rules {
             return None;
         }
         let dir_match = self.matcher.match_dir(rel);
-        let emitted =
-            (dir_match.matches() || folder_matches(self.dirs.as_ref(), rel)).then(|| entry(path()));
+        let emitted = (dir_match.matches() || folder_matches(self.dir_only.as_ref(), rel))
+            .then(|| entry(path()));
         if !dir_match.may_match_below() {
             return emitted;
         }
@@ -495,7 +495,7 @@ impl Iterator for Walk {
             self.seeded = true;
             self.init_from_prefixes();
         }
-        if let Some(item) = self.ready.pop() {
+        if let Some(item) = self.seed_results.pop() {
             return Some(item);
         }
         loop {
@@ -508,7 +508,7 @@ impl Iterator for Walk {
                     self.reading = Some(Reading {
                         frame,
                         entries,
-                        mark: self.stack.len(),
+                        first_child: self.stack.len(),
                     });
                 }
                 // Removed or made a file since its parent listed it.
@@ -528,7 +528,7 @@ impl Iterator for Walk {
     }
 }
 
-// After the first `None`, `stack`, `reading` and `ready` stay empty.
+// After the first `None`, `stack`, `reading` and `seed_results` stay empty.
 impl std::iter::FusedIterator for Walk {}
 
 // WALKER_SPEC §4.3. The written `""` stays, for the core to refuse.

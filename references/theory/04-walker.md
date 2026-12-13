@@ -6,14 +6,14 @@ The walker enumerates the files under a base directory that a set of patterns se
 
 A walk holds its matchers and the base:
 
-| Field          | Meaning                                                                                 |
-| -------------- | --------------------------------------------------------------------------------------- |
-| `matcher`      | the union of the positive patterns                                                      |
-| `ignore`       | the union of the `ignore` option and the `!`-routed patterns, or none                   |
-| `dirs` (Rust)  | the union of the positive patterns that end in `/`, which match directories only        |
-| `cwd` / `base` | the base directory, resolved to an absolute path                                        |
-| `follow_links` | whether a link is read through to its target                                            |
-| `named`        | without `follow_links`, the paths the patterns spell out, each escaped to match itself  |
+| Field             | Meaning                                                                                |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| `matcher`         | the union of the positive patterns                                                     |
+| `ignore`          | the union of the `ignore` option and the `!`-routed patterns, or none                  |
+| `dir_only` (Rust) | the union of the positive patterns that end in `/`, which match directories only       |
+| `cwd` / `base`    | the base directory, resolved to an absolute path                                       |
+| `follow_links`    | whether a link is read through to its target                                           |
+| `named`           | without `follow_links`, the paths the patterns spell out, each escaped to match itself |
 
 The unit of work is a *frame*: a directory's absolute path, its path relative to the base (with `/`), and the links entered to reach it (§7). The JS walk keeps its seed frames and seed results in a context; the Rust walk is a struct with a stack of frames, the directory being read, a buffer of seed results, and a scratch buffer for the relative path of the entry being judged.
 
