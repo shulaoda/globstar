@@ -105,10 +105,7 @@ impl Walk {
                 continue;
             };
             if body.starts_with('!') {
-                return Err(refused(
-                    raw,
-                    "`!` must come first; write `\\!` to match a `!`",
-                ));
+                return Err(refused(raw, "`!` must come first"));
             }
             let entry = (raw.to_string(), body);
             if bangs & 1 == 1 {
@@ -132,10 +129,7 @@ impl Walk {
                 continue;
             };
             if body.starts_with('!') {
-                return Err(refused(
-                    raw,
-                    "ignore entries cannot start with `!`; write `\\!` to match a `!`",
-                ));
+                return Err(refused(raw, "ignore entries cannot start with `!`"));
             }
             ignore_patterns.push((raw.clone(), body));
         }
@@ -477,10 +471,7 @@ impl std::iter::FusedIterator for Walk {}
 fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkError> {
     let rest = &raw[bangs..];
     if rest.starts_with('/') {
-        return Err(refused(
-            raw,
-            "cannot start with `/`; patterns are relative to `base`",
-        ));
+        return Err(refused(raw, "cannot start with `/`"));
     }
     let mut segs: Vec<&str> = Vec::new();
     for seg in rest.split('/') {

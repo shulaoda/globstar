@@ -104,7 +104,7 @@ function prepare(patterns, optsInput) {
     if (n.body.startsWith("!")) {
       throw new WalkError("InvalidPattern", {
         pattern: raw,
-        reason: "ignore entries cannot start with `!`; write `\\!` to match a `!`",
+        reason: "ignore entries cannot start with `!`",
       });
     }
     ignorePatterns.push({ raw, body: n.body });
@@ -348,10 +348,10 @@ function compileUnion(patterns, opts) {
 }
 
 const REFUSED = {
-  LeadingSlash: "cannot start with `/`; patterns are relative to `cwd`",
+  LeadingSlash: "cannot start with `/`",
   AboveBase: "cannot go above `cwd`",
   DotDotAfterWildcard: "`..` must follow a name without wildcards",
-  MisplacedBang: "`!` must come first; write `\\!` to match a `!`",
+  MisplacedBang: "`!` must come first",
 };
 
 function checkLength(raw) {
