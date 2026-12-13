@@ -164,12 +164,18 @@ fn walk(cols: &[&str]) -> String {
     let root = w.base().to_path_buf();
     let mut out = String::from("ok");
     for item in w {
-        let (tag, path) = match &item {
-            Ok(e) => (if e.is_dir() { "D" } else { "F" }, e.path()),
-            Err(WalkError::Io { path, .. }) => ("io", path.as_path()),
+        let (tag, rel) = match &item {
+            Ok(e) if e.path() != root.join(e.relative()) => {
+                return format!("err:relative {} at {}", e.relative(), e.path().display());
+            }
+            Ok(e) => (
+                if e.is_dir() { "D" } else { "F" },
+                escape(e.relative().as_bytes()),
+            ),
+            Err(WalkError::Io { path, .. }) => ("io", below(&root, path)),
             Err(e) => return format!("err:{e}"),
         };
-        out.push_str(&format!("\t{tag}:{}", below(&root, path)));
+        out.push_str(&format!("\t{tag}:{rel}"));
     }
     out
 }

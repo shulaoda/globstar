@@ -85,15 +85,14 @@ fn set(items: &[&str]) -> BTreeSet<String> {
     items.iter().map(|s| s.to_string()).collect()
 }
 
-/// The yielded paths relative to `root`, spelled with `/`.
+/// The yielded paths relative to `root`, each checked against its
+/// absolute path.
 fn collect_rel(walker: Walk, root: &Path) -> BTreeSet<String> {
     walker
-        .map(|r| r.expect("no walker error in test").into_path())
-        .map(|p| {
-            p.strip_prefix(root)
-                .expect("strip root prefix")
-                .to_string_lossy()
-                .replace('\\', "/")
+        .map(|r| r.expect("no walker error in test"))
+        .map(|e| {
+            assert_eq!(e.path(), root.join(e.relative()), "{}", e.relative());
+            e.relative().to_owned()
         })
         .collect()
 }
@@ -419,12 +418,7 @@ fn walker_is_dir_follows_the_link() {
     let mut files = BTreeSet::new();
     for entry in Walk::new("**", WalkOptions::new(t.root())).expect("compile") {
         let entry = entry.expect("no walker error in test");
-        let rel = entry
-            .path()
-            .strip_prefix(t.root())
-            .expect("strip root prefix")
-            .to_string_lossy()
-            .replace('\\', "/");
+        let rel = entry.relative().to_owned();
         if entry.is_dir() {
             assert!(
                 entry.file_type().is_dir() || entry.file_type().is_symlink(),
@@ -801,11 +795,7 @@ fn walker_yields_a_failed_folder_read_and_goes_on() {
     let (files, errors): (Vec<_>, Vec<_>) = results.into_iter().partition(Result::is_ok);
     let files: BTreeSet<_> = files
         .into_iter()
-        .map(|r| {
-            let path = r.unwrap().into_path();
-            let rel = path.strip_prefix(t.root()).unwrap().to_string_lossy();
-            rel.into_owned()
-        })
+        .map(|r| r.unwrap().relative().to_owned())
         .collect();
     assert_eq!(files, set(&["a/1.txt", "z/2.txt"]));
     assert!(
@@ -923,13 +913,7 @@ fn walker_seed_order_is_forward() {
 
     let got: Vec<String> = Walk::new("{sc,sa,sb}/*.txt", t.root())
         .unwrap()
-        .map(|r| r.unwrap().into_path())
-        .map(|p| {
-            p.strip_prefix(t.root())
-                .unwrap()
-                .to_string_lossy()
-                .replace('\\', "/")
-        })
+        .map(|r| r.unwrap().relative().to_owned())
         .collect();
     assert_eq!(
         got,
@@ -1534,8 +1518,8 @@ fn a_folder_gone_before_its_read_is_left_out() {
     let mut walk = Walk::new("**/*.txt", t.root()).unwrap();
     // The base holds folders only: the first entry comes from the first
     // folder read, and the other two are listed but not read.
-    let first = walk.next().unwrap().unwrap().into_path();
-    let top = first.strip_prefix(t.root()).unwrap().iter().next().unwrap();
+    let first = walk.next().unwrap().unwrap();
+    let top = first.relative().split('/').next().unwrap();
     let others: Vec<_> = ["a", "b", "d"].into_iter().filter(|&d| top != d).collect();
     fs::remove_dir_all(t.root().join(others[0])).unwrap();
     fs::remove_dir_all(t.root().join(others[1])).unwrap();

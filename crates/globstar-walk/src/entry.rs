@@ -2,12 +2,13 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// An entry [`Walk`](crate::Walk) yielded: its absolute path, the
-/// [`FileType`](std::fs::FileType) the listing gave, and its depth below
-/// `base`.
+/// An entry [`Walk`](crate::Walk) yielded: its absolute path, its path
+/// below `base`, the [`FileType`](std::fs::FileType) the listing gave,
+/// and its depth below `base`.
 #[derive(Debug, Clone)]
 pub struct DirEntry {
     pub(crate) path: PathBuf,
+    pub(crate) relative: Box<str>,
     pub(crate) file_type: std::fs::FileType,
     pub(crate) is_dir: bool,
     pub(crate) depth: usize,
@@ -24,6 +25,13 @@ impl DirEntry {
     /// The entry's absolute path, owned.
     pub fn into_path(self) -> PathBuf {
         self.path
+    }
+
+    /// The entry's path below `base`, `/`-separated on every platform:
+    /// the text the patterns matched (`src/a.ts`). It never starts with
+    /// `./` or `../`, since no walked path leaves `base`.
+    pub fn relative(&self) -> &str {
+        &self.relative
     }
 
     /// The last component of the path; the whole path when it has none
