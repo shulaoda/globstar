@@ -43,9 +43,10 @@ export interface GlobOptions {
   followSymlinks?: boolean | undefined;
   /**
    * Extra patterns to exclude (in addition to any `!`-prefixed
-   * entries). A bare string means a one-element list. An entry may not
-   * start with `!` (it would ignore everything else): that is an
-   * `InvalidPattern` error.
+   * entries). What an entry matches is left out as if it were not
+   * there: a folder with everything inside it, unread. A bare string
+   * means a one-element list. An entry may not start with `!` (it would
+   * ignore everything else): that is an `InvalidPattern` error.
    */
   ignore?: string | readonly string[] | undefined;
 }
@@ -71,8 +72,8 @@ export interface GlobOptions {
  * Output is always **absolute file paths** rooted at the resolved
  * `cwd`. Directory matches aren't emitted, nor FIFOs, sockets or devices;
  * a pattern or `ignore` entry that ends in `/` matches folders only, and
- * an `ignore` entry that ends in `/` or `/**` prunes the folder before it
- * is read (`ignore: ["node_modules/**"]`). Callers wanting paths
+ * a folder an `ignore` entry matches is skipped unread with everything
+ * inside it (`ignore: ["node_modules"]`). Callers wanting paths
  * relative to `cwd` should `path.relative(cwd, p)` at their boundary.
  * Errors reject the returned Promise with a {@link WalkError} (never
  * silent); wrongly-typed patterns or options reject it with a

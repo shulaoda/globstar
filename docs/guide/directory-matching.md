@@ -150,7 +150,7 @@ With `dot: false`, a folder can always hold a name that starts with `.`, which n
 | `**/node_modules/**` | `node_modules` | `dot: false` | `Descend`    |
 | `dist/**`            | `dist`         | `dot: false` | `Descend`    |
 
-The globstar walkers use the `dot` you give them, and they also skip a folder that an exclude ending in `/` or `/**` matches, under either setting.
+The globstar walkers use the `dot` you give them, and they also skip a folder that an exclude matches with or without its `/` (`dist`, `dist/`, `dist/*`, `dist/**`), under either setting.
 
 ### A folder and its trailing `/`
 

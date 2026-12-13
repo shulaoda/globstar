@@ -64,7 +64,7 @@ A `cwd` that does not exist, or that is a file, is an error. You never get an em
 
 ## Leave files out
 
-Start a pattern with `!` to leave out what it matches. The `ignore` option does the same thing.
+Start a pattern with `!` to leave out what it matches. The `ignore` option does the same thing. The walk then goes on as if what you left out were not there.
 
 ::: code-group
 
@@ -98,11 +98,12 @@ let walk = Walk::new("src/**/*.ts", opts)?;
 | `**/*.js` `!dist`              | `node_modules/a/index.js`                                                   |
 | `**/*.js` `!**/node_modules`   | `dist/index.js`                                                             |
 
-Three rules:
+Four rules:
 
-- **A folder you leave out takes everything inside it with it**, and the walker never reads it. `!dist` leaves out `dist/index.js`, though the pattern `dist` does not match that file.
-- **Leaving out always wins.** The order of the list does not matter, and no pattern brings back a file that a `!` pattern left out. This is unlike `.gitignore`, where a later `!` rule can.
+- **A folder you leave out takes everything inside it with it**, and the walker never reads it. `!dist` leaves out `dist/index.js`, though the pattern `dist` does not match that file. `!dist/`, `!dist/*` and `!dist/**` leave out the folder `dist` the same way, since `*` and `**` can also match nothing.
+- **Leaving out always wins.** The order of the list does not matter, and no pattern brings back a file that a `!` pattern left out, not even one that writes the file out: `dist/index.js` with `!dist` returns nothing. This is unlike `.gitignore`, where a later `!` rule can.
 - **A `!` pattern that ends in `/` matches folders only.** `!**/build/` leaves out every folder named `build`, but not a file named `build`.
+- **A `!` pattern starts at `cwd`, like every pattern.** `!dist` leaves out the `dist` at the top only, and `!**/dist` every one. In a `.gitignore`, a line without a `/` works at any depth.
 
 ## Hidden files
 
@@ -132,6 +133,8 @@ A pattern that starts with `**` or a wildcard reads from the top. `**/*.ts` read
 **Links.** Symbolic links are followed, and a link that leads back to a folder above it is not followed again, so a loop ends. A folder that several links lead to is read once for each link, though, so a tree with many such links can take very long.
 
 With `followSymlinks: false` (in Rust, `follow_links: false`), a link is returned as itself when it matches, and the walk does not go into it. A link on a path that a pattern writes out is still followed: `dist/**` reads the folder that `dist` points to, and `node_modules/foo/dist/**` goes through the link `node_modules/foo`, as in a pnpm project. Use `false` on folders you do not control, such as a cloned repository or an unpacked archive: only the links your patterns name are followed, and those can still lead out of the folder.
+
+Every pattern, the ones that leave out included, matches the path the walk took, with the link's own name in it, and never the place the link points to. `!**/dist` leaves out a link named `dist` wherever it points, and `out/dist/a.js` below a link `out`, but not `d2/a.js` below a link `d2` to a folder named `dist`.
 
 **Special files.** Pipes, sockets and devices are never returned.
 

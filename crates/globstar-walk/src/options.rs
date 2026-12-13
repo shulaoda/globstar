@@ -50,8 +50,8 @@ pub struct WalkOptions {
     /// by a link during the walk.
     pub follow_links: bool,
 
-    /// Entries matching any of these are skipped, and folders pruned;
-    /// default empty.
+    /// Entries matching any of these are skipped as if they were not
+    /// there, a folder with everything below it, unread; default empty.
     pub ignore: Vec<String>,
 }
 

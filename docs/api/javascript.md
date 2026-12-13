@@ -164,13 +164,13 @@ const files = await glob(["src/**/*.ts", "!**/*.test.ts"], { cwd: "app" });
 
 ### Options
 
-| Option            | Type                 | Default | What it does                                                                           |
-| ----------------- | -------------------- | ------- | -------------------------------------------------------------------------------------- |
-| `cwd`             | `string`             | `"."`   | The folder to walk. Patterns are relative to it.                                       |
-| `dot`             | `boolean`            | `false` | Lets wildcards match names that start with `.`.                                        |
-| `caseInsensitive` | `boolean`            | `false` | Makes the ASCII letters match in either case.                                          |
-| `followSymlinks`  | `boolean`            | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one. |
-| `ignore`          | `string \| string[]` | `[]`    | More patterns to leave out, the same as `!` patterns. An entry cannot start with `!`.  |
+| Option            | Type                 | Default | What it does                                                                                                               |
+| ----------------- | -------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `cwd`             | `string`             | `"."`   | The folder to walk. Patterns are relative to it.                                                                           |
+| `dot`             | `boolean`            | `false` | Lets wildcards match names that start with `.`.                                                                            |
+| `caseInsensitive` | `boolean`            | `false` | Makes the ASCII letters match in either case.                                                                              |
+| `followSymlinks`  | `boolean`            | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                                     |
+| `ignore`          | `string \| string[]` | `[]`    | More patterns to leave out, the same as `!` patterns; a folder goes with everything in it. An entry cannot start with `!`. |
 
 Options are checked as in the matcher: an unknown option or a value of the wrong type is a `TypeError`.
 
