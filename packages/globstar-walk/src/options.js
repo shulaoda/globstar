@@ -46,19 +46,30 @@ export function normalizeOptions(input) {
 }
 
 export function normalizePattern(raw) {
-  if (raw.startsWith("/")) return { refused: "cannot start with `/`" };
+  if (raw.startsWith("/")) return { refused: "LeadingSlash", at: 0 };
   const segs = [];
+  let at = 0;
   for (const seg of raw.split("/")) {
     if (seg === "..") {
       const name = segs.pop();
-      if (name === undefined) return { refused: "cannot go above `cwd`" };
-      if (/[*?[\]{}\\]/.test(name)) return { refused: "`..` must follow a name without wildcards" };
+      if (name === undefined) return { refused: "AboveBase", at };
+      if (/[*?[\]{}\\]/.test(name)) return { refused: "DotDotAfterWildcard", at };
     } else if (seg !== "" && seg !== ".") {
       segs.push(seg);
     }
+    at += seg.length + 1;
   }
   if (segs.length === 0) return raw === "" ? { body: "" } : null;
   const trailingSlash = raw.endsWith("/") || raw.endsWith("/.") || raw.endsWith("/..");
   const body = segs.join("/") + (trailingSlash ? "/" : "");
   return { body: body.startsWith("!") ? "\\" + body : body };
+}
+
+export function splitBangs(raw) {
+  let bangs = 0;
+  while (bangs < raw.length && raw.charCodeAt(bangs) === 0x21) bangs++;
+  const n = normalizePattern(raw.slice(bangs));
+  if (n === null) return null;
+  if (n.refused) return { bangs, refused: n.refused, at: bangs + n.at };
+  return { bangs, body: n.body };
 }

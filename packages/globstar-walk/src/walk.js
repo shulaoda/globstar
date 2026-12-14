@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { compileMatcher, DirMatch, GlobError, MAX_PATTERN_LEN } from "@globstar/core";
 import { WalkError } from "./error.js";
-import { normalizeOptions, normalizePattern, typeName } from "./options.js";
+import { normalizeOptions, normalizePattern, splitBangs, typeName } from "./options.js";
 
 const WINDOWS = process.platform === "win32";
 
@@ -82,11 +82,12 @@ function prepare(patterns, optsInput) {
       throw new TypeError(`pattern must be a string, got ${typeName(raw)}`);
     }
     checkLength(raw);
-    const bangs = /^!*/.exec(raw)[0].length;
-    const n = normalizePattern(raw.slice(bangs));
-    if (n === null) continue;
-    if (n.refused) throw new WalkError("InvalidPattern", { pattern: raw, reason: n.refused });
-    (bangs & 1 ? negatives : positives).push({ raw, body: n.body });
+    const split = splitBangs(raw);
+    if (split === null) continue;
+    if (split.refused) {
+      throw new WalkError("InvalidPattern", { pattern: raw, reason: REFUSED[split.refused] });
+    }
+    (split.bangs & 1 ? negatives : positives).push({ raw, body: split.body });
   }
 
   for (const raw of opts.ignore) {
@@ -99,7 +100,9 @@ function prepare(patterns, optsInput) {
     }
     const n = normalizePattern(raw);
     if (n === null) continue;
-    if (n.refused) throw new WalkError("InvalidPattern", { pattern: raw, reason: n.refused });
+    if (n.refused) {
+      throw new WalkError("InvalidPattern", { pattern: raw, reason: REFUSED[n.refused] });
+    }
     negatives.push({ raw, body: n.body });
   }
 
@@ -339,6 +342,12 @@ function compileUnion(patterns, opts) {
     throw new WalkError("InvalidPattern", { pattern: raw, reason, cause: e });
   }
 }
+
+const REFUSED = {
+  LeadingSlash: "cannot start with `/`",
+  AboveBase: "cannot go above `cwd`",
+  DotDotAfterWildcard: "`..` must follow a name without wildcards",
+};
 
 function checkLength(raw) {
   if (raw.length <= MAX_PATTERN_LEN / 3) return;
