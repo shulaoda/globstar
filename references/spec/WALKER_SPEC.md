@@ -307,6 +307,8 @@ A link that is read through is typed by `stat`, with three outcomes:
 | *finds nothing there*: it fails with ENOENT, ENOTDIR, ELOOP or EINVAL | is dangling or looping, and is skipped   |
 | fails in any other way, such as EACCES                                | raises `Io`, which names the link (§9.3) |
 
+On Windows, a target whose name cannot exist (ERROR_INVALID_NAME, ERROR_BAD_PATHNAME) counts as ENOENT.
+
 A link that could neither be returned nor lead to a file is skipped without a `stat`. Its target is never looked at, so it raises no error. This is a link whose relative path `positive` does not match, and that the walk would not enter as a directory either:
 
 - nothing can match below it: `may_match_below` of `positive.match_dir` is false there (GLOB_SPEC §15);
