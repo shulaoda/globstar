@@ -65,7 +65,7 @@ interface GlobstarOptions {
 | `dot`             | `true`  | When `false`, `*`, `?`, `[!…]` and `**` do not match a `.` at the start of a name.      |
 | `caseInsensitive` | `false` | When `true`, the ASCII letters match in either case. Other characters must be the same. |
 
-See [Matching paths](../guide/matching.md#options). An option set to `undefined` keeps its default. An unknown option (`nocase`) or a value that is not a boolean (`"false"`) throws a `TypeError`, so a typo never goes unnoticed.
+See [Matching paths](../guide/matching.md#options). An option set to `undefined` keeps its default. An unknown option (`nocase`), a value that is not a boolean (`"false"`), or options that are not an object (`5`) throw a `TypeError`, so a typo never goes unnoticed.
 
 ### `escape(text)`
 
@@ -138,6 +138,7 @@ Thrown when a pattern does not compile.
 
 | Field     | Type     | Set for                                                                                                            |
 | --------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| `name`    | `string` | every error: `"GlobError"`                                                                                         |
 | `kind`    | `string` | every error: `"UnterminatedClass"`, `"InvalidRange"`, …                                                            |
 | `message` | `string` | every error                                                                                                        |
 | `at`      | `number` | `UnterminatedClass`, `UnterminatedBrace`, `InvalidRange` and `EscapedSeparator`: the byte where the problem starts |
@@ -157,7 +158,7 @@ try {
 }
 ```
 
-`JSON.stringify(err)` keeps the kind, the message and the fields. [Errors and limits](../guide/errors.md) lists every kind with an example. The limits are exported as `MAX_PATTERN_LEN` (65,536) and `MAX_BRACE_NESTING` (32).
+`JSON.stringify(err)` keeps the name, the kind, the message and the fields. [Errors and limits](../guide/errors.md) lists every kind with an example. The limits are exported as `MAX_PATTERN_LEN` (65,536) and `MAX_BRACE_NESTING` (32).
 
 ## `@globstar/walk` {#globstar-walk}
 
@@ -206,6 +207,7 @@ Thrown by `globSync`, and the reason `glob` rejects.
 
 | Field     | Set for            | What it holds                                                                                                                    |
 | --------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `name`    | every error        | `"WalkError"`                                                                                                                    |
 | `kind`    | every error        | `"InvalidPattern"` or `"Io"`                                                                                                     |
 | `pattern` | `"InvalidPattern"` | the pattern as you wrote it; one over the size limit is cut to its first 64 characters and `…`                                   |
 | `reason`  | `"InvalidPattern"` | what is wrong with it                                                                                                            |
@@ -223,4 +225,4 @@ try {
 
 When the walker changed a pattern before reading it, such as `./src/[a`, `reason` ends with `(read as 'src/[a')`, and the `at` of the `GlobError` in `cause` counts in that text.
 
-`JSON.stringify(err)` keeps the kind, the message and the fields, without `cause`.
+`JSON.stringify(err)` keeps the name, the kind, the message and the fields, without `cause`.
