@@ -530,17 +530,15 @@ async function fuzzTree(k) {
     stats.trees++;
     // Every route to the locked folder: a link may reach it too.
     const lockReal = lockAbs && fs.realpathSync(lockAbs);
+    const reachesLock = (rel) => {
+      try {
+        return lockReal !== null && fs.realpathSync(path.join(root, rel)) === lockReal;
+      } catch {
+        return false;
+      }
+    };
     const routes = (nodes) =>
-      nodes
-        .filter((n) => lockReal && n.kind === "dir")
-        .filter((n) => {
-          try {
-            return fs.realpathSync(path.join(root, n.rel)) === lockReal;
-          } catch {
-            return false;
-          }
-        })
-        .map((n) => n.rel);
+      nodes.filter((n) => n.kind === "dir" && reachesLock(n.rel)).map((n) => n.rel);
     const rust = runRust(root, cases);
     if (rust.crash) {
       report("rust-crash", k, t, cases[0], rust.crash);
@@ -585,20 +583,29 @@ async function fuzzTree(k) {
       const all = open.get(key);
       const want = select(rule, nodes);
       const wantOpen = select(rule, all);
-      const tops = routes(nodes);
+      const prefixes = (m) => (m ? m.staticPrefixes().map((b) => Buffer.from(b).toString()) : []);
+      const heads = prefixes(rule.positive);
+      // §7.3: a seed opens the path its pattern spells, so on a
+      // case-insensitive filesystem it can reach the locked folder by a
+      // spelling that no listing holds.
+      const steps = heads.flatMap((p) =>
+        p.split("/").map((_, i, s) => s.slice(0, i + 1).join("/")),
+      );
+      const tops = [...routes(nodes), ...steps.filter((p) => p && reachesLock(p))];
       const unreadable = prune(rule, nodes)
         .filter((n) => n.unreadable)
         .map((n) => n.rel);
-      const seen = new Set(open.get("follow").map((n) => n.rel));
-      const seenFolded = new Set(open.get("follow").map((n) => fold(n.rel)));
+      // Every spelling the tree holds: the followed view, and this walk's
+      // own, where a link that leads nowhere is still a file.
+      const spelled = [...open.get("follow"), ...all].map((n) => n.rel);
+      const seen = new Set(spelled);
+      const seenFolded = new Set(spelled.map(fold));
       // §7.3 and §9.4: past the locked folder a seed may find what a walk
       // does not, and a spelling in another case may come back as written.
       const extraOk = (rel) =>
         below(rel, tops) || (caseInsensitiveFs && !seen.has(rel) && seenFolded.has(fold(rel)));
       // §7.3: under caseInsensitive, a file that no static prefix
       // reaches byte for byte may be missing.
-      const prefixes = (m) => (m ? m.staticPrefixes().map((b) => Buffer.from(b).toString()) : []);
-      const heads = prefixes(rule.positive);
       const reachable = (f) => heads.some((p) => p === "" || f === p || f.startsWith(p + "/"));
       const missOk = (f) => c.ci && !reachable(f);
       const errorDue =
