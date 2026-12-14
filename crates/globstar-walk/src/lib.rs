@@ -345,21 +345,18 @@ impl Rules {
         let name = entry.file_name();
         let file_type = match entry.file_type() {
             Ok(t) => t,
-            // Gone since the listing, on a file system that types by `lstat`.
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(source) => return Err(fail(source)),
         };
         let listed = Listed {
             name: &name,
             file_type,
-            // Free on Windows: `FindFirstFileW` filled it in.
             #[cfg(windows)]
             metadata: entry.metadata().map_err(fail)?,
         };
         Ok(self.judge(frame, listed, rel, children))
     }
 
-    // WALKER_SPEC §6.1.
     fn judge(
         &self,
         frame: &Frame,
@@ -379,11 +376,9 @@ impl Rules {
         }
         rel.extend_from_slice(text.as_bytes());
 
-        // Before any stat: an ignored symlink costs no resolution.
         if self.ignore.as_ref().is_some_and(|ig| ig.is_match(rel)) {
             return None;
         }
-        // A dangling or looping link stays a link, yielded like a file.
         let target = if file_type.is_symlink()
             && (self.follow_links || self.named.as_ref().is_some_and(|n| n.is_match(rel)))
         {
@@ -392,7 +387,6 @@ impl Rules {
             None
         };
         let typed = target.as_ref().map_or(file_type, fs::Metadata::file_type);
-        // FIFOs, sockets and devices (WALKER_SPEC §6.1).
         if !typed.is_dir() && !typed.is_file() && !typed.is_symlink() {
             return None;
         }
@@ -407,7 +401,6 @@ impl Rules {
                 metadata: listed.metadata,
             });
         }
-        // `d/`, `d/*` and `d/**` prune the folder too (WALKER_SPEC §3.2).
         if let Some(ignore) = &self.ignore {
             rel.push(b'/');
             let ignored = ignore.is_match(rel);
@@ -421,8 +414,6 @@ impl Rules {
         }
         let path = join(&frame.absolute, name);
         let mut links = frame.links.clone();
-        // A `(dev, ino)` hit is confirmed by canonical path: some file
-        // systems reuse inode numbers.
         #[cfg(unix)]
         if let Some(target) = &target {
             use std::os::unix::fs::MetadataExt;
@@ -439,7 +430,6 @@ impl Rules {
                 path: path.clone(),
             });
         }
-        // Windows has no cheap identity in a `stat`.
         #[cfg(not(unix))]
         if target.is_some() {
             let canonical = fs::canonicalize(&path).ok()?;
@@ -493,7 +483,6 @@ impl Iterator for Walk {
                         first_child: self.stack.len(),
                     });
                 }
-                // Removed or made a file since its parent listed it.
                 Err(e)
                     if matches!(
                         e.kind(),
