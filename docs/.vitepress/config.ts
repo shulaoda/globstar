@@ -14,7 +14,7 @@ const SIDEBAR = [
     text: "Writing patterns",
     items: [
       { text: "Pattern basics", link: "/guide/syntax" },
-      { text: "The ** wildcard", link: "/guide/globstar" },
+      { text: "Recursive wildcard", link: "/guide/globstar" },
       { text: "Character classes", link: "/guide/character-classes" },
       { text: "Braces", link: "/guide/braces" },
     ],

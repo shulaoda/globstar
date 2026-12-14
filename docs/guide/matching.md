@@ -116,7 +116,7 @@ Each `/` in a pattern matches exactly one `/`. Paths with `//` are not cleaned u
 | `a//b`        | `a//b`         |   ✓    |
 | `src/**/*.ts` | `src//main.ts` |   ✓    |
 
-The exception is a `/` next to a `**`, which takes a run of them; see [The `**` wildcard](./globstar.md#several-in-a-row).
+The exception is a `/` next to a `**`, which takes a run of them; see [Recursive wildcard](./globstar.md#several-in-a-row).
 
 ### A `/` at the end
 

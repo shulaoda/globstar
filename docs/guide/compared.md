@@ -26,7 +26,7 @@ In globstar:
 
 The matcher defaults to `dot: true`, and the walkers default to `dot: false`. Case folding covers ASCII letters only. See [Matching paths](./matching.md#options).
 
-## The `**` wildcard
+## Recursive wildcard
 
 | Behavior                               | globstar        | Bash                 | picomatch                     | globset                        | fast-glob (npm)                    | fast-glob (crate) | doublestar               |
 | -------------------------------------- | --------------- | -------------------- | ----------------------------- | ------------------------------ | ---------------------------------- | ----------------- | ------------------------ |
@@ -49,7 +49,7 @@ In globstar:
 | `{**}`        | `{a/b}`        | ✗      | same reason: `*` does not cross `/`                   |
 | `**/*.ts`     | `/a/b.ts`      | ✓      | a leading `**/` also accepts absolute paths           |
 
-A brace means "any one of these". globstar judges each `**` as if the brace were already expanded, so the text around it in the expansion decides whether it is a real `**`. To match a directory and everything below it, write `{a,a/**}`. See [The `**` wildcard](./globstar.md) and [Braces](./braces.md).
+A brace means "any one of these". globstar judges each `**` as if the brace were already expanded, so the text around it in the expansion decides whether it is a real `**`. To match a directory and everything below it, write `{a,a/**}`. See [Recursive wildcard](./globstar.md) and [Braces](./braces.md).
 
 ## Character classes
 

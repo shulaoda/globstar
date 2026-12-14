@@ -1,4 +1,4 @@
-# The `**` wildcard
+# Recursive wildcard
 
 `**` matches any number of folders, even none. It is the only wildcard that crosses a `/`.
 
