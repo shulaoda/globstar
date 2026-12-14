@@ -764,7 +764,8 @@ fn walker_seed_surfaces_permission_error() {
 }
 
 // A link whose target cannot be checked is an Io error where the link could
-// be returned or entered, and is skipped elsewhere.
+// be returned or entered, and is skipped elsewhere: a folder ignored by
+// `src/x.js/` is not entered.
 #[cfg(unix)]
 #[test]
 fn walker_reports_a_link_it_cannot_check() {
@@ -780,18 +781,33 @@ fn walker_reports_a_link_it_cannot_check() {
         return;
     }
 
-    let walk = |pattern| Walk::new(pattern, t.root()).unwrap().collect::<Vec<_>>();
-    let wanted = walk("src/*.js");
-    let other = walk("src/*.ts");
+    let walk = |pattern, ignore: &[&str]| {
+        let options = WalkOptions {
+            cwd: t.root().into(),
+            ignore: ignore.iter().map(|s| s.to_string()).collect(),
+            ..WalkOptions::default()
+        };
+        Walk::new(pattern, options).unwrap().collect::<Vec<_>>()
+    };
+    let wanted = walk("src/*.js", &[]);
+    let as_file = walk("src/*", &["src/x.js/"]);
+    let other = walk("src/*.ts", &[]);
+    let below = walk("src/**/*.ts", &["src/x.js/"]);
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(
-        matches!(wanted.as_slice(), [Err(WalkError::Io { path, .. })] if path.ends_with("src/x.js")),
-        "{wanted:?}"
-    );
-    assert!(
-        matches!(other.as_slice(), [Ok(entry)] if entry.relative() == "src/b.ts"),
-        "{other:?}"
-    );
+    for results in [&wanted, &as_file] {
+        assert!(
+            results.iter().any(
+                |r| matches!(r, Err(WalkError::Io { path, .. }) if path.ends_with("src/x.js"))
+            ),
+            "{results:?}"
+        );
+    }
+    for results in [&other, &below] {
+        assert!(
+            matches!(results.as_slice(), [Ok(entry)] if entry.relative() == "src/b.ts"),
+            "{results:?}"
+        );
+    }
 }
 
 // A folder that can be listed but not entered gives its names, one that

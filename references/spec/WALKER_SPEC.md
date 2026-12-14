@@ -307,7 +307,10 @@ A link that is read through is typed by `stat`, with three outcomes:
 | *finds nothing there*: it fails with ENOENT, ENOTDIR, ELOOP or EINVAL | is dangling or looping, and is skipped   |
 | fails in any other way, such as EACCES                                | raises `Io`, which names the link (§9.3) |
 
-A link that could neither be returned nor lead to a file is skipped without a `stat`. Its target is never looked at, so it raises no error. This is a link whose relative path `positive` does not match, and below which nothing can match: `may_match_below` of `positive.match_dir` is false there (GLOB_SPEC §15).
+A link that could neither be returned nor lead to a file is skipped without a `stat`. Its target is never looked at, so it raises no error. This is a link whose relative path `positive` does not match, and that the walk would not enter as a directory either:
+
+- nothing can match below it: `may_match_below` of `positive.match_dir` is false there (GLOB_SPEC §15);
+- or `ignore` matches its relative path followed by `/` (§3.2).
 
 *Remark.* Any failure but "nothing there" is raised because the target may be a file the walk should return.
 
@@ -342,7 +345,7 @@ A walk from `cwd` starts with the frame of `cwd` alone. The walker starts with t
 Each entry of a frame's listing is judged by the steps below, in order. The entry's relative path is the frame's, then a `/` unless the frame's is empty, then the entry's name.
 
 1. **Name.** An entry whose name is not valid UTF-8 is skipped, because no string names it. The test is made on the name's bytes. A lossy decoding puts U+FFFD in place of the bad bytes, and the string it gives can be the name of another entry of the directory. No entry is judged under the name of another. On Windows the same holds for a name with a lone surrogate.
-2. **Ignore.** An entry whose relative path `ignore` matches is skipped (§3.2). This comes before any `stat`, so such a link is never resolved. A link that `ignore` matches only with the `/` after its path is resolved first, in step 3, since only its target can make it a directory.
+2. **Ignore.** An entry whose relative path `ignore` matches is skipped (§3.2). This comes before any `stat`, so such a link is never resolved. A link that `ignore` matches only with the `/` after its path goes on to step 3, since only its target can make it a directory. There it is resolved only when `positive` matches its relative path (§5.3).
 3. **Link.** A link that is read through (§5.1) is resolved as §5.3 says: it is skipped, or it raises `Io`, or it takes its target's type. Any other link stays a link.
 4. **Special file.** A special file is skipped (§8.1).
 5. **File.** A file, or a link that step 3 left a link, is returned when `positive` matches its relative path.

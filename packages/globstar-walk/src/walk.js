@@ -224,7 +224,13 @@ function processDirents(ctx, dirents, frame, results, descend) {
 
     let target = null;
     if (dirent.isSymbolicLink() && (followSymlinks || named?.match(childRel))) {
-      if (!matcher.match(childRel) && !DirMatch.mayMatchBelow(matcher.matchDir(childRel))) continue;
+      if (
+        !matcher.match(childRel) &&
+        (!DirMatch.mayMatchBelow(matcher.matchDir(childRel)) ||
+          (ignore !== null && ignore.match(childRel + "/")))
+      ) {
+        continue;
+      }
       try {
         target = fs.statSync(absHead + name);
       } catch (cause) {

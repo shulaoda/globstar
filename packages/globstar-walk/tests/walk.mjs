@@ -139,7 +139,15 @@ await check("a link whose target cannot be checked", async () => {
     if (rootUser) return "the locked folder stays readable (root, or Windows)";
     const atLink = (e) => isIo(e) && e.path === path.join(root, "src/x.js");
     await throwsBoth(["src/*.js"], { cwd: root }, atLink, "could be returned");
+    await throwsBoth(["src/*"], { cwd: root, ignore: ["src/x.js/"] }, atLink, "could be a file");
     await expectBoth(root, ["src/*.ts"], {}, ["src/b.ts"], "could not");
+    await expectBoth(
+      root,
+      ["src/**/*.ts"],
+      { ignore: ["src/x.js/"] },
+      ["src/b.ts"],
+      "ignored as a folder",
+    );
   } finally {
     fs.chmodSync(locked, 0o755);
   }

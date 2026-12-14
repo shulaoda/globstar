@@ -74,7 +74,8 @@ if the name is not valid UTF-8:                        skip
 rel ← frame.relative, "/", name
 if ignore matches rel:                                 skip      (before any stat)
 if the entry is a link and (follow_symlinks or named matches rel):
-    if not matcher matches rel and not matcher.match_dir(rel).may_match_below:
+    if not matcher matches rel and (not matcher.match_dir(rel).may_match_below
+                                    or ignore matches rel · "/"):
                                                        skip      (before its stat)
     type ← stat(frame / name)
     if stat finds nothing there:                       skip      (dangling or looping)

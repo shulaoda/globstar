@@ -363,6 +363,16 @@ impl Rules {
         self.judge(frame, listed, rel, children)
     }
 
+    fn ignores_dir(&self, rel: &mut Vec<u8>) -> bool {
+        let Some(ignore) = &self.ignore else {
+            return false;
+        };
+        rel.push(b'/');
+        let ignored = ignore.is_match(rel);
+        rel.pop();
+        ignored
+    }
+
     fn judge(
         &self,
         frame: &Frame,
@@ -390,7 +400,9 @@ impl Rules {
         let target = if file_type.is_symlink()
             && (self.follow_symlinks || self.named.as_ref().is_some_and(|n| n.is_match(rel)))
         {
-            if !self.matcher.is_match(rel) && !self.matcher.match_dir(rel).may_match_below() {
+            if !self.matcher.is_match(rel)
+                && (!self.matcher.match_dir(rel).may_match_below() || self.ignores_dir(rel))
+            {
                 return Ok(None);
             }
             match fs::metadata(join(&frame.absolute, name)) {
@@ -421,15 +433,7 @@ impl Rules {
                 metadata: listed.metadata,
             }));
         }
-        if let Some(ignore) = &self.ignore {
-            rel.push(b'/');
-            let ignored = ignore.is_match(rel);
-            rel.pop();
-            if ignored {
-                return Ok(None);
-            }
-        }
-        if !self.matcher.match_dir(rel).may_match_below() {
+        if self.ignores_dir(rel) || !self.matcher.match_dir(rel).may_match_below() {
             return Ok(None);
         }
         let path = join(&frame.absolute, name);
