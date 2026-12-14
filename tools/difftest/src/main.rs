@@ -121,8 +121,8 @@ fn handle(line: &str) -> String {
     }
 }
 
-/// A walk's items in yield order, each after a tab: `F:` a file, `D:` a
-/// folder, `io:` an I/O error, then the path below the base with `/`
+/// A walk's items in yield order, each after a tab: `F:` a file, `io:` an
+/// I/O error, then the path below the base with `/`
 /// separators; `pat:<pattern>` when a pattern or ignore entry fails.
 fn walk(cols: &[&str]) -> String {
     let bad = || "err:BadRequest".to_string();

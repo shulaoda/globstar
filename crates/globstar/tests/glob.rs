@@ -51,7 +51,7 @@ fn within(start: Timed, bound_ms: u64, what: &str) {
 }
 
 #[test]
-fn large_shapes_stay_on_segment_engine() {
+fn large_shapes_match() {
     let names: Vec<String> = (0..500).map(|i| format!("a{i}")).collect();
     let wide = format!("{{{}}}/**", names.join(","));
     let deep = (0..120)

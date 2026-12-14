@@ -231,7 +231,7 @@ function snapshot(root, reads) {
           links = links.concat(real);
         }
         stack.push({ abs, rel, links, node });
-      } else if (typed.isFile() || typed.isSymbolicLink()) {
+      } else if (typed.isFile()) {
         nodes.push({ rel, kind: "file" });
       }
     }

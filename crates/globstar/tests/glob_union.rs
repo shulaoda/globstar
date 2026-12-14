@@ -390,8 +390,7 @@ fn members_that_differ_in_one_segment_match_as_the_members_do() {
 
 // Groups of 2, 3, 5 and 10 corpus patterns against the OR of their
 // members, on 50 paths spread over the corpus; the picks are
-// deterministic, so a failure reproduces. A refused group is skipped, and
-// at most a tenth may be.
+// deterministic, so a failure reproduces.
 #[test]
 fn corpus_differential_vs_or_oracle() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/corpus");
@@ -454,14 +453,10 @@ fn corpus_differential_vs_or_oracle() {
         a
     };
 
-    let mut checks = 0usize;
     for &size in &[2usize, 3, 5, 10] {
         for _ in 0..50 {
             let group = pick(size, &valid);
-            let u = match Glob::union(group.iter()) {
-                Ok(g) => g,
-                Err(_) => continue,
-            };
+            let u = Glob::union(group.iter()).unwrap();
             let group_refs: Vec<&str> = group.iter().map(|s| s.as_str()).collect();
             for path in &paths {
                 let a = u.is_match(path.as_bytes());
@@ -470,11 +465,9 @@ fn corpus_differential_vs_or_oracle() {
                     a, b,
                     "size={size} group={group:?} path={path:?} u={a} oracle={b}"
                 );
-                checks += 1;
             }
         }
     }
-    assert!(checks >= 9_000, "too many groups refused: {checks} checks");
 }
 
 fn big_union(n: usize) -> Vec<String> {

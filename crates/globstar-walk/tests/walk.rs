@@ -929,7 +929,7 @@ fn walker_normalizes_dot_and_doubleslash_patterns() {
     assert!(got.is_empty(), "`.` must not emit the base itself: {got:?}");
 }
 
-// WALKER_SPEC §6.2.
+// WALKER_SPEC §7.
 #[test]
 fn walker_seed_order_is_forward() {
     let t = TmpTree::new("seed_order", &["sa/1.txt", "sbb/2.txt", "sc/3.txt"]);
