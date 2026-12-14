@@ -122,8 +122,7 @@ interface Member {
 }
 
 // The lines as @globstar/walk reads them (WALKER_SPEC §4): a line that starts with
-// `!` excludes; the others select files, except the ones that end in `/`,
-// which name folders only.
+// `!` excludes, and the others select.
 const compiled = computed(() => {
   const select: Member[] = [];
   const exclude: Member[] = [];
@@ -147,9 +146,7 @@ const compiled = computed(() => {
         );
   let group = select;
   try {
-    let selector = build(select);
-    const files = select.filter((m) => !m.body.endsWith("/"));
-    if (files.length < select.length) selector = build(files);
+    const selector = build(select);
     group = exclude;
     const excluder = build(exclude);
     return { selector, excluder, lines: select.length + exclude.length, problem: null };
@@ -421,8 +418,7 @@ async function copyLink() {
         </div>
 
         <p v-else-if="compiled.lines > 0 && compiled.selector === null" class="pg-info">
-          No line selects files. Add one that does not start with <code>!</code> or end in
-          <code>/</code>.
+          No line selects files. Add one that does not start with <code>!</code>.
         </p>
       </section>
 
