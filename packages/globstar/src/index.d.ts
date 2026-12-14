@@ -153,7 +153,7 @@ export function compileMatcher(
 
 /**
  * The pattern that matches `text` as written: a `\` before each of
- * `* ? [ ] { } , \` and before a `!` at the start (GLOB_SPEC §4.6).
+ * `* ? [ ] { } , \` and before a `!` at the start (GLOB_SPEC §18).
  * Use it to put a name or folder you did not write into a pattern. On
  * Windows, where `\` is a separator in a path, each `\` becomes `/`, so a
  * native path goes in as it is.
@@ -179,7 +179,7 @@ export interface Split {
 
 /**
  * `pattern` cut where its first segment with a wildcard, a class or a
- * brace starts (GLOB_SPEC §4.7). Braces are not expanded, and a leading
+ * brace starts (GLOB_SPEC §19). Braces are not expanded, and a leading
  * `!` run is read apart. The parts give the pattern back:
  * `(negated ? "!" : "") + escape(prefix) + rest` matches what `pattern`
  * does, so a pattern moves to another folder by joining that folder to
