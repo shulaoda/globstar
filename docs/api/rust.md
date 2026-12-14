@@ -239,7 +239,7 @@ let opts = WalkOptions { dot: true, ..WalkOptions::new("app") };
 | `into_path()` | `PathBuf`              | the same, owned                                                |
 | `relative()`  | `Cow<str>`             | the path below `base`, with `/` on every platform (`src/a.ts`) |
 | `file_name()` | `&OsStr`               | the last part of the path                                      |
-| `file_type()` | `FileType`             | the type the listing gave, links not followed                  |
+| `file_type()` | `FileType`             | its type: a link the walk followed has its target's type       |
 | `depth()`     | `usize`                | how deep it is: the children of `base` are depth 1             |
 | `metadata()`  | `io::Result<Metadata>` | its metadata, links not followed                               |
 
