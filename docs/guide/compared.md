@@ -139,7 +139,7 @@ A `\` in a path counts as a separator only on Windows. `matchDir` tells a walker
 
 ## Summary
 
-Of these tools, picomatch is the closest. globstar is stricter about input (patterns must use `/`), treats directory matching as a first-class operation, and is stricter about syntax errors: an unclosed class or brace is always an error, never silently turned into literal text.
+globstar treats directory matching as a first-class operation, and it is strict about syntax errors: an unclosed class or brace is always an error, never silently turned into literal text.
 
 ---
 

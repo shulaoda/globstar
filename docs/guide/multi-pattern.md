@@ -38,7 +38,7 @@ The matcher says whether a path matches, not which pattern matched it. A pattern
 
 ## `!` in a list {#in-a-list}
 
-A `!` pattern means something different in a walker and in the matcher. This is the one place where the two differ.
+A `!` pattern means something different in a walker and in the matcher.
 
 **In a walker**, a `!` pattern leaves files out, as in most glob tools:
 
@@ -105,12 +105,16 @@ The walkers do exactly this, and one thing more: a folder that `exclude` matches
 | `a/*`               | `a`    | `Descend`    | only the names right inside `a` match     |
 | `a/*` `a/*/**`      | `a`    | `DescendAll` | together they match everything inside `a` |
 
-`staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there:
+`staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there. The starts are bytes (`Uint8Array`), so this example decodes them:
 
 ```js
-const m = compileMatcher(["src/*.ts", "docs/*.md"]);
-m.staticPrefixes(); // ["docs", "src"]
-compileMatcher(["src/*.ts", "**/*.md"]).staticPrefixes(); // [""]
+const starts = (patterns) =>
+  compileMatcher(patterns)
+    .staticPrefixes()
+    .map((start) => new TextDecoder().decode(start));
+
+starts(["src/*.ts", "docs/*.md"]); // ["docs", "src"]
+starts(["src/*.ts", "**/*.md"]); // [""]
 ```
 
 The empty start `""` is the top folder: `**/*.md` can match anywhere.

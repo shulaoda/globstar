@@ -176,7 +176,7 @@ function globSync(patterns: string | Iterable<string>, options?: GlobOptions): s
 const files = await glob(["src/**/*.ts", "!**/*.test.ts"], { cwd: "app" });
 ```
 
-- The result holds files only, as paths relative to `cwd` with `/` (`src/a.ts`), in the order the disk gives them. `absolute: true` returns absolute paths.
+- The result holds files only, as paths relative to `cwd` with `/` (`src/a.ts`), in no fixed order. `absolute: true` returns absolute paths.
 - A pattern that starts with `!` leaves files out; a folder it matches is left out with everything inside it.
 - `glob` reads several folders at once. `globSync` reads one at a time and blocks.
 - An error rejects the promise (`glob`) or throws (`globSync`), and there is no partial result.

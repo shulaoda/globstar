@@ -52,7 +52,7 @@ for entry in Walk::new("src/**/*.ts", "app")? {
 
 - `glob` returns a promise and reads several folders at once. `globSync` reads one folder at a time and returns the list. Both find the same files.
 - The paths are relative to the folder you walk, with `/` on every platform: the text the patterns matched. For absolute paths, pass `absolute: true` in JavaScript, or use `entry.path()` in Rust.
-- The order comes from the disk. Sort the list if you need a fixed order.
+- The order is not fixed. Sort the list if you need one.
 
 ## Choose the folder
 

@@ -212,7 +212,7 @@ for entry in Walk::from_patterns(["src/**/*.ts", "!**/*.test.ts"], "app")? {
 
 - `opts` is a `WalkOptions`, or anything that turns into a folder path (`&str`, `String`, `&Path`, `PathBuf`), which walks that folder with the default options.
 - A pattern that starts with `!` leaves entries out; a folder it matches is left out with everything inside it.
-- Each item is a matching file, with an absolute path under `cwd()` and its path relative to `cwd()`. The order is depth first, a folder's files before its subfolders.
+- Each item is a matching file, with an absolute path under `cwd()` and its path relative to `cwd()`. The order is not fixed; sort the items if you need one.
 - A read error is one `Err` item, and the walk goes on after it. A bad pattern is an error from `new` or `from_patterns`.
 
 [Finding files](../guide/walking.md) explains all of this with examples.
