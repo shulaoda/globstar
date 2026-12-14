@@ -633,6 +633,10 @@ fn leads_nowhere(err: &io::Error) -> bool {
     )
     // `ErrorKind::FilesystemLoop` cannot be named on stable Rust yet.
     || format!("{kind:?}") == "FilesystemLoop"
+    // Windows reports a name that cannot exist as ERROR_INVALID_NAME or
+    // ERROR_BAD_PATHNAME, which std calls InvalidFilename, as it does a name
+    // too long, and libuv calls ENOENT (WALKER_SPEC §5.3).
+    || cfg!(windows) && matches!(err.raw_os_error(), Some(123 | 161))
 }
 
 fn join(dir: &Path, name: &OsStr) -> PathBuf {
