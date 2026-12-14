@@ -383,13 +383,14 @@ impl Rules {
         if self.ignore.as_ref().is_some_and(|ig| ig.is_match(rel)) {
             return None;
         }
-        let path = || join(&frame.absolute, name);
         // A dangling or looping link stays a link, yielded like a file.
-        let reads_through =
-            || self.follow_links || self.named.as_ref().is_some_and(|n| n.is_match(rel));
-        let target = (file_type.is_symlink() && reads_through())
-            .then(|| fs::metadata(path()).ok())
-            .flatten();
+        let target = if file_type.is_symlink()
+            && (self.follow_links || self.named.as_ref().is_some_and(|n| n.is_match(rel)))
+        {
+            fs::metadata(join(&frame.absolute, name)).ok()
+        } else {
+            None
+        };
         let typed = target.as_ref().map_or(file_type, fs::Metadata::file_type);
         // FIFOs, sockets and devices (WALKER_SPEC §6.1).
         if !typed.is_dir() && !typed.is_file() && !typed.is_symlink() {
@@ -398,7 +399,7 @@ impl Rules {
         let depth = frame.depth + 1;
         if !typed.is_dir() {
             return self.matcher.is_match(rel).then(|| DirEntry {
-                path: path(),
+                path: join(&frame.absolute, name),
                 rel_start: self.rel_start,
                 file_type,
                 depth,
@@ -418,7 +419,7 @@ impl Rules {
         if !self.matcher.match_dir(rel).may_match_below() {
             return None;
         }
-        let path = path();
+        let path = join(&frame.absolute, name);
         let mut links = frame.links.clone();
         // A `(dev, ino)` hit is confirmed by canonical path: some file
         // systems reuse inode numbers.
