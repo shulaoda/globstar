@@ -23,12 +23,12 @@ export async function glob(patterns, options) {
         if (failed) return;
         try {
           dirents = listing(frame.absolute, err, dirents);
+          if (dirents !== null) processDirents(ctx, dirents, frame, out, descendShim);
         } catch (e) {
           failed = true;
           reject(e);
           return;
         }
-        if (dirents !== null) processDirents(ctx, dirents, frame, out, descendShim);
         if (pending === 0) resolve(out);
       });
     };
@@ -219,9 +219,13 @@ function processDirents(ctx, dirents, frame, results, descend) {
 
     let target = null;
     if (dirent.isSymbolicLink() && (followSymlinks || named?.match(childRel))) {
+      if (!matcher.match(childRel) && !DirMatch.mayMatchBelow(matcher.matchDir(childRel))) continue;
       try {
         target = fs.statSync(absHead + name);
-      } catch {}
+      } catch (cause) {
+        if (leadsNowhere(cause)) continue;
+        throw new WalkError("Io", { path: absHead + name, cause });
+      }
     }
     const typed = target ?? dirent;
     if (!typed.isDirectory() && !typed.isFile() && !typed.isSymbolicLink()) continue;
@@ -313,6 +317,10 @@ function readEachEntry(dir) {
 }
 
 function nothingThere(err, seen, dir, name) {
+  return leadsNowhere(err) || (err?.code === "ENAMETOOLONG" && !listed(seen, dir, name));
+}
+
+function leadsNowhere(err) {
   switch (err?.code) {
     case "ENOENT":
     case "ENOTDIR":
@@ -320,8 +328,6 @@ function nothingThere(err, seen, dir, name) {
     case "EINVAL":
     case "ERR_INVALID_ARG_VALUE":
       return true;
-    case "ENAMETOOLONG":
-      return !listed(seen, dir, name);
     default:
       return false;
   }

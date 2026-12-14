@@ -193,7 +193,7 @@ Each entry of the directory is judged by the steps below, in order. The listing 
 
 1. **Unnameable entries.** An entry whose name is not valid UTF-8 is skipped, because no string names it and no directory can be read through it. The test is made on the name's bytes. A listing decoded to strings puts U+FFFD where the bytes do not decode, and the string it gives may be the name of another entry of the directory, such as a link or a device beside a directory or a file. An entry is never judged under the name of another.
 2. **Ignore.** If there is an `ignore` matcher and it matches the child's relative path, the entry is skipped. This precedes any `stat`, so an ignored link is never resolved.
-3. **Type.** A regular entry has its own type. A symbolic link that is read through (§10) takes its target's type, found by `stat`. A link that is not read through, or whose `stat` fails (a dangling or looping link), remains a link, a non-directory.
+3. **Type.** A regular entry has its own type. A symbolic link that is not read through (§10) remains a link, a non-directory. A link that is read through stands for its target. It is skipped without a `stat` when `positive` does not match its relative path and `may_match_below` of `positive.match_dir` is false there, since it could then neither be returned nor lead to a file. Otherwise it is `stat`ed and takes its target's type. A `stat` that finds nothing there (a dangling or looping link) skips the entry, and any other failure raises `Io` (§10).
 4. **Special files.** A FIFO, a socket or a device, which is neither a directory, a file nor a link, is skipped (§8.1).
 5. **Branch on the type.**
    - A non-directory is returned when `positive` matches its relative path.
@@ -236,7 +236,7 @@ Seed frames, and the files seeds emit, keep the order of the prefixes, byte orde
 
 ### 8.1 Files only
 
-The result holds file paths only. A directory is never returned, even when a pattern matches it in the matcher's sense. A FIFO, a socket or a device is never returned. A symbolic link that is read through takes its target's type (§10). One that is not, or that resolves to nothing (dangling or looping), is returned like a file when it matches, so with `followSymlinks: false` the result can hold a link to a directory.
+The result holds file paths only. A directory is never returned, even when a pattern matches it in the matcher's sense. A FIFO, a socket or a device is never returned. A symbolic link that is read through takes its target's type, and one that leads nowhere (dangling or looping) is not returned (§10). One that is not read through is returned like a file when it matches, so with `followSymlinks: false` the result can hold a link to a directory or a dangling link.
 
 ### 8.2 Path form
 
@@ -277,7 +277,7 @@ A pattern or `ignore` entry longer than 65,536 bytes of UTF-8 as written is refu
 
 ### 9.3 `Io`
 
-Raised when `cwd` does not exist or is not a directory (§5), and when a directory read fails, with two exceptions that are not the directory's failure:
+Raised when `cwd` does not exist or is not a directory (§5), when the `stat` of a link that is read through fails with anything but nothing being there (§10), and when a directory read fails, with two exceptions that are not the directory's failure:
 
 - A directory its parent listed may be gone when it is read (removed, or replaced by a file). It is left out, as if it had gone before its parent was read.
 - On a filesystem that keeps no entry types, a listing types each entry by `lstat` and fails when one vanishes in between. The walker then reads the names alone, types each by `lstat`, and leaves out the ones that are gone.
@@ -293,7 +293,7 @@ A prefix's segments are `lstat`ed one by one (§7), and a failure is classified 
 - When nothing can be there, the prefix is dropped silently. These are the failures ENOENT (missing), ENOTDIR (a segment is a file), ELOOP (a looping link), ENAMETOOLONG when the directory does not list the segment (a name too long for any directory, or a missing entry under a path too long as a whole), EINVAL and a NUL byte in the name. A walk from `cwd` lists none of these, so the branch of the pattern matches nothing that exists.
 - Anything else (EACCES, ENAMETOOLONG for a segment the directory lists, and so on) raises `Io`, naming the segment that failed. A walk from `cwd` reaching that subtree would fail, and a seed must not turn the failure into an empty result.
 
-A segment that `lstat` finds is judged by §6.1 like any entry, so a broken or looping link is a non-directory, returned when it matches (§10).
+A segment that `lstat` finds is judged by §6.1 like any entry. A seed reads through the links on its path (§10), so a broken or looping link there leads nowhere, as in a walk.
 
 Besides case (§7), permissions and path length are where a seed and a walk from `cwd` see different things, because a seed `lstat`s its segments while a walk lists every directory on the way:
 
@@ -307,8 +307,8 @@ Every case reports a problem rather than hide one.
 
 A listing reports a symbolic link as a link, without resolving its target.
 
-- `followSymlinks: true` (the default): every link is read through. It is `stat`ed, which follows it. A link to a directory is treated as a directory and its target's entries are read. A link whose `stat` fails (dangling, looping, inaccessible) remains a link, a non-directory, and the walk continues. These failures do not raise `Io`.
-- `followSymlinks: false`: a link is read through only on a named path, below. Any other link is neither `stat`ed nor entered. It remains a link, a non-directory, and is returned when it matches, as walkdir, wax, node-glob and Node's `fs.glob` do. Each entry is judged when its parent is read, and a directory replaced by a link after that is read through the link, so this option is no protection against a tree that changes during the walk.
+- `followSymlinks: true` (the default): every link is read through. It is `stat`ed, which follows it, unless it could neither be returned nor lead to a file (§6.1 step 3). A link to a file is returned as a file, and a link to a directory is treated as a directory and its target's entries are read. A link whose `stat` finds nothing there (ENOENT, ENOTDIR, ELOOP or EINVAL: a dangling or looping link) leads nowhere and is skipped, as fast-glob, tinyglobby and globby skip it. Any other failure, such as EACCES under a directory that cannot be searched, raises `Io` naming the link, since its target may be a file the walk should return.
+- `followSymlinks: false`: a link is read through only on a named path, below. Any other link is neither `stat`ed nor entered. It remains a link, a non-directory, whether or not its target exists, and is returned when it matches, as walkdir, wax, node-glob and Node's `fs.glob` do. Each entry is judged when its parent is read, and a directory replaced by a link after that is read through the link, so this option is no protection against a tree that changes during the walk.
 
 **Named paths.** The paths a pattern of the positive set (§4.2) spells out, one that ends in `/` included, are its own static prefixes (GLOB_SPEC §17) and the directories on the way to them. `node_modules/foo/dist/**` names `node_modules`, `node_modules/foo` and `node_modules/foo/dist`, and `**/*.js` names none. Each pattern counts alone, so `dist/**` names `dist` beside `**/*.md`, whose empty prefix covers every other in the set the walk seeds from. A path is named when it matches one of these paths as a literal under the walk's options, so with `caseInsensitive` the pattern `DIST/**` names `dist`. Being named is a property of the path, so a seed and a walk from `cwd` read the same links (§7).
 
@@ -335,7 +335,7 @@ Returned paths keep the link's path as listed. A real path is never substituted 
 | `followSymlinks` default     | `true`                                                  | `true`                                        | `true`                       | `true`                                                     | `true`       |
 | Link cycles broken           | yes (target identity along the route)                   | no                                            | yes (`fdir`)                 | no                                                         | no           |
 | `followSymlinks: false`      | link returned, not entered ¹                            | link skipped ¹ ²                              | link skipped ¹               | link skipped ¹ ²                                           | varies       |
-| Dangling link                | returned as a file when it matches                      | dropped                                       | dropped                      | dropped                                                    | not measured |
+| Dangling link | skipped when followed, returned as a link when not | dropped | dropped | dropped | not measured |
 
 ¹ A link that the pattern names in its literal head is still read through, so `link/*` returns the files of the target. tinyglobby does not read it for `link/**`.
 ² With `onlyFiles: false`, the link is returned and not entered.

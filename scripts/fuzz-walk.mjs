@@ -13,8 +13,8 @@
 // `is_match` takes on the path. Checked: no path twice; nothing the
 // reference leaves out, nothing it keeps missing, except where the spec
 // lets a seed and a walk differ (§7 Case, §9.4); an error only at or below
-// the locked folder, and one whenever a kept file lies past it; Rust walks
-// on after an error; sync, async and Rust agree.
+// the locked folder or at a link into it, and one whenever a kept file lies
+// past it; Rust walks on after an error; sync, async and Rust agree.
 //
 //   node scripts/fuzz-walk.mjs                     # 20 trees × 60 walks, seed 1
 //   node scripts/fuzz-walk.mjs --seed 7 --trees 300
@@ -183,7 +183,8 @@ function buildTree(root) {
 
 // The whole tree by plain fs calls: `{ rel, kind, unreadable }` per entry,
 // a link read through where `reads` takes its path and a non-directory
-// elsewhere, a link that closes a cycle not entered (§10).
+// elsewhere, a link that leads nowhere left out, one whose target cannot be
+// checked unreadable, a link that closes a cycle not entered (§10).
 function snapshot(root, reads) {
   const nodes = [];
   const stack = [{ abs: root, rel: "", links: [], node: null }];
@@ -211,8 +212,10 @@ function snapshot(root, reads) {
         }
         try {
           typed = fs.statSync(abs);
-        } catch {
-          nodes.push({ rel, kind: "file" });
+        } catch (e) {
+          if (!["ENOENT", "ENOTDIR", "ELOOP", "EINVAL"].includes(e.code)) {
+            nodes.push({ rel, kind: "link", unreadable: e.code });
+          }
           continue;
         }
       }

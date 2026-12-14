@@ -96,11 +96,14 @@ await check("ignore applies to seeded prefixes", async () => {
   );
 });
 
-await check("seed emits broken symlink like walk", async () => {
+await check("a broken link that is followed leads nowhere", async () => {
   if (!symlinksOk) return "no symlinks here";
   const root = tmpTree("brokenseed", [], { "links/broken.txt": "/nonexistent-target-xyz" });
-  await expectBoth(root, ["links/*.txt"], {}, ["links/broken.txt"], "walk path");
-  await expectBoth(root, ["links/broken.txt"], {}, ["links/broken.txt"], "seed path");
+  await expectBoth(root, ["links/*.txt"], {}, [], "walk path");
+  await expectBoth(root, ["links/broken.txt"], {}, [], "seed path");
+  const unfollowed = { followSymlinks: false };
+  await expectBoth(root, ["links/*.txt"], unfollowed, ["links/broken.txt"], "not followed");
+  await expectBoth(root, ["links/broken.txt"], unfollowed, [], "named");
 });
 
 await check("seed permission error throws", async () => {
@@ -121,6 +124,27 @@ await check("seed permission error throws", async () => {
   }
 });
 
+await check("a link whose target cannot be checked", async () => {
+  if (!symlinksOk) return "no symlinks here";
+  const root = tmpTree("eacceslink", ["locked/a.js", "src/b.ts"], { "src/x.js": "../locked/a.js" });
+  const locked = path.join(root, "locked");
+  fs.chmodSync(locked, 0o000);
+  try {
+    let rootUser = true;
+    try {
+      fs.statSync(path.join(locked, "a.js"));
+    } catch {
+      rootUser = false;
+    }
+    if (rootUser) return "the locked folder stays readable (root, or Windows)";
+    const atLink = (e) => isIo(e) && e.path === path.join(root, "src/x.js");
+    await throwsBoth(["src/*.js"], { cwd: root }, atLink, "could be returned");
+    await expectBoth(root, ["src/*.ts"], {}, ["src/b.ts"], "could not");
+  } finally {
+    fs.chmodSync(locked, 0o755);
+  }
+});
+
 await check("patterns normalize ./ and //", async () => {
   const root = tmpTree("normalize", ["a/b/x.txt"]);
   for (const pat of ["./a/b/*.txt", "a//b/*.txt", "a/./b/*.txt", ".//a/b/*.txt"]) {
@@ -130,11 +154,11 @@ await check("patterns normalize ./ and //", async () => {
   await expectBoth(root, ["a/b/*.txt", "./"], {}, ["a/b/x.txt"], "`./` member is dropped");
 });
 
-await check("seed emits looping symlink like walk", async () => {
+await check("a looping link leads nowhere, in a seed as in a walk", async () => {
   if (!symlinksOk) return "no symlinks here";
   const root = tmpTree("loopseed", [], { "links/loop.txt": "loop.txt" });
-  await expectBoth(root, ["links/*.txt"], {}, ["links/loop.txt"], "walk path");
-  await expectBoth(root, ["links/loop.txt"], {}, ["links/loop.txt"], "seed path");
+  await expectBoth(root, ["links/*.txt"], {}, [], "walk path");
+  await expectBoth(root, ["links/loop.txt"], {}, [], "seed path");
 });
 
 await check("undefined option values keep defaults", async () => {
@@ -476,10 +500,7 @@ await check(
       [["link/sub/*.txt"], ["link/sub/b.txt"]],
       [["link/**/*.txt"], ["link/a.txt", "link/sub/b.txt"]],
       [["link/*"], ["link/a.txt", "link/loop"]],
-      [
-        ["flink.txt", "broken"],
-        ["broken", "flink.txt"],
-      ],
+      [["flink.txt", "broken"], ["flink.txt"]],
       [["**/*.md", "link/*.txt"], ["link/a.txt"]],
       [["**/*.md", "LINK/*.txt"], []],
     ]) {
@@ -921,7 +942,7 @@ await check("FIFOs and sockets are no files", async () => {
   fs.symlinkSync("missing", path.join(root, "dangling"));
   try {
     for (const [pattern, want] of [
-      ["*", ["a.txt", "dangling", "to-a"]],
+      ["*", ["a.txt", "to-a"]],
       ["fifo", []],
       ["sock", []],
       ["to-fifo", []],

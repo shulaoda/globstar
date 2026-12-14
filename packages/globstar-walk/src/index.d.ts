@@ -15,8 +15,9 @@ export interface GlobOptions {
    */
   caseInsensitive?: boolean | undefined;
   /**
-   * Follow symlinks. Default `true`. A link back to a folder on the way
-   * down is not descended, but a folder that links reach by several
+   * Follow symlinks. Default `true`. A followed link that points to
+   * nothing is skipped. A link back to a folder on the way down is not
+   * descended, but a folder that links reach by several
    * routes is read once per route: walk a tree that others control with
    * `false`, which returns a link as itself and descends none, except on
    * a path a pattern spells out (`dist` in `dist/**`). An entry is judged

@@ -74,7 +74,11 @@ if the name is not valid UTF-8:                        skip
 rel ← frame.relative, "/", name
 if ignore matches rel:                                 skip      (before any stat)
 if the entry is a link and (follow_links or named matches rel):
-                         type ← stat(frame / name), or the link itself when stat fails
+    if not matcher matches rel and not matcher.match_dir(rel).may_match_below:
+                                                       skip      (before its stat)
+    type ← stat(frame / name)
+    if stat finds nothing there:                       skip      (dangling or looping)
+    if stat fails otherwise:                           Io
 if the type is a FIFO, socket or device:               skip
 if the type is not a directory:
     if matcher matches rel:  yield the file
@@ -109,11 +113,11 @@ A directory read that fails is classified (`listing`, WALKER_SPEC §9.3):
 - ENOENT from the `lstat` a typeless filesystem's listing makes: an entry vanished between the listing and its typing. The directory is read again (`readEachEntry`), with types when the listing gives them, else by names alone, each typed by its own `lstat`. A name that is gone is left out. The Rust walker meets the same case as a `NotFound` from `DirEntry::file_type` and skips that entry.
 - Anything else is `Io`, naming the directory being read. The JS synchronous walk throws and the asynchronous one rejects; the Rust iterator yields the error, and the next call goes on with the directories still on its stack.
 
-A `stat` that fails while typing a link does not raise: the entry stays a link (§7). A `lstat` that fails during seeding is classified by §3.
+A `stat` that fails while typing a link skips the entry when nothing is there (`leads_nowhere`: a dangling or looping link) and is `Io` naming the link otherwise (§7). A `lstat` that fails during seeding is classified by §3.
 
 ## 7. Symbolic links
 
-A link is read through with `follow_links`, and without it on a named path: one of a positive pattern's own static prefixes, or a directory on the way to one. The `named` matcher is the union of these paths, each written with the escapes a pattern of its own needs (GLOB_SPEC §4.1), so it folds case as the patterns do. The union's own static prefixes cannot stand in for them, since a shorter prefix covers the longer ones there: beside `**/*.md`, the union of `dist/**` has the prefix `""` alone. A link read through is typed by `stat`, which follows it, and a link to a directory is entered. Each frame carries the links entered to reach it, each with its target's identity: on Unix the target's `(dev, ino)`, which the typing `stat` gave, together with the link's own path; on Windows the target's canonical path. A link whose target is already among the frame's links closes a cycle and is not entered; the rest of the walk continues. An identity hit on Unix is confirmed by comparing the two links' canonical paths, since some filesystems hand out inode numbers that are not unique; a walk without a cycle therefore resolves no canonical path. Yielded paths keep the link's path; the canonical path is used for the cycle test only.
+A link is read through with `follow_links`, and without it on a named path: one of a positive pattern's own static prefixes, or a directory on the way to one. The `named` matcher is the union of these paths, each written with the escapes a pattern of its own needs (GLOB_SPEC §4.1), so it folds case as the patterns do. The union's own static prefixes cannot stand in for them, since a shorter prefix covers the longer ones there: beside `**/*.md`, the union of `dist/**` has the prefix `""` alone. A link read through is typed by `stat`, which follows it, and a link to a directory is entered. A link that could neither be returned nor lead to a file is skipped before its `stat`, so the walk never meets a failure it does not need; one that leads nowhere is skipped, and any other `stat` failure is `Io`. Each frame carries the links entered to reach it, each with its target's identity: on Unix the target's `(dev, ino)`, which the typing `stat` gave, together with the link's own path; on Windows the target's canonical path. A link whose target is already among the frame's links closes a cycle and is not entered; the rest of the walk continues. An identity hit on Unix is confirmed by comparing the two links' canonical paths, since some filesystems hand out inode numbers that are not unique; a walk without a cycle therefore resolves no canonical path. Yielded paths keep the link's path; the canonical path is used for the cycle test only.
 
 The Rust walker keeps a frame's links as a shared list (`Links`, an `Arc` cons list): a child frame reached without a link shares its parent's list, and one reached through a link prepends to it, so each link is held once however many directories wait below it. The JS walker copies the array when it appends.
 
@@ -125,7 +129,7 @@ A child's absolute path is its parent's with one separator and the name (`join`,
 
 ## 9. Complexity
 
-The walk reads each directory it enters once per route to it, and makes one `stat` per link read through, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most four times per directory (`ignore` without and with the `/`, `named` for a link without `follow_links`, and `match_dir`) and at most three times per file. Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
+The walk reads each directory it enters once per route to it, and makes one `stat` per link read through that could be returned or entered, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most four times per directory (`ignore` without and with the `/`, `named` for a link without `follow_links`, and `match_dir`) and at most three times per file, and twice more for a link read through (`is_match` and `match_dir` before its `stat`). Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
 
 ## 10. Source map
 
@@ -133,9 +137,9 @@ The walk reads each directory it enters once per route to it, and makes one `sta
 | ------------------------------------------------------------------------------------------------ | -------------------------------------- |
 | `Walk`, `Frame`, `Reading`, `Rules::judge`, `Rules::visit`, `init_from_prefixes`, `read_next`     | `crates/globstar-walk/src/lib.rs`      |
 | `normalize_pattern`, `compile_union`, `check_length`                                             | `crates/globstar-walk/src/lib.rs`      |
-| `Links`, `Link`, `listed`, `nothing_there`, `join`                     | `crates/globstar-walk/src/lib.rs`      |
+| `Links`, `Link`, `listed`, `nothing_there`, `leads_nowhere`, `join`                     | `crates/globstar-walk/src/lib.rs`      |
 | `WalkOptions`, `DirEntry`, `WalkError`                                                            | `options.rs`, `entry.rs`, `error.rs`   |
 | `glob`, `globSync`, `prepare`, `initFromPrefixes`, `processDirents`                               | `packages/globstar-walk/src/walk.js`   |
-| `compileUnion`, `checkLength`, `listing`, `readEachEntry`, `nothingThere`                                         | `packages/globstar-walk/src/walk.js`   |
+| `compileUnion`, `checkLength`, `listing`, `readEachEntry`, `nothingThere`, `leadsNowhere`                                         | `packages/globstar-walk/src/walk.js`   |
 | `normalizeOptions`, `normalizePattern`, `splitBangs`                                              | `packages/globstar-walk/src/options.js` |
 | `realpath`, `listed`, `withSep`                                 | `packages/globstar-walk/src/walk.js`   |

@@ -648,7 +648,7 @@ fn walker_follow_false_yields_a_link_and_reads_a_named_one() {
         (&["link/sub/*.txt"], &["link/sub/b.txt"]),
         (&["link/**/*.txt"], &["link/a.txt", "link/sub/b.txt"]),
         (&["link/*"], &["link/a.txt", "link/loop"]),
-        (&["flink.txt", "broken"], &["broken", "flink.txt"]),
+        (&["flink.txt", "broken"], &["flink.txt"]),
         (&["**/*.md", "link/*.txt"], &["link/a.txt"]),
         (&["**/*.md", "LINK/*.txt"], &[]),
     ] {
@@ -710,26 +710,35 @@ fn walker_ignore_applies_to_seeded_prefixes() {
     assert_eq!(got, set(&["src/index.ts"]));
 }
 
-// A seed is `lstat`-ed, so a broken link is an entry either way.
+// A broken link that is followed leads nowhere, in a seed as in a walk. One
+// that is not followed is returned as a link.
 #[test]
-fn walker_seed_emits_broken_symlink_like_walk() {
+fn walker_skips_broken_symlink_it_follows() {
     let t = TmpTree::new("broken_seed", &["links/"]);
     if !symlink("/nonexistent-target-xyz", t.root().join("links/broken.txt")) {
         return;
     }
 
-    let via_walk = t.walk(&["links/*.txt"]);
-    let via_seed = t.walk(&["links/broken.txt"]);
-    let expected = set(&["links/broken.txt"]);
-    assert_eq!(via_walk, expected);
-    assert_eq!(via_seed, expected, "seed must surface the broken symlink");
+    assert!(t.walk(&["links/*.txt"]).is_empty());
+    assert!(t.walk(&["links/broken.txt"]).is_empty());
 
-    let entry = Walk::new("links/broken.txt", t.root())
+    let unfollowed = WalkOptions {
+        follow_links: false,
+        ..WalkOptions::new(t.root())
+    };
+    let entry = Walk::new("links/*.txt", unfollowed.clone())
         .unwrap()
         .next()
         .expect("one entry")
         .expect("no error");
     assert!(entry.file_type().is_symlink());
+    // A path the pattern names is followed all the same.
+    assert!(
+        Walk::new("links/broken.txt", unfollowed)
+            .unwrap()
+            .next()
+            .is_none()
+    );
 }
 
 // An EACCES on a seed's lstat is one Io error, as a root walk yields it.
@@ -752,6 +761,37 @@ fn walker_seed_surfaces_permission_error() {
     assert!(
         matches!(results.as_slice(), [Err(WalkError::Io { .. })]),
         "seed EACCES must surface as an Io error: {results:?}"
+    );
+}
+
+// A link whose target cannot be checked is an Io error where the link could
+// be returned or entered, and is skipped elsewhere.
+#[cfg(unix)]
+#[test]
+fn walker_reports_a_link_it_cannot_check() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = TmpTree::new("eacces_link", &["locked/a.js", "src/b.ts"]);
+    std::os::unix::fs::symlink("../locked/a.js", t.root().join("src/x.js")).unwrap();
+    let locked = t.root().join("locked");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+
+    // Root reads anything.
+    if fs::metadata(locked.join("a.js")).is_ok() {
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+        return;
+    }
+
+    let walk = |pattern| Walk::new(pattern, t.root()).unwrap().collect::<Vec<_>>();
+    let wanted = walk("src/*.js");
+    let other = walk("src/*.ts");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        matches!(wanted.as_slice(), [Err(WalkError::Io { path, .. })] if path.ends_with("src/x.js")),
+        "{wanted:?}"
+    );
+    assert!(
+        matches!(other.as_slice(), [Ok(entry)] if entry.relative() == "src/b.ts"),
+        "{other:?}"
     );
 }
 
@@ -946,17 +986,14 @@ fn walker_seed_order_is_forward() {
 }
 
 #[test]
-fn walker_seed_emits_looping_symlink_like_walk() {
+fn walker_seed_skips_looping_symlink_like_walk() {
     let t = TmpTree::new("loop_seed", &["links/"]);
     if !symlink("loop.txt", t.root().join("links/loop.txt")) {
         return;
     }
 
-    let expected = set(&["links/loop.txt"]);
-    let via_walk = t.walk(&["links/*.txt"]);
-    let via_seed = t.walk(&["links/loop.txt"]);
-    assert_eq!(via_walk, expected);
-    assert_eq!(via_seed, expected);
+    assert!(t.walk(&["links/*.txt"]).is_empty());
+    assert!(t.walk(&["links/loop.txt"]).is_empty());
 }
 
 #[test]
@@ -1579,7 +1616,7 @@ fn a_lone_bang_is_an_empty_pattern() {
     }
 }
 
-// A link takes its target's type; a dangling one is still yielded.
+// A link takes its target's type, and a dangling one leads nowhere.
 #[cfg(unix)]
 #[test]
 fn fifos_and_sockets_are_no_files() {
@@ -1595,7 +1632,9 @@ fn fifos_and_sockets_are_no_files() {
     symlink("fifo", root.join("to-fifo")).unwrap();
     symlink("a.txt", root.join("to-a")).unwrap();
     symlink("missing", root.join("dangling")).unwrap();
-    assert_eq!(t.walk(&["*"]), set(&["a.txt", "dangling", "to-a"]));
+    assert_eq!(t.walk(&["*"]), set(&["a.txt", "to-a"]));
+    let to_a = Walk::new("to-a", root).unwrap().next().unwrap().unwrap();
+    assert!(to_a.file_type().is_file());
     for seeded in ["fifo", "sock", "to-fifo"] {
         assert!(t.walk(&[seeded]).is_empty(), "{seeded}");
     }

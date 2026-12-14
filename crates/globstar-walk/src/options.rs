@@ -28,10 +28,10 @@ pub struct WalkOptions {
     /// Default: `false`
     pub case_insensitive: bool,
 
-    /// Whether to follow symlinks into the folders they point to. When
-    /// `false`, a link is returned as it is and not entered, unless a
-    /// pattern spells out its path: with `dist/**`, a link named `dist` is
-    /// still entered.
+    /// Whether to follow symlinks into the folders they point to. A followed
+    /// link that points to nothing is skipped. When `false`, a link is
+    /// returned as it is and not entered, unless a pattern spells out its
+    /// path: with `dist/**`, a link named `dist` is still entered.
     ///
     /// Default: `true`
     pub follow_links: bool,

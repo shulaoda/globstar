@@ -293,7 +293,13 @@ impl Walk {
                     metadata: meta,
                 };
                 let mut below = Vec::new();
-                let item = rules.judge(&frame, listed, &mut self.rel, &mut below);
+                let item = match rules.judge(&frame, listed, &mut self.rel, &mut below) {
+                    Ok(item) => item,
+                    Err(error) => {
+                        self.seed_results.push(Err(error));
+                        break;
+                    }
+                };
                 if last {
                     self.seed_results.extend(item.map(Ok));
                     self.stack.extend(below);
@@ -354,7 +360,7 @@ impl Rules {
             #[cfg(windows)]
             metadata: entry.metadata().map_err(fail)?,
         };
-        Ok(self.judge(frame, listed, rel, children))
+        self.judge(frame, listed, rel, children)
     }
 
     fn judge(
@@ -363,12 +369,14 @@ impl Rules {
         listed: Listed,
         rel: &mut Vec<u8>,
         children: &mut Vec<Frame>,
-    ) -> Option<DirEntry> {
+    ) -> Result<Option<DirEntry>, WalkError> {
         let Listed {
             name, file_type, ..
         } = listed;
         // A name that is not UTF-8 is skipped.
-        let text = name.to_str()?;
+        let Some(text) = name.to_str() else {
+            return Ok(None);
+        };
         rel.clear();
         rel.extend_from_slice(&frame.relative);
         if !frame.relative.is_empty() {
@@ -377,40 +385,52 @@ impl Rules {
         rel.extend_from_slice(text.as_bytes());
 
         if self.ignore.as_ref().is_some_and(|ig| ig.is_match(rel)) {
-            return None;
+            return Ok(None);
         }
         let target = if file_type.is_symlink()
             && (self.follow_links || self.named.as_ref().is_some_and(|n| n.is_match(rel)))
         {
-            fs::metadata(join(&frame.absolute, name)).ok()
+            if !self.matcher.is_match(rel) && !self.matcher.match_dir(rel).may_match_below() {
+                return Ok(None);
+            }
+            match fs::metadata(join(&frame.absolute, name)) {
+                Ok(meta) => Some(meta),
+                Err(e) if leads_nowhere(&e) => return Ok(None),
+                Err(source) => {
+                    return Err(WalkError::Io {
+                        path: join(&frame.absolute, name),
+                        source,
+                    });
+                }
+            }
         } else {
             None
         };
         let typed = target.as_ref().map_or(file_type, fs::Metadata::file_type);
         if !typed.is_dir() && !typed.is_file() && !typed.is_symlink() {
-            return None;
+            return Ok(None);
         }
         let depth = frame.depth + 1;
         if !typed.is_dir() {
-            return self.matcher.is_match(rel).then(|| DirEntry {
+            return Ok(self.matcher.is_match(rel).then(|| DirEntry {
                 path: join(&frame.absolute, name),
                 rel_start: self.rel_start,
-                file_type,
+                file_type: typed,
                 depth,
                 #[cfg(windows)]
                 metadata: listed.metadata,
-            });
+            }));
         }
         if let Some(ignore) = &self.ignore {
             rel.push(b'/');
             let ignored = ignore.is_match(rel);
             rel.pop();
             if ignored {
-                return None;
+                return Ok(None);
             }
         }
         if !self.matcher.match_dir(rel).may_match_below() {
-            return None;
+            return Ok(None);
         }
         let path = join(&frame.absolute, name);
         let mut links = frame.links.clone();
@@ -420,9 +440,11 @@ impl Rules {
             let id = (target.dev(), target.ino());
             let mut same = frame.links.iter().filter(|l| l.id == id).peekable();
             if same.peek().is_some() {
-                let here = fs::canonicalize(&path).ok()?;
+                let Ok(here) = fs::canonicalize(&path) else {
+                    return Ok(None);
+                };
                 if same.any(|l| fs::canonicalize(&l.path).is_ok_and(|p| p == here)) {
-                    return None;
+                    return Ok(None);
                 }
             }
             links.push(Link {
@@ -432,9 +454,11 @@ impl Rules {
         }
         #[cfg(not(unix))]
         if target.is_some() {
-            let canonical = fs::canonicalize(&path).ok()?;
+            let Ok(canonical) = fs::canonicalize(&path) else {
+                return Ok(None);
+            };
             if frame.links.iter().any(|l| l.canonical == canonical) {
-                return None;
+                return Ok(None);
             }
             links.push(Link { canonical });
         }
@@ -444,7 +468,7 @@ impl Rules {
             depth,
             links,
         });
-        None
+        Ok(None)
     }
 }
 
@@ -594,12 +618,15 @@ fn compile_union(
 }
 
 fn nothing_there(err: &io::Error, seen: &mut Listings, dir: &Path, name: &str) -> bool {
+    leads_nowhere(err) || err.kind() == io::ErrorKind::InvalidFilename && !listed(seen, dir, name)
+}
+
+fn leads_nowhere(err: &io::Error) -> bool {
     let kind = err.kind();
     matches!(
         kind,
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::InvalidInput
     )
-    || kind == io::ErrorKind::InvalidFilename && !listed(seen, dir, name)
     // `ErrorKind::FilesystemLoop` cannot be named on stable Rust yet.
     || format!("{kind:?}") == "FilesystemLoop"
 }
