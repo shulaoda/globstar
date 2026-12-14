@@ -1,6 +1,6 @@
 # Errors and limits
 
-A pattern is checked when you compile it. If something is wrong, you get an error that says what and where. Once a pattern compiles, matching never fails.
+A pattern is checked when you compile it. If something is wrong, you get an error that says what is wrong and, for most kinds, where. Once a pattern compiles, matching never fails.
 
 ## Catching an error
 
@@ -30,9 +30,9 @@ match Glob::new("src/[a-z.ts") {
 
 :::
 
-In JavaScript, the error is a `GlobError`, `kind` names the problem, and `message` explains it in words: ``unterminated character class at byte 4: no `]` before a `/` or the end of the pattern``. In Rust, `GlobError` is an enum with one variant per kind. It implements `std::error::Error`, so `?` works; it is `#[non_exhaustive]`, so a `match` on it needs a `_` arm.
+In JavaScript, the error is a `GlobError`, `kind` names the problem, and `message` explains it in words: ``unterminated character class at byte 4: no `]` before a `/` or the end of the pattern``. In Rust, `GlobError` is an enum with one variant per kind, and `InMember` for a pattern in a list. It implements `std::error::Error`, so `?` works; it is `#[non_exhaustive]`, so a `match` on it needs a `_` arm.
 
-A pattern or path that is not a string is a `TypeError` in JavaScript, not a `GlobError`.
+A pattern or path that is not a string is a `TypeError` in JavaScript, not a `GlobError`, and so is a pattern that holds a lone surrogate (half of a UTF-16 pair).
 
 ## Error kinds
 
@@ -111,7 +111,20 @@ Nothing else is limited. Every pattern within these two limits compiles, and the
 
 ## Walker errors
 
-The walkers wrap these errors: a pattern that does not compile is a `WalkError` of kind `InvalidPattern`, and its `cause` (in Rust, `source`) is the `GlobError`. See [Finding files](./walking.md#errors).
+The walkers raise a `WalkError` of one of two kinds.
+
+**`InvalidPattern`** comes before any folder is read. A pattern or an `ignore` entry that does not compile gives one, with the `GlobError` as its `cause` (in Rust, `source`). The walkers also refuse some patterns that compile; these have no `cause`:
+
+| Pattern             | Reason                                    |
+| ------------------- | ----------------------------------------- |
+| `/src/*.ts`         | cannot start with `/`                     |
+| `../shared/*.ts`    | cannot go above `cwd`                     |
+| `*/../a.ts`         | `..` must follow a name without wildcards |
+| `ignore: ["!dist"]` | ignore entries cannot start with `!`      |
+
+**`Io`** means something on the disk could not be read: a `cwd` that is missing or not a folder, a folder you may not open, or a link whose target cannot be checked. `path` names it, and `cause` (in Rust, `source`) is the system's error.
+
+In JavaScript, a pattern or an `ignore` entry that is not a string, or that holds a lone surrogate (half of a UTF-16 pair), is a `TypeError`, and so is an unknown option or a value of the wrong type. See [Finding files](./walking.md#errors) for when each error comes and what happens to the walk.
 
 ---
 

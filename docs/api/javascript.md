@@ -203,7 +203,7 @@ Thrown by `globSync`, and the reason `glob` rejects.
 | Field     | Set for            | What it holds                                                                                                                    |
 | --------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `kind`    | every error        | `"InvalidPattern"` or `"Io"`                                                                                                     |
-| `pattern` | `"InvalidPattern"` | the pattern as you wrote it                                                                                                      |
+| `pattern` | `"InvalidPattern"` | the pattern as you wrote it; one over the size limit is cut to its first 64 characters and `…`                                   |
 | `reason`  | `"InvalidPattern"` | what is wrong with it                                                                                                            |
 | `path`    | `"Io"`             | the folder being read, or the path that failed                                                                                   |
 | `cause`   | both kinds         | the `GlobError` behind an `"InvalidPattern"` (none when the walker refuses the pattern itself), or Node's error behind an `"Io"` |
@@ -216,5 +216,7 @@ try {
   e.kind; // "Io"
 }
 ```
+
+When the walker changed a pattern before reading it, such as `./src/[a`, `reason` ends with `(read as 'src/[a')`, and the `at` of the `GlobError` in `cause` counts in that text.
 
 `JSON.stringify(err)` keeps the kind, the message and the fields, without `cause`.

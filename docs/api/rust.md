@@ -257,4 +257,4 @@ pub enum WalkError {
 }
 ```
 
-`InvalidPattern` names the pattern as you wrote it and says what is wrong. `Io` names the folder being read, or the path that failed. Both implement `Display` and `std::error::Error`, with `source()` giving the error behind them.
+`InvalidPattern` names the pattern as you wrote it (one over the size limit is cut to its first 64 characters and `…`) and says what is wrong; `source` is `None` when the walker refuses the pattern itself. When the walker changed a pattern before reading it, such as `./src/[a`, `reason` ends with `(read as 'src/[a')`, and the `at` of the `GlobError` counts in that text. `Io` names the folder being read, or the path that failed. `WalkError` implements `Display` and `std::error::Error`, and `source()` gives the error behind it, when there is one.

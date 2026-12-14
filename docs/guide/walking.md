@@ -168,8 +168,8 @@ match Walk::new("src/[a", "app") {
 
 There are two kinds:
 
-- **`InvalidPattern`**: a pattern does not compile. `pattern` is the pattern as you wrote it, and `reason` says what is wrong. It comes before any folder is read.
-- **`Io`**: a folder could not be read, for example a missing `cwd` or a folder you have no permission to read. `path` names it.
+- **`InvalidPattern`**: a pattern does not compile, or the walker refuses it, as one that starts with `/` ([Walker errors](./errors.md#walker-errors) lists them). `pattern` is the pattern as you wrote it, and `reason` says what is wrong. It comes before any folder is read.
+- **`Io`**: something on the disk could not be read, for example a missing `cwd`, a folder you have no permission to read, or a link whose target cannot be checked. `path` names it.
 
 The walkers never hide a read error. In JavaScript, the walk stops: `globSync` throws and `glob` rejects, and you get no partial list. In Rust, each read error is one item of the iterator and the walk goes on, so you can log it and continue, or stop with `?`. A folder deleted during the walk is not an error; it is just left out.
 
