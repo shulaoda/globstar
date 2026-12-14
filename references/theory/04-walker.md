@@ -20,7 +20,7 @@ The unit of work is a *frame*: a directory's absolute path, its path relative to
 
 **Normalization** (`normalize_pattern`, WALKER_SPEC §4.3). A pattern that starts with `/` is refused. Runs of `/` collapse, `.` segments are dropped, a `..` takes back the segment before it (refused when there is none, or when that segment has a wildcard), and a last `.` or `..` becomes a trailing `/`. A pattern that normalizes to nothing selects nothing and is dropped; the written empty string is kept for the matcher to refuse.
 
-**The `!` split** (`splitBangs`, WALKER_SPEC §4.2). The pattern's leading `!`s are counted and removed, and the rest is normalized; a body that then starts with `!` gets it escaped, since only the leading `!`s count. The parity of the count routes the body to the positive or the ignore set. Each body keeps the text it came from, for error messages.
+**The `!` split** (WALKER_SPEC §4.2). The pattern's leading `!`s are counted and removed, and the rest is normalized; a body that then starts with `!` gets it escaped, since only the leading `!`s count. The parity of the count routes the body to the positive or the ignore set. Each body keeps the text it came from, for error messages.
 
 **Length** (`check_length`, WALKER_SPEC §9.2). A written pattern or ignore entry longer than 65,536 bytes is refused before it is normalized, and named by its first 64 characters. The JS walker measures UTF-8 bytes only for a string that could be that long (more than a third of the limit in UTF-16 units).
 
@@ -137,5 +137,5 @@ The walk reads each directory it enters once per route to it, and makes one `sta
 | `WalkOptions`, `DirEntry`, `WalkError`                                                            | `options.rs`, `entry.rs`, `error.rs`   |
 | `glob`, `globSync`, `prepare`, `initFromPrefixes`, `processDirents`                               | `packages/globstar-walk/src/walk.js`   |
 | `compileUnion`, `checkLength`, `listing`, `readEachEntry`                                         | `packages/globstar-walk/src/walk.js`   |
-| `normalizeOptions`, `normalizePattern`, `splitBangs`                                              | `packages/globstar-walk/src/options.js` |
+| `normalizeOptions`, `normalizePattern`                                              | `packages/globstar-walk/src/options.js` |
 | `realpath`, `listed`, `withSep`                                 | `packages/globstar-walk/src/walk.js`   |
