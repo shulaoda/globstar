@@ -143,4 +143,4 @@ Of these tools, picomatch is the closest. globstar is stricter about input (patt
 
 ---
 
-The measured details are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) Appendix A, and for the walkers in [WALKER_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/WALKER_SPEC.md) §11.
+The measured details are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) Appendix A, and for the walkers in [WALKER_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/WALKER_SPEC.md) Appendix A.

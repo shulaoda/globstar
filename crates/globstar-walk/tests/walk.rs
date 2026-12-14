@@ -564,7 +564,7 @@ fn walker_follow_symlinks_on_breaks_cycles() {
 }
 
 // WALKER_SPEC §4.3: a `..` takes back the name before it, by text alone,
-// as `cwd` does (§5), so a link before it is not followed. A name with dots
+// as `cwd` does (§2.2), so a link before it is not followed. A name with dots
 // is a name, and an escaped `\.\.` names a `..` that no listing yields.
 #[test]
 fn walker_reads_dot_dot_by_text() {
@@ -621,7 +621,7 @@ fn walker_refuses_dot_dot_it_cannot_read() {
 
 // With `follow_symlinks = false` a link is yielded as itself and not
 // entered, except on a path a pattern spells out, which is read through
-// whatever the other patterns are (WALKER_SPEC §10).
+// whatever the other patterns are (WALKER_SPEC §5.2).
 #[test]
 fn walker_follow_false_yields_a_link_and_reads_a_named_one() {
     let t = TmpTree::new("nofollow", &["real/a.txt", "real/sub/b.txt"]);
@@ -1523,7 +1523,7 @@ fn windows_a_short_name_reaches_nothing() {
     }
 }
 
-// WALKER_SPEC §7 Case: a literal head is reached by its spelling, as the
+// WALKER_SPEC §7.3: a literal head is reached by its spelling, as the
 // filesystem resolves it; the option reaches the matcher only.
 #[test]
 fn walker_case_rules() {

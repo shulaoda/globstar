@@ -12,7 +12,7 @@
 // an ignore entry matches with everything below it, and keeps what
 // `is_match` takes on the path. Checked: no path twice; nothing the
 // reference leaves out, nothing it keeps missing, except where the spec
-// lets a seed and a walk differ (§7 Case, §9.4); an error only at or below
+// lets a seed and a walk differ (§7.3, §9.4); an error only at or below
 // the locked folder or at a link into it, and one whenever a kept file lies
 // past it; Rust walks on after an error; sync, async and Rust agree.
 //
@@ -184,7 +184,7 @@ function buildTree(root) {
 // The whole tree by plain fs calls: `{ rel, kind, unreadable }` per entry,
 // a link read through where `reads` takes its path and a non-directory
 // elsewhere, a link that leads nowhere left out, one whose target cannot be
-// checked unreadable, a link that closes a cycle not entered (§10).
+// checked unreadable, a link that closes a cycle not entered (§5).
 function snapshot(root, reads) {
   const nodes = [];
   const stack = [{ abs: root, rel: "", links: [], node: null }];
@@ -242,7 +242,7 @@ function snapshot(root, reads) {
   return nodes;
 }
 
-// §10: where links are not followed, a link is still read through on a
+// §5.2: where links are not followed, a link is still read through on a
 // path a positive pattern spells out: one of its own static prefixes, or a
 // folder on the way to one. Null when a pattern does not compile.
 function linkReader(c) {
@@ -511,7 +511,7 @@ async function fuzzTree(k) {
   const t = buildTree(root);
   const cases = Array.from({ length: CASES }, () => genCase(t));
   // The tree as each walk sees it, by how it treats links; the followed
-  // view always, for the spellings that §7 Case lets a seed return.
+  // view always, for the spellings that §7.3 lets a seed return.
   const readers = [{ key: "follow", reads: () => true }, ...cases.map(linkReader)];
   const views = () => {
     const out = new Map();
@@ -591,11 +591,11 @@ async function fuzzTree(k) {
         .map((n) => n.rel);
       const seen = new Set(open.get("follow").map((n) => n.rel));
       const seenFolded = new Set(open.get("follow").map((n) => fold(n.rel)));
-      // §7 Case and §9.4: past the locked folder a seed may find what a walk
+      // §7.3 and §9.4: past the locked folder a seed may find what a walk
       // does not, and a spelling in another case may come back as written.
       const extraOk = (rel) =>
         below(rel, tops) || (caseInsensitiveFs && !seen.has(rel) && seenFolded.has(fold(rel)));
-      // §7 Case: under caseInsensitive, a file that no static prefix
+      // §7.3: under caseInsensitive, a file that no static prefix
       // reaches byte for byte may be missing.
       const prefixes = (m) => (m ? m.staticPrefixes().map((b) => Buffer.from(b).toString()) : []);
       const heads = prefixes(rule.positive);

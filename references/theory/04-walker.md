@@ -61,7 +61,7 @@ The Rust walker seeds on the first `next()`, so the seeds see the tree the walk 
 
 A name reaches an entry its directory lists under another spelling on a filesystem that ignores Unicode normalization (APFS opens an NFC spelling of a name stored NFD) and under Win32 for a name it rewrites: one that ends in `.` or a space, a device name (`CON`, `PRN`, `AUX`, `NUL`, `COMn`, `LPTn`, with any extension), one that holds a `:`, or one that holds a `~` (NTFS opens a long name by its 8.3 short name, `NODE_M~1`). Such a segment is accepted only when the directory lists it as written (`listed`); a directory that cannot be read leaves the decision to the `lstat`.
 
-**Proposition 1 (seeding is invisible).** The files a seeded walk returns are the files a walk from the base returns, unless the filesystem opens a prefix's spelling as an entry of another case (WALKER_SPEC §7, Case) or permissions and path length differ (WALKER_SPEC §9.4).
+**Proposition 1 (seeding is invisible).** The files a seeded walk returns are the files a walk from the base returns, unless the filesystem opens a prefix's spelling as an entry of another case (WALKER_SPEC §7.3) or permissions and path length differ (WALKER_SPEC §9.4).
 
 *Proof sketch.* By note 03, Proposition 2, every file the pattern matches lies below some static prefix, so a walk from the base returns no file outside the seeded subtrees. Within a subtree, both walks read the same directories and apply the same rule to the same entries. On the way to a prefix, the seeded walk judges each segment by the rule a walk from the base would apply to the same entry when its parent is read, with the `lstat` of the segment standing in for the listing's type; the guard of §3.1 ensures the segment is an entry that listing holds, and a segment that nothing can be at drops the prefix, as a walk from the base would never list it. The two walks therefore reach the same frames and return the same files. ∎
 
@@ -121,7 +121,7 @@ A link is read through with `follow_symlinks`, and without it on a named path: o
 
 The Rust walker keeps a frame's links as a shared list (`Links`, an `Arc` cons list): a child frame reached without a link shares its parent's list, and one reached through a link prepends to it, so each link is held once however many directories wait below it. The JS walker copies the array when it appends.
 
-The cycle test bounds each route down, not the walk: a directory that links reach by several routes is read once per route, and the paths of each route are yielded (WALKER_SPEC §10).
+The cycle test bounds each route down, not the walk: a directory that links reach by several routes is read once per route, and the paths of each route are yielded (WALKER_SPEC §5.4).
 
 ## 8. Paths
 
