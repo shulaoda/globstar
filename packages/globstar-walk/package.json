@@ -1,7 +1,7 @@
 {
   "name": "@globstar/walk",
   "version": "0.0.8",
-  "description": "Filesystem walker powered by @globstar/core. Prefix jump-start, match_dir pruning, literal O(1) lookup.",
+  "description": "Filesystem walker powered by @globstar/core. Prefix jump-start, matchDir pruning, literal O(1) lookup.",
   "keywords": [
     "fast-glob",
     "filesystem",

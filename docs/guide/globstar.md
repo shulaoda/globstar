@@ -53,7 +53,7 @@ For the `.js` files at any depth, write `**/*.js`.
 | `{dist,dist/**}` | `dist`                 |   ✓    |
 | `{dist,dist/**}` | `dist/assets/logo.svg` |   ✓    |
 
-To match a folder and everything in it, list both: `{dist,dist/**}`. In a walker this rarely matters: the JavaScript walker returns files only, and both walkers treat an excluded folder as excluding everything inside it.
+To match a folder and everything in it, list both: `{dist,dist/**}`. In a walker this rarely matters: both walkers return files only, and both treat an excluded folder as excluding everything inside it.
 
 ## A leading `**/` also matches absolute paths
 

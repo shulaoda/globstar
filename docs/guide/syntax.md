@@ -155,7 +155,7 @@ On Windows, `\` is a separator in a path, so `escape` writes each one as `/`, an
 
 ### Moving a pattern to another folder {#split}
 
-A tool may read patterns written from one folder and match them from another, as when each package of a repository lists its files from its own folder. Joining the two as text breaks when the pattern climbs with `..`, because in a pattern `..` is a plain name: `packages/app/../shared/*.ts` never matches `packages/shared/a.ts`.
+A tool may read patterns written from one folder and match them from another, as when each package of a repository lists its files from its own folder. Joining the two as text breaks when the pattern climbs with `..`, because the matcher reads `..` as a plain name: `packages/app/../shared/*.ts` never matches `packages/shared/a.ts`.
 
 `splitPrefix` cuts off the plain path in front, so that you can join it as a path, and gives back the rest of the pattern to put after it:
 

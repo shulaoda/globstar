@@ -171,7 +171,7 @@ export function escape(text: string): string;
 export interface Split {
   /** The pattern starts with an odd run of `!`: `prefix` and `rest` describe what it excludes. */
   negated: boolean;
-  /** The literal segments before the cut, escapes removed: a path, ending in `/` unless empty. */
+  /** The literal segments before the cut, escapes removed: a path that ends in `/`, the whole body when every segment is literal, or empty. */
   prefix: string;
   /** The pattern from the cut on, never negated; empty when every segment is literal. */
   rest: string;

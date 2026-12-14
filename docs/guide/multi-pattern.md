@@ -57,7 +57,7 @@ await glob(["src/**", "!**/*.test.ts"]);
 | `src/**` `!**/*.test.ts` | `src/a.test.ts` |        ✓         |   ✗    |
 | `src/**` `!**/*.test.ts` | `lib/b.js`      |        ✓         |   ✗    |
 
-In JavaScript, `compileMatcher(["src/**", "!**/*.test.ts"])` matches `src/a.test.ts` because `src/**` matches it, and `lib/b.js` because `!**/*.test.ts` matches it. That is almost never what you want, so Rust refuses a `!` pattern in a list: `Glob::union` returns the error `NegatedInUnion`.
+In JavaScript, `compileMatcher(["src/**", "!**/*.test.ts"])` matches `src/a.test.ts` because `src/**` matches it, and `lib/b.js` because `!**/*.test.ts` matches it. That is almost never what you want, so Rust refuses a negated pattern in a list: `Glob::union` returns the error `NegatedInUnion`.
 
 To leave paths out with the matcher, compile two matchers and combine them:
 

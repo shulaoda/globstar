@@ -19,7 +19,7 @@ These notes describe the implementation under `crates/globstar/src/`, `crates/gl
 | `globstar/src/dir_match.rs`                     | 03   | the six directory results                          |
 | `globstar-walk/src/`, `globstar-walk/src/walk.js` | 04 | the walkers                                        |
 
-Each Rust file has a JS twin of the same name under `packages/`; the notes name the Rust file and mention the JS one where the two differ.
+Most Rust files have a JS twin under `packages/`; the notes name the Rust file and mention the JS one where the two differ.
 
 ## Notation
 

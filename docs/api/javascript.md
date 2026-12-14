@@ -205,7 +205,7 @@ Thrown by `globSync`, and the reason `glob` rejects.
 | `kind`    | every error        | `"InvalidPattern"` or `"Io"`                                                                                                     |
 | `pattern` | `"InvalidPattern"` | the pattern as you wrote it                                                                                                      |
 | `reason`  | `"InvalidPattern"` | what is wrong with it                                                                                                            |
-| `path`    | `"Io"`             | the folder that could not be read                                                                                                |
+| `path`    | `"Io"`             | the folder being read, or the path that failed                                                                                   |
 | `cause`   | both kinds         | the `GlobError` behind an `"InvalidPattern"` (none when the walker refuses the pattern itself), or Node's error behind an `"Io"` |
 
 ```js

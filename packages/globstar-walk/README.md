@@ -1,7 +1,7 @@
 # @globstar/walk
 
 Filesystem walker powered by [`@globstar/core`]. Static-prefix
-jump-start, `match_dir` subtree pruning, symlink cycle breaking,
+jump-start, `matchDir` subtree pruning, symlink cycle breaking,
 `!`-pattern auto-split into the ignore set.
 
 ```js

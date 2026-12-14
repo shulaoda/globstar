@@ -110,9 +110,7 @@ where `positive` and `ignore` are the matchers of §4.4. The rest follows from t
 
 The `ignore` entries are compiled with the same `dot` and `caseInsensitive` as the positive set and, like every pattern, are anchored at `cwd`: `dist` is the `dist` in `cwd`, and `**/dist` is one at any depth. A `.gitignore` line without a `/` matches at any depth, and is written here with `**/` in front.
 
-A positive pattern that ends in `/` matches directories only and therefore selects no file (§8.1).
-
-Each `ignore` entry is a positive pattern. The set is not subject to the split of §4.2, and an entry that starts with `!` as written is the error `InvalidPattern` (§9.2). A `!` that normalization brings to the front, as in `./!x`, is part of the name, as in §4.2. As a whole-pattern negation (GLOB_SPEC §11.1) it would ignore everything except what it names, which is never what an ignore list means. A name that starts with `!` is written `\!`.
+Each `ignore` entry is a positive pattern. The set is not subject to the split of §4.2, and an entry that starts with `!` as written is the error `InvalidPattern` (§9.2). As a whole-pattern negation (GLOB_SPEC §11.1) it would ignore everything except what it names, which is never what an ignore list means. A `!` that normalization brings to the front, as in `./!x`, is part of the name, as in §4.2. A name that starts with `!` is written `\!`.
 
 ### 3.3 No other options
 
@@ -168,7 +166,7 @@ A name that holds dots (`..x`, `...`) is a name, and an escaped `\.\.` names a `
 
 After preprocessing the walker compiles two matchers:
 
-- `positive`: the union of the positive set. A pattern that ends in `/` matches directories only (§3.2), so it selects no file, and the walk still reads the directories below which it may match;
+- `positive`: the union of the positive set. A pattern that ends in `/` matches directories only, so it selects no file (§8.1), and the walk still reads the directories below which it may match;
 - `ignore`: the union of the `ignore` option and the `!`-routed set, or none when both are empty.
 
 When the positive set is empty after preprocessing (an empty list, or one whose entries all route to the ignore set or reduce to nothing), the walker returns an empty result without reading a directory. `cwd` is still validated and the `ignore` set still compiled, so their errors are reported (§9).

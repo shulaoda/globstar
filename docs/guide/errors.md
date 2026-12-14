@@ -36,18 +36,18 @@ A pattern or path that is not a string is a `TypeError` in JavaScript, not a `Gl
 
 ## Error kinds
 
-| Kind                  | When                                                        | Example                    | Extra fields        |
-| --------------------- | ----------------------------------------------------------- | -------------------------- | ------------------- |
-| `UnterminatedClass`   | a `[` has no `]` before the next `/` or the end             | `src/[a-z.ts`, `[]`, `[/]` | `at`                |
-| `UnterminatedBrace`   | a `{` has no `}`                                            | `src/{a,b.ts`              | `at`                |
-| `InvalidRange`        | a range in a class goes down                                | `[z-a]`                    | `at`, `low`, `high` |
-| `EscapedSeparator`    | the pattern holds `\/`, which no file name can contain      | `a\/b`                     | `at`                |
-| `TrailingBackslash`   | the pattern ends in a single `\`                            | `foo\`                     | –                   |
-| `Empty`               | the pattern is empty, or holds nothing but `!`              | `""`, `!`                  | –                   |
-| `TooLong`             | the pattern is longer than 65,536 bytes                     | `"a".repeat(65537)`        | `len`, `max`        |
-| `BraceNestingTooDeep` | braces nest more than 32 deep                               | `{a,{a,{a,…}}}`            | `max`               |
-| `EmptyPatternSet`     | a list of patterns is empty                                 | `compileMatcher([])`       | –                   |
-| `NegatedInUnion`      | Rust only: `Glob::union` got a pattern that starts with `!` | `Glob::union(["!*.log"])`  | `index`, `pattern`  |
+| Kind                  | When                                                                          | Example                    | Extra fields        |
+| --------------------- | ----------------------------------------------------------------------------- | -------------------------- | ------------------- |
+| `UnterminatedClass`   | a `[` has no `]` before the next `/` or the end                               | `src/[a-z.ts`, `[]`, `[/]` | `at`                |
+| `UnterminatedBrace`   | a `{` has no `}`                                                              | `src/{a,b.ts`              | `at`                |
+| `InvalidRange`        | a range in a class goes down                                                  | `[z-a]`                    | `at`, `low`, `high` |
+| `EscapedSeparator`    | the pattern holds `\/`, which no file name can contain                        | `a\/b`                     | `at`                |
+| `TrailingBackslash`   | the pattern ends in a single `\`                                              | `foo\`                     | –                   |
+| `Empty`               | the pattern is empty, or holds nothing but `!`                                | `""`, `!`                  | –                   |
+| `TooLong`             | the pattern is longer than 65,536 bytes                                       | `"a".repeat(65537)`        | `len`, `max`        |
+| `BraceNestingTooDeep` | braces nest more than 32 deep                                                 | `{a,{a,{a,…}}}`            | `max`               |
+| `EmptyPatternSet`     | a list of patterns is empty                                                   | `compileMatcher([])`       | –                   |
+| `NegatedInUnion`      | Rust only: `Glob::union` got a negated pattern (an odd number of leading `!`) | `Glob::union(["!*.log"])`  | `index`, `pattern`  |
 
 - `at` counts **bytes** of UTF-8, not JavaScript string positions. For `é/[a` it is `3`, because `é` is two bytes.
 - `low` and `high` are the two ends of the range, as byte values: `[z-a]` gives `low: 122` and `high: 97`.
@@ -111,7 +111,7 @@ Nothing else is limited. Every pattern within these two limits compiles, and the
 
 ## Walker errors
 
-The walkers wrap these errors: a pattern that does not compile is a `WalkError` of kind `InvalidPattern`, and its `cause` is the `GlobError`. See [Finding files](./walking.md#errors).
+The walkers wrap these errors: a pattern that does not compile is a `WalkError` of kind `InvalidPattern`, and its `cause` (in Rust, `source`) is the `GlobError`. See [Finding files](./walking.md#errors).
 
 ---
 

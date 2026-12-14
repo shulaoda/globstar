@@ -663,8 +663,8 @@ wax compiles the whole set into one regex and matches it with a lazy DFA:
 its match cost is flat in the member count, and it pays for that at build
 and in memory, many times globstar's on these sets. globstar matches a
 set through its chains or its NFA, whose cost grows with the members, so
-on the widest mixed set (\`ignore-list-40\`) wax's match is the faster
-one, and on \`infix-dirs-100\`, whose hundred numbers globstar finds by
+on the wide mixed sets (\`ignore-list-40\`, \`all-cases\` and the four
+.gitignore sets) wax's match is the faster one, and on \`infix-dirs-100\`, whose hundred numbers globstar finds by
 one search of each segment, wax's is a little faster and globset's a
 little slower. Its \`file-list-100\` match is a length check: the regex
 crate rejects a path shorter or longer than any match can be, and no

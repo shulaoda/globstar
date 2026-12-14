@@ -49,7 +49,7 @@ assert_eq!(set.static_prefixes(), vec![b"docs".to_vec(), b"src".to_vec()]);
 
 - Paths are bytes, so names that are not valid UTF-8 work. From a `Path`, use `path.as_os_str().as_encoded_bytes()`.
 - `Glob` is `Debug`, `Clone`, `Send` and `Sync`: compile once and share it between threads.
-- `union` returns `NegatedInUnion` for a pattern that starts with `!`, `EmptyPatternSet` for an empty list, and `InMember` when one pattern does not compile. A pattern given twice counts once.
+- `union` returns `NegatedInUnion` for a negated pattern (an odd number of leading `!`), `EmptyPatternSet` for an empty list, and `InMember` when one pattern does not compile. A pattern given twice counts once.
 
 ### `CompileOptions`
 
@@ -257,4 +257,4 @@ pub enum WalkError {
 }
 ```
 
-`InvalidPattern` names the pattern as you wrote it and says what is wrong. `Io` names the folder that could not be read. Both implement `Display` and `std::error::Error`, with `source()` giving the error behind them.
+`InvalidPattern` names the pattern as you wrote it and says what is wrong. `Io` names the folder being read, or the path that failed. Both implement `Display` and `std::error::Error`, with `source()` giving the error behind them.

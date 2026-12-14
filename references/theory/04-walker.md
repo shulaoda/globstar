@@ -1,6 +1,6 @@
 # 04. The Walker
 
-The walker enumerates the files under a base directory that a set of patterns selects, reading as few directories as the matcher allows. WALKER_SPEC.md states its contract; this note describes the two implementations: the JS package `packages/globstar-walk/src/walk.js`, with an asynchronous and a synchronous operation, and the Rust crate `crates/globstar-walk/src/lib.rs`, an iterator. Both apply the same per-entry rule (§4) and differ in scheduling (§5) and in what they yield (the Rust walker yields matching directories as well).
+The walker enumerates the files under a base directory that a set of patterns selects, reading as few directories as the matcher allows. WALKER_SPEC.md states its contract; this note describes the two implementations: the JS package `packages/globstar-walk/src/walk.js`, with an asynchronous and a synchronous operation, and the Rust crate `crates/globstar-walk/src/lib.rs`, an iterator. Both apply the same per-entry rule (§4), yield files only, and differ in scheduling (§5).
 
 ## 1. Structure
 
@@ -24,7 +24,7 @@ The unit of work is a *frame*: a directory's absolute path, its path relative to
 
 **Length** (`check_length`, WALKER_SPEC §9.2). A written pattern or ignore entry longer than 65,536 bytes is refused before it is normalized, and named by its first 64 characters. The JS walker measures UTF-8 bytes only for a string that could be that long (more than a third of the limit in UTF-16 units).
 
-**Compilation** (`compile_union`). The positive set, then the ignore set, each as one union; an ignore entry that starts with `!` after normalization is refused. A member that does not compile is reported as the caller wrote it, with the matcher's error (`InMember` names the member of a union) and, when normalization changed the member, a note naming the text the error's offsets refer to. The base is resolved and validated before the empty-positive-set return, so a bad base is reported whatever the patterns.
+**Compilation** (`compile_union`). The positive set, then the ignore set, each as one union; an ignore entry that starts with `!` as written is refused before it is normalized. A member that does not compile is reported as the caller wrote it, with the matcher's error (`InMember` names the member of a union) and, when normalization changed the member, a note naming the text the error's offsets refer to. The base is resolved and validated before the empty-positive-set return, so a bad base is reported whatever the patterns.
 
 **The base.** `path.resolve` in JS; `std::path::absolute` followed by a textual removal of `.` and `..` in Rust, so that both runtimes resolve one base string to one directory without consulting the filesystem.
 
@@ -44,7 +44,7 @@ for each prefix p of matcher.static_prefixes():
         if the segment's spelling could open another entry and it is not in the
            listing of frame as written:  drop p         (§3.1)
         lstat(frame / segment)
-            nothing can be there (ENOENT, ENOTDIR, ELOOP, EINVAL, or ENAMETOOLONG
+            nothing can be there (ENOENT, ENOTDIR, ELOOP, EINVAL, a NUL byte, or ENAMETOOLONG
                for a segment the listing of frame lacks):  drop p
             any other failure:  report Io for that path; drop p
         judge the segment by the per-entry rule (§4) as the only entry of frame
@@ -89,7 +89,7 @@ child frame ← (frame / name, rel, links)
 
 The ignore test precedes the `stat` so that an ignored link is never resolved. The absolute path of an entry is built only when it is yielded, entered or typed through a link; the JS walker builds it for a yielded file only under `absolute: true`, and returns `rel` itself otherwise. The test with the trailing `/` catches, under either `dot`, every ignore entry that matches the directory's path with its `/`: one that ends in `/`, `/**` or `/*`, and `**/node_modules/**/*` as well. An ignore set that covers a subtree without matching its root so (`d/**/?*`) costs the one listing of that root, each of whose entries the ignore test then skips.
 
-The Rust walker tests a name's bytes. The JS walker's listing arrives decoded, with U+FFFD where the bytes did not decode, and that string may name another entry: `x\xff` reads as `x\uFFFD`, which a link beside it may be called. A listing that shows U+FFFD is therefore read again as bytes (`readEachEntry`, §6): a name that is not valid UTF-8 is dropped, and each of the others is typed by the `lstat` of its own name, so no entry is judged under the name of another.
+The Rust walker tests a name's bytes. The JS walker's listing arrives decoded, with U+FFFD where the bytes did not decode, and that string may name another entry: `x\xff` reads as `x\uFFFD`, which a link beside it may be called. A listing that shows U+FFFD is therefore read again as bytes (`readEachEntry`, §6): a name that is not valid UTF-8 is dropped, and each of the others keeps the type the byte listing gives it, so no entry is judged under the name of another.
 
 The soundness of the pruning test is note 03, Proposition 3: a directory skipped on `may_match_below = false` holds no match.
 
@@ -97,7 +97,7 @@ The soundness of the pruning test is note 03, Proposition 3: a directory skipped
 
 **Synchronous, JS.** A stack of frames, the seed frames reversed so the first pops first. A frame is read whole, its entries pass the rule, and its child frames are pushed in reverse so that the first child pops next: depth first, the entries of each directory in the listing's order.
 
-**Rust.** The same stack, but a directory is read entry by entry: `Reading` holds the open listing, and `next()` yields each entry's result as it is judged, so a caller that stops early reads no more. Child frames are pushed as they are found, in the listing's order, and the slice pushed during the directory is reversed when the directory is done (`mark` remembers where it starts), so the first child is read next. Memory follows the directories found, not the entries read. The iterator is fused: once the stack and the open listing are empty, every later call returns nothing.
+**Rust.** The same stack, but a directory is read entry by entry: `Reading` holds the open listing, and `next()` yields each entry's result as it is judged, so a caller that stops early reads no more. Child frames are pushed as they are found, in the listing's order, and the slice pushed during the directory is reversed when the directory is done (`first_child` remembers where it starts), so the first child is read next. Memory follows the directories found, not the entries read. The iterator is fused: once the stack and the open listing are empty, every later call returns nothing.
 
 **Asynchronous, JS.** Every seed frame is submitted at once, and every child frame as soon as the rule finds it; `submit` issues the read and counts it in `pending`. A read's callback decrements `pending`, applies the rule to the entries, submits the children, and resolves the promise when `pending` reaches zero. The first failure sets `failed` and rejects; a callback that arrives after that returns at once, so it neither rejects again nor submits more reads nor touches the result. Reads overlap on the runtime's thread pool; the order across directories is whatever order the reads complete in.
 
@@ -106,7 +106,7 @@ The soundness of the pruning test is note 03, Proposition 3: a directory skipped
 A directory read that fails is classified (`listing`, WALKER_SPEC §9.3):
 
 - ENOENT or ENOTDIR: the directory its parent listed is gone, or is now a file; it is left out, as if it had gone before its parent was read. The base was validated first, so this never hides a missing base.
-- ENOENT from the `lstat` a typeless filesystem's listing makes: an entry vanished between the listing and its typing. The directory is read again by names alone (`readEachEntry`), each name typed by its own `lstat`, and a name that is gone is left out. The Rust walker meets the same case as a `NotFound` from `DirEntry::file_type` and skips that entry.
+- ENOENT from the `lstat` a typeless filesystem's listing makes: an entry vanished between the listing and its typing. The directory is read again (`readEachEntry`), with types when the listing gives them, else by names alone, each typed by its own `lstat`. A name that is gone is left out. The Rust walker meets the same case as a `NotFound` from `DirEntry::file_type` and skips that entry.
 - Anything else is `Io`, naming the directory being read. The JS synchronous walk throws and the asynchronous one rejects; the Rust iterator yields the error, and the next call goes on with the directories still on its stack.
 
 A `stat` that fails while typing a link does not raise: the entry stays a link (§7). A `lstat` that fails during seeding is classified by §3.
@@ -125,7 +125,7 @@ A child's absolute path is its parent's with one separator and the name (`join`,
 
 ## 9. Complexity
 
-The walk reads each directory it enters once per route to it, and makes one `stat` per link read through, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most five times per directory (`ignore` without and with the `/`, `named` for a link without `follow_links`, `match_dir`, and in Rust the directory patterns with the `/`) and at most three times per file. Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
+The walk reads each directory it enters once per route to it, and makes one `stat` per link read through, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most four times per directory (`ignore` without and with the `/`, `named` for a link without `follow_links`, and `match_dir`) and at most three times per file. Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
 
 ## 10. Source map
 
@@ -133,9 +133,9 @@ The walk reads each directory it enters once per route to it, and makes one `sta
 | ------------------------------------------------------------------------------------------------ | -------------------------------------- |
 | `Walk`, `Frame`, `Reading`, `Rules::judge`, `Rules::visit`, `init_from_prefixes`, `read_next`     | `crates/globstar-walk/src/lib.rs`      |
 | `normalize_pattern`, `compile_union`, `check_length`                                             | `crates/globstar-walk/src/lib.rs`      |
-| `Links`, `Link`, `listed`, `nothing_there`                     | `crates/globstar-walk/src/lib.rs`      |
+| `Links`, `Link`, `listed`, `nothing_there`, `join`                     | `crates/globstar-walk/src/lib.rs`      |
 | `WalkOptions`, `DirEntry`, `WalkError`                                                            | `options.rs`, `entry.rs`, `error.rs`   |
 | `glob`, `globSync`, `prepare`, `initFromPrefixes`, `processDirents`                               | `packages/globstar-walk/src/walk.js`   |
-| `compileUnion`, `checkLength`, `listing`, `readEachEntry`                                         | `packages/globstar-walk/src/walk.js`   |
+| `compileUnion`, `checkLength`, `listing`, `readEachEntry`, `nothingThere`                                         | `packages/globstar-walk/src/walk.js`   |
 | `normalizeOptions`, `normalizePattern`, `splitBangs`                                              | `packages/globstar-walk/src/options.js` |
 | `realpath`, `listed`, `withSep`                                 | `packages/globstar-walk/src/walk.js`   |

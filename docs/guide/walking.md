@@ -58,7 +58,7 @@ for entry in Walk::new("src/**/*.ts", "app")? {
 
 The walk starts in the current folder. Pass `cwd` (in Rust, the second argument of `Walk::new`) to walk another one.
 
-Patterns are relative to that folder, and they cannot leave it. A pattern that starts with `/`, like `/src/*.ts`, is an `InvalidPattern` error: write `src/*.ts`. So is one that goes above that folder with `..`, like `../shared/*.ts`; `src/../*.ts` is read as `*.ts`. To walk `/etc` or the folder above, pass it as `cwd`.
+Patterns are relative to that folder, and they cannot leave it. A pattern that starts with `/`, like `/src/*.ts`, is an `InvalidPattern` error: write `src/*.ts`. So is one that goes above that folder with `..`, like `../shared/*.ts`, and one with a `..` after a wildcard, like `*/../a.ts`. `src/../*.ts` is read as `*.ts`. To walk `/etc` or the folder above, pass it as `cwd`.
 
 A `cwd` that does not exist, or that is a file, is an error. You never get an empty list because of a typo in it.
 
@@ -194,7 +194,7 @@ A `!` pattern leaves out any folder it matches, with everything inside. `!**/*.l
 
 ### A `!` goes first
 
-In the pattern list, a `!` counts only at the very start: `!x` leaves `x` out, `!!x` is the same as `x`, and in `./!x` the `!` is part of the name. `ignore: ["!x"]` is an error too: it would leave out everything except `x`, which is never what an ignore list means. For a name that starts with `!`, write `\!`.
+In the pattern list, a `!` counts only at the very start: `!x` leaves `x` out, `!!x` is the same as `x`, and in `./!x` the `!` is part of the name. `ignore: ["!x"]` is an error: it would leave out everything except `x`, which is never what an ignore list means. For a name that starts with `!`, write `\!`.
 
 ### Upper and lower case on macOS and Windows
 
