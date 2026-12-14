@@ -3,7 +3,7 @@
 Moving patterns from another tool? This page lists where globstar answers differently from Bash, picomatch, globset (Rust), fast-glob (the npm walker and the Rust crate, which differ) and doublestar (Go). Each section has a table across the tools, then globstar's own answers.
 
 ::: tip What the other columns mean
-Every cell for another tool comes from the same runs as [GLOB_SPEC Appendix A](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md): Bash 5.2.37, picomatch 4.0.7, globset 0.4.22, fast-glob 3.3.3 from npm (it matches through micromatch and picomatch 2), the fast-glob crate 1.1.2 and doublestar v4.10.3. Windows cells come from a simulated platform, and tools change between versions. The globstar column is checked against `@globstar/core`, and each section shows the examples. The comparison does not include minimatch or gitignore. For every case the libraries' own test suites assert, and where globstar answers differently, see [`fixtures/ecosystem/`](https://github.com/shulaoda/globstar/blob/main/fixtures/ecosystem/README.md).
+Every cell for another tool comes from the same runs as [GLOB_SPEC Appendix A](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md): Bash 5.2.37, picomatch 4.0.7, globset 0.4.22 with `literal_separator(true)`, fast-glob 3.3.3 from npm (as a walker), the fast-glob crate 1.1.2 and doublestar v4.10.3. Windows cells come from a simulated platform, and tools change between versions. The globstar column is checked against `@globstar/core`, and each section shows the examples. The comparison does not include minimatch or gitignore. For every case the libraries' own test suites assert, and where globstar answers differently, see [`fixtures/ecosystem/`](https://github.com/shulaoda/globstar/blob/main/fixtures/ecosystem/README.md).
 :::
 
 `partial` is conditional, and the cell says how; `n/a` does not apply to that tool. ¹ Measured on Unix only.
@@ -91,14 +91,14 @@ There are no ranges. `{1..3}` has no comma, so it is a one-branch brace and stay
 
 ## Other syntax
 
-| Behavior                 | globstar     | Bash          | picomatch | globset         | fast-glob (npm)         | fast-glob (crate)              | doublestar                  |
-| ------------------------ | ------------ | ------------- | --------- | --------------- | ----------------------- | ------------------------------ | --------------------------- |
-| Extglobs                 | no (literal) | yes (`shopt`) | yes       | no              | yes                     | no                             | no                          |
-| Leading-`!` negation     | yes          | n/a           | yes       | no (literal)    | yes (an ignore pattern) | yes                            | no (literal)                |
-| `/` required in patterns | yes          | n/a           | yes       | partial         | yes                     | yes                            | partial (`PathMatch`)       |
-| `\` is always the escape | yes          | yes           | yes       | partial         | yes                     | yes ¹                          | partial (`PathMatch`)       |
-| Stray `]`, `}`, `)`      | literal      | literal       | literal   | `}` is an error | literal                 | literal                        | partial (`}`: `Glob` error) |
-| Unclosed constructs      | parse error  | literal       | partial   | error           | partial (no error)      | no match (`validate()` errors) | error                       |
+| Behavior                 | globstar     | Bash          | picomatch                  | globset                      | fast-glob (npm)         | fast-glob (crate)              | doublestar                  |
+| ------------------------ | ------------ | ------------- | -------------------------- | ---------------------------- | ----------------------- | ------------------------------ | --------------------------- |
+| Extglobs                 | no (literal) | yes (`shopt`) | yes                        | no                           | yes                     | no                             | no                          |
+| Leading-`!` negation     | yes          | n/a           | yes                        | no (literal)                 | yes (an ignore pattern) | yes                            | no (literal)                |
+| `/` required in patterns | yes          | n/a           | yes                        | partial (`backslash_escape`) | yes                     | yes                            | partial (`PathMatch`)       |
+| `\` is always the escape | yes          | yes           | yes                        | partial (`backslash_escape`) | yes                     | yes ¹                          | partial (`PathMatch`)       |
+| Stray `]`, `}`, `)`      | literal      | literal       | literal                    | `}` is an error              | literal                 | literal                        | partial (`}`: `Glob` error) |
+| Unclosed constructs      | parse error  | literal       | partial (`strictBrackets`) | error                        | partial (no error)      | no match (`validate()` errors) | error                       |
 
 In globstar:
 

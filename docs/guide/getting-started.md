@@ -42,7 +42,7 @@ for entry in Walk::from_patterns(["src/**/*.rs", "!**/tests/**"], ".")? {
 - The walk starts in the current folder. Pass `cwd` (in Rust, the second argument) to start somewhere else.
 - A pattern that starts with `!` leaves files out.
 - The paths you get back are relative to that folder, with `/`. Pass `absolute: true` for absolute ones (in Rust, `entry.path()`).
-- Names that start with `.`, such as `.env` or `.git`, are skipped unless you ask for them with `dot: true`.
+- Wildcards skip names that start with `.`, such as `.env` or `.git`. Write the dot yourself, or pass `dot: true`.
 
 [Finding files](./walking.md) explains the walker in full.
 
@@ -87,10 +87,10 @@ The matcher only compares text. It never looks at the disk, so `src/a.ts` and `.
 
 ## Two options
 
-| Option                                          | Default                                       | What it does                                                 |
-| ----------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------ |
-| `dot`                                           | `false` in the walkers, `true` in the matcher | Lets `*`, `?` and `**` match names that start with `.`.      |
-| `caseInsensitive` (in Rust, `case_insensitive`) | `false`                                       | Makes `A` and `a` match each other (the ASCII letters only). |
+| Option                                          | Default                                       | What it does                                                    |
+| ----------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------- |
+| `dot`                                           | `false` in the walkers, `true` in the matcher | Lets `*`, `?`, `[!…]` and `**` match names that start with `.`. |
+| `caseInsensitive` (in Rust, `case_insensitive`) | `false`                                       | Makes `A` and `a` match each other (the ASCII letters only).    |
 
 ::: code-group
 

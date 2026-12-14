@@ -26,7 +26,7 @@ In the first row `**` matches no folder at all. The `src/test/a/b.ts` row fails 
 
 ## `**` must be a whole name
 
-`**` crosses folders only when it fills a whole name: it has a `/` or the start of the pattern before it, and a `/` or the end of the pattern after it. Joined to other text, it is two `*` in a row, which mean the same as one `*`.
+`**` crosses folders only when it fills a whole name: it has a `/` or the start of the pattern (after any leading `!`) before it, and a `/` or the end of the pattern after it. Joined to other text, it is two `*` in a row, which mean the same as one `*`.
 
 | Pattern     | Path         | Match? |
 | ----------- | ------------ | :----: |
@@ -71,7 +71,7 @@ A pattern that starts with `**/` matches the rest at any depth, and it also acce
 
 The `node_modules/react` row fails because the whole path must match. Add `/**` to match what is inside.
 
-To match only absolute paths, start the pattern with `/`:
+In the matcher, start the pattern with `/` to match only paths that start with `/`. The walkers refuse such a pattern, and a Windows drive path such as `C:/src/main.rs` does not start with `/`.
 
 | Pattern    | Path           | Match? |
 | ---------- | -------------- | :----: |
@@ -149,4 +149,4 @@ A brace with no comma is plain text, so in `{**}` the `**` sits between `{` and 
 
 ---
 
-The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §9, with §10.5 for braces and §12 for names that start with `.`.
+The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §9, with §10.4 and §10.5 for braces and §12 for names that start with `.`.

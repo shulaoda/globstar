@@ -157,7 +157,7 @@ On Windows, a `.` right after `\` is hidden too, since `\` is a separator there.
 
 ### Bytes, not characters
 
-Paths are matched as UTF-8 bytes. `?` takes one byte, and a character outside ASCII takes two to four, so one `?` does not match it. `*` has no such problem. A Rust path is a `&[u8]`, so names that are not valid UTF-8 work too.
+Paths are matched as UTF-8 bytes. `?` takes one byte, and a character outside ASCII takes two to four, so one `?` does not match it. `*` has no such problem. A Rust path is a `&[u8]`, so names that are not valid UTF-8 work too. A JavaScript string can hold half of a UTF-16 pair (a lone surrogate): in a path it reads as `�` (U+FFFD), and in a pattern it is a `TypeError`.
 
 | Pattern  | Path      | Match? |
 | -------- | --------- | :----: |

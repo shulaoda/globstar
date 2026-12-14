@@ -40,7 +40,7 @@ All examples use the matcher's default options. The [options](./matching.md#opti
 
 ## `**`: any number of folders
 
-`**` matches whole folders, any number of them, even none. It has to be a whole name, between two `/` or at an end of the pattern.
+`**` matches any number of folders, even none, and at the end of a pattern it matches files too. It has to be a whole name, between two `/` or at an end of the pattern.
 
 | Pattern       | Path           | Match? |
 | ------------- | -------------- | :----: |
@@ -105,7 +105,7 @@ A `!` in a matcher's list does not leave paths out; [Several patterns](./multi-p
 
 ## Escaping with `\`
 
-`\` makes the next character plain. `\*` is a real `*`, and `\a` is just `a`.
+`\` makes the next character plain. `\*` is a real `*`, and `\a` is just `a`. Two forms are errors: `\/`, since no name can hold a `/`, and a `\` at the very end ([Errors and limits](./errors.md)).
 
 | Pattern        | Path         | Match? |
 | -------------- | ------------ | :----: |
@@ -126,7 +126,7 @@ Without the escapes, `[draft]` is a class that matches one letter, as the second
 | `\`                | `\\`       | a plain `\` escapes the next character |
 | `!` at the start   | `\!`       | a leading `!` turns the pattern around |
 
-A `]` or `}` with nothing open is already plain, and so is a `!` anywhere but the start.
+A `]` or `}` with nothing open is already plain, and so is a `!` anywhere but the start. Inside a class, `*`, `?`, `[` and `{` are plain too: `[*]` matches a `*`.
 
 ::: tip Backslashes in code
 In a JavaScript string, `\` is an escape too, so the pattern `\*.md` is written `"\\*.md"` (or `` String.raw`\*.md` ``). In Rust, use a raw string: `r"\*.md"`.
@@ -138,15 +138,15 @@ To put a name or a path you did not write into a pattern, such as a folder from 
 
 ### Special characters
 
-| Character                | Special when                                 | Otherwise |
-| ------------------------ | -------------------------------------------- | --------- |
-| `*`, `?`                 | always                                       | –         |
-| `[`, `{`                 | always: each opens something that must close | –         |
-| `]`, `}`                 | they close an open class or brace            | plain     |
-| `,`                      | inside a brace                               | plain     |
-| `\`                      | always                                       | –         |
-| `!`                      | at the very start of the pattern             | plain     |
-| `(`, `)`, `@`, `+`, `\|` | never                                        | plain     |
+| Character                | Special when                                          | Otherwise |
+| ------------------------ | ----------------------------------------------------- | --------- |
+| `*`, `?`                 | outside a class                                       | plain     |
+| `[`, `{`                 | outside a class: each opens something that must close | plain     |
+| `]`, `}`                 | they close an open class or brace                     | plain     |
+| `,`                      | inside a brace                                        | plain     |
+| `\`                      | always                                                | –         |
+| `!`                      | at the very start of the pattern                      | plain     |
+| `(`, `)`, `@`, `+`, `\|` | never                                                 | plain     |
 
 An opener with no closer is an error: `[a` and `{a` do not compile ([Errors and limits](./errors.md)).
 
@@ -172,7 +172,7 @@ globstar counts the whole run of `!` at the start. An odd number turns the patte
 
 ### Not supported
 
-These forms from shells and other libraries have no special meaning. Each one still compiles, as plain text.
+These forms from shells and other libraries have no special meaning. Each one still compiles, with the meaning globstar's own rules give it.
 
 - **Extglobs** such as `@(a|b)`, `+(x)`, `!(x)`: the brackets, `@` and `+` are plain. A `*` or `?` inside is still a wildcard. Write a brace instead: `{a,b}`.
 - **Named classes** such as `[[:alpha:]]`: write `[a-zA-Z]`.

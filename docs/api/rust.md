@@ -223,6 +223,8 @@ for entry in Walk::from_patterns(["src/**/*.ts", "!**/*.test.ts"], "app")? {
 let opts = WalkOptions { dot: true, ..WalkOptions::new("app") };
 ```
 
+`WalkOptions::new(cwd)` gives the defaults with that folder, and `WalkOptions::default()` walks `.`.
+
 | Field              | Type          | Default | What it does                                                                                                               |
 | ------------------ | ------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `cwd`              | `PathBuf`     | `.`     | The folder to walk. Patterns are relative to it.                                                                           |

@@ -61,7 +61,7 @@ assert_eq!(found, ["app/src/index.test.ts", "app/src/index.ts"]);
 
 :::
 
-Run in the folder above the `app` tree of [Finding files](./walking.md), this reads `app` and `app/src` and nothing else: `matchDir` says that nothing in `app/dist`, `app/node_modules`, `app/src/lib` or `app/src/generated` can match `app/src/*.ts`.
+Run in the folder above the `app` tree of [Finding files](./walking.md), this reads the folder it starts in, `app` and `app/src`, and nothing else: `matchDir` says that nothing in `app/dist`, `app/node_modules`, `app/src/lib` or `app/src/generated` can match `app/src/*.ts`.
 
 ## Three facts about a folder
 
@@ -182,7 +182,7 @@ There is no form for the root `/` itself. `matchDir("")` is about relative paths
 
 ### Where to start
 
-`staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there instead of at the top. It is cut at the last whole name, a brace gives one start per choice, and `""` is the top folder. In JavaScript the starts are bytes (`Uint8Array`), so this example decodes them:
+`staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there instead of at the top. It is cut at the last whole name, a brace gives a start for each choice (one inside another is dropped), and `""` is the top folder. In JavaScript the starts are bytes (`Uint8Array`), so this example decodes them:
 
 ```js
 const starts = (pattern) =>

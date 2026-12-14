@@ -124,7 +124,7 @@ The tables list the files both walkers return.
 - **It skips a folder when nothing inside can match.** `src/*.ts` reads `src`, but not `src/lib`: `*` cannot cross a `/`.
 - **It skips the folders you leave out**, without reading them.
 
-A pattern that starts with `**` or a wildcard reads from the top. `**/*.ts` reads every folder except the ones you leave out and, by default, the hidden ones. The [playground](/playground)'s "Skipping folders" example shows which folders a walk reads.
+A pattern that starts with `**` or a wildcard reads from the top. `**/*.ts` reads every folder except the ones you leave out and, by default, the hidden ones. The [playground](/playground)'s "Skipping folders" example shows which folders a walk from the top skips.
 
 ## Folders, links and special files
 
@@ -132,7 +132,7 @@ A pattern that starts with `**` or a wildcard reads from the top. `**/*.ts` read
 
 **Links.** Symbolic links are followed: a link to a file is returned like the file, and a link to a folder is read like the folder. A link that points to nothing, because its target is gone or the links go round in a circle, is skipped. A link whose target cannot be checked, such as one into a folder you may not open, is an `Io` error when it could be returned or lead to a match. A link that leads back to a folder above it is not followed again, so a loop ends. A folder that several links lead to is read once for each link, though, so a tree with many such links can take very long.
 
-With `followSymlinks: false` (in Rust, `follow_symlinks: false`), a link is returned as itself when it matches, even one that points to nothing, and the walk does not go into it. A link on a path that a pattern writes out is still followed: `dist/**` reads the folder that `dist` points to, and `node_modules/foo/dist/**` goes through the link `node_modules/foo`, as in a pnpm project. Use `false` on folders you do not control, such as a cloned repository or an unpacked archive: only the links your patterns name are followed, and those can still lead out of the folder.
+With `followSymlinks: false` (in Rust, `follow_symlinks: false`), a link is returned as itself when it matches, even one that points to nothing, and the walk does not go into it: `*` returns the link `dist`. A link on a path that a pattern writes out is still followed: `dist/**` reads the folder that `dist` points to, and `node_modules/foo/dist/**` goes through the link `node_modules/foo`, as in a pnpm project. So the pattern `dist` names that folder, and a folder is never returned. Use `false` on folders you do not control, such as a cloned repository or an unpacked archive: only the links your patterns name are followed, and those can still lead out of the folder.
 
 Every pattern, the ones that leave out included, matches the path the walk took, with the link's own name in it, and never the place the link points to. `!**/dist` leaves out a link named `dist` wherever it points, and `out/dist/a.js` below a link `out`, but not `d2/a.js` below a link `d2` to a folder named `dist`.
 
@@ -197,7 +197,7 @@ In the pattern list, a `!` counts only at the very start: `!x` leaves `x` out, `
 
 ### Upper and lower case on macOS and Windows
 
-The fixed start of a pattern, such as `src` in `src/**/*.ts`, is opened as written. Disks on macOS and Windows ignore case by default, so `SRC/*.ts` opens the folder `src` there, and the paths you get back say `SRC`. That also lets a pattern get past an exclude spelled in another case: `.GIT/config` reaches `.git/config` past `!**/.git/**`. If your exclude list must hold against patterns written by others, walk with `caseInsensitive: true`.
+The fixed start of a pattern, such as `src` in `src/**/*.ts`, is opened as written. Disks on macOS and Windows ignore case by default, so `SRC/*.ts` opens the folder `src` there, and the paths you get back say `SRC`. This works for the ASCII letters only: `CAFÉ/*.ts` does not find a folder named `café`. That also lets a pattern get past an exclude spelled in another case: `.GIT/config` reaches `.git/config` past `!**/.git/**`. If your exclude list must hold against patterns written by others, walk with `caseInsensitive: true`.
 
 On a disk that respects case (Linux), `caseInsensitive: true` does not help the start of a pattern find a folder: `SRC/*.ts` finds nothing when the folder is `src`. Write the start in the folder's case, or as a class: `[Ss][Rr][Cc]/*.ts`.
 

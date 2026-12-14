@@ -10,6 +10,8 @@ Write the pattern out once for each item in the brace. The pattern matches a pat
 - `{src,test}/**/*.ts` is `src/**/*.ts` or `test/**/*.ts`.
 - Two braces give every pair: `{a,b}{c,d}` is `ac`, `ad`, `bc` or `bd`.
 
+A `!` at the start applies to the whole pattern: `!{a,b}` matches every path that is neither `a` nor `b`.
+
 | Pattern                 | Path           | Match? |
 | ----------------------- | -------------- | :----: |
 | `*.{js,ts}`             | `app.js`       |   ✓    |
@@ -89,7 +91,7 @@ Each item is judged on its own, so a `**` in one item does not affect another. W
 
 ### Size
 
-Braces cost little. globstar never writes the list of choices out in memory, so a brace with thousands of items, or many braces in a row, compiles quickly and stays small. The only limits are the pattern's length (64 KiB) and how deep braces nest inside each other (32 levels; braces side by side do not count). See [Errors and limits](./errors.md#limits).
+Braces cost little. globstar does not write the choices out to match a path, so a brace with thousands of items, or many braces in a row, compiles quickly and stays small. The only limits are the pattern's length (64 KiB) and how deep braces nest inside each other (32 levels; braces side by side do not count). See [Errors and limits](./errors.md#limits).
 
 ---
 

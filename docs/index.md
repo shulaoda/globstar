@@ -19,7 +19,7 @@ features:
   - title: Finds files without reading everything
     details: The walker starts where your pattern starts and skips folders that cannot hold a match. <code>src/**/*.ts</code> begins in <code>src</code> and never reads the rest of the project.
   - title: Rules you can predict
-    details: <code>*</code> stays inside one folder, <code>**</code> crosses folders, and every rule is written down. A pattern that cannot work stops with an error that points at the problem.
+    details: <code>*</code> stays inside one folder, <code>**</code> crosses folders, and every rule is written down. A broken pattern, such as an unclosed <code>[</code>, stops with an error that points at the problem.
   - title: Safe with any pattern
     details: No dependencies and no backtracking. Matching takes at most the path's length times the pattern's, so no pattern can make it hang.
 ---

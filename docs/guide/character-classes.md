@@ -54,14 +54,14 @@ A `\` can be a member: `[\\]` matches a file name holding `\` on Linux and macOS
 
 ### Characters inside the brackets
 
-| Character                       | Inside a class                                      |
-| ------------------------------- | --------------------------------------------------- |
-| `]`                             | closes the class, unless it comes first (see below) |
-| `-`                             | a range between two characters; plain at either end |
-| `!`, `^`                        | turn the set around, only right after `[`           |
-| `\`                             | makes the next character plain                      |
-| `/`                             | not allowed                                         |
-| `*` `?` `{` `}` `(` `)` `@` `+` | plain                                               |
+| Character                       | Inside a class                                                                         |
+| ------------------------------- | -------------------------------------------------------------------------------------- |
+| `]`                             | closes the class, unless it comes first (see below)                                    |
+| `-`                             | a range between two characters; plain at either end or right after a range (`[a-c-e]`) |
+| `!`, `^`                        | turn the set around, only right after `[`                                              |
+| `\`                             | makes the next character plain                                                         |
+| `/`                             | not allowed                                                                            |
+| `*` `?` `{` `}` `(` `)` `@` `+` | plain                                                                                  |
 
 | Pattern   | Path | Match? |
 | --------- | ---- | :----: |

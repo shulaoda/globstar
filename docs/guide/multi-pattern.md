@@ -1,6 +1,6 @@
 # Several patterns
 
-Every API takes a list of patterns as well as a single one. A list compiles into one matcher, which is faster than testing the patterns one by one.
+The matcher and the walkers take a list of patterns as well as a single one (in Rust, through `Glob::union` and `Walk::from_patterns`). A list compiles into one matcher, which is faster than testing the patterns one by one.
 
 ## A list means "any of these"
 
@@ -96,7 +96,7 @@ The walkers do exactly this, and one thing more: a folder that `exclude` matches
 `matchDir` and `staticPrefixes` work on the whole list, not pattern by pattern.
 
 - A folder **may hold matches** when any pattern may match something inside it.
-- A folder is **covered** when the patterns together match everything inside it, even when no single pattern does.
+- A folder is **covered** when the patterns together match everything inside it, even when no single pattern does. globstar can miss a cover, but it never reports a false one.
 
 | Patterns            | Folder | Verdict      | Why                                       |
 | ------------------- | ------ | ------------ | ----------------------------------------- |
