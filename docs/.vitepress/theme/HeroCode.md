@@ -1,12 +1,14 @@
 ::: code-group
 
 ```js [JavaScript]
-import { glob } from "@globstar/walk";
 import { globstar } from "@globstar/core";
+import { glob } from "@globstar/walk";
 
 // Find files under the current folder
 const patterns = ["src/**/*.ts", "!**/*.test.ts"];
-const files = await glob(patterns);
+for (const file of await glob(patterns)) {
+  console.log(file);
+}
 
 // Or test the paths you already have
 const isDoc = globstar("docs/**/*.md");
@@ -18,7 +20,7 @@ use globstar::Glob;
 use globstar_walk::Walk;
 
 // Find files under the current folder
-let patterns = ["src/**/*.rs", "!**/tests/**"];
+let patterns = ["src/**/*.ts", "!**/*.test.ts"];
 for entry in Walk::from_patterns(patterns, ".")? {
     println!("{}", entry?.relative());
 }
