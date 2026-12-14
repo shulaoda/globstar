@@ -59,9 +59,9 @@ There are two options, and every part of the syntax is always on.
 import { compileMatcher } from "@globstar/core";
 
 const opts = { dot: false, caseInsensitive: true };
-const m = compileMatcher("src/**/*.ts", opts);
-m.match("SRC/lib/a.TS"); // true
-m.match("src/.cache/a.ts"); // false
+const matcher = compileMatcher("src/**/*.ts", opts);
+matcher.match("SRC/lib/a.TS"); // true
+matcher.match("src/.cache/a.ts"); // false
 ```
 
 ```rust [Rust]

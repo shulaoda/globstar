@@ -46,6 +46,10 @@ use globstar_walk::Walk;
 for entry in Walk::new("src/**/*.ts", "app")? {
     println!("{}", entry?.relative());
 }
+// src/index.ts
+// src/index.test.ts
+// src/generated/api.ts
+// src/lib/util.ts
 ```
 
 :::
@@ -69,6 +73,8 @@ Start a pattern with `!` to leave out what it matches. The `ignore` option does 
 ::: code-group
 
 ```js [JavaScript]
+import { glob } from "@globstar/walk";
+
 await glob(["src/**/*.ts", "!**/*.test.ts"], { cwd: "app" });
 
 // the same
@@ -147,10 +153,10 @@ import { glob, WalkError } from "@globstar/walk";
 
 try {
   await glob("src/[a", { cwd: "app" });
-} catch (e) {
-  if (!(e instanceof WalkError)) throw e;
-  e.kind; // "InvalidPattern"
-  e.pattern; // "src/[a"
+} catch (err) {
+  if (!(err instanceof WalkError)) throw err;
+  err.kind; // "InvalidPattern"
+  err.pattern; // "src/[a"
 }
 ```
 
@@ -158,9 +164,9 @@ try {
 use globstar_walk::{Walk, WalkError};
 
 match Walk::new("src/[a", "app") {
+    Ok(walk) => println!("{} files", walk.count()),
     Err(WalkError::InvalidPattern { pattern, reason, .. }) => eprintln!("{pattern}: {reason}"),
-    Err(e) => eprintln!("{e}"),
-    Ok(_) => unreachable!(),
+    Err(err) => eprintln!("{err}"),
 }
 ```
 

@@ -151,10 +151,10 @@ Thrown when a pattern does not compile.
 ```js
 try {
   globstar("src/[a");
-} catch (e) {
-  if (!(e instanceof GlobError)) throw e;
-  e.kind; // "UnterminatedClass"
-  e.at; // 4
+} catch (err) {
+  if (!(err instanceof GlobError)) throw err;
+  err.kind; // "UnterminatedClass"
+  err.at; // 4
 }
 ```
 
@@ -217,9 +217,9 @@ Thrown by `globSync`, and the reason `glob` rejects.
 ```js
 try {
   await glob("src/**", { cwd: "missing" });
-} catch (e) {
-  if (!(e instanceof WalkError)) throw e;
-  e.kind; // "Io"
+} catch (err) {
+  if (!(err instanceof WalkError)) throw err;
+  err.kind; // "Io"
 }
 ```
 

@@ -22,8 +22,8 @@ use globstar::{Glob, escape};
 
 let root = "/work/my[app]";
 assert_eq!(escape(root), r"/work/my\[app\]");
-let in_root = Glob::new(&format!("{}/**/*.rs", escape(root)))?;
-assert!(in_root.is_match(b"/work/my[app]/src/main.rs"));
+let in_root = Glob::new(&format!("{}/**/*.ts", escape(root)))?;
+assert!(in_root.is_match(b"/work/my[app]/src/a.ts"));
 ```
 
 :::
@@ -74,9 +74,9 @@ fn move_to(dir: &str, pattern: &str) -> Result<String, GlobError> {
     Ok(format!("{bang}{}{slash}{}", escape(&names.join("/")), split.rest))
 }
 
-assert_eq!(move_to("packages/app", "../shared/src/**/*.rs")?, "packages/shared/src/**/*.rs");
-assert_eq!(move_to("packages/app", "!src/**/*.test.rs")?, "!packages/app/src/**/*.test.rs");
-assert_eq!(move_to("packages/app", "src/main.rs")?, "packages/app/src/main.rs");
+assert_eq!(move_to("packages/app", "../shared/src/**/*.ts")?, "packages/shared/src/**/*.ts");
+assert_eq!(move_to("packages/app", "!src/**/*.test.ts")?, "!packages/app/src/**/*.test.ts");
+assert_eq!(move_to("packages/app", "src/index.ts")?, "packages/app/src/index.ts");
 ```
 
 :::

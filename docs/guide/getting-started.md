@@ -32,9 +32,11 @@ const files = await glob(["src/**/*.ts", "!**/*.test.ts"]);
 ```rust [Rust]
 use globstar_walk::Walk;
 
-for entry in Walk::from_patterns(["src/**/*.rs", "!**/tests/**"], ".")? {
+for entry in Walk::from_patterns(["src/**/*.ts", "!**/*.test.ts"], ".")? {
     println!("{}", entry?.relative());
 }
+// src/index.ts
+// src/lib/util.ts
 ```
 
 :::
@@ -95,8 +97,8 @@ The matcher only compares text. It never looks at the disk, so `src/a.ts` and `.
 ::: code-group
 
 ```js [JavaScript]
-import { glob } from "@globstar/walk";
 import { globstar } from "@globstar/core";
+import { glob } from "@globstar/walk";
 
 const all = await glob("**/*", { dot: true }); // .env and .github too
 

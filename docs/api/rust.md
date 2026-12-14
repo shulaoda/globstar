@@ -39,10 +39,10 @@ impl Glob {
 | `static_prefixes`     | The fixed start of each pattern, where a walk can begin. An empty one means the top folder.              |
 
 ```rust
-let glob = Glob::new("src/**/*.rs")?;
-assert!(glob.is_match(b"src/engine/mod.rs"));
+let glob = Glob::new("src/**/*.ts")?;
+assert!(glob.is_match(b"src/a.ts"));
 
-let set = Glob::union(["src/**/*.rs", "docs/**/*.md"])?;
+let set = Glob::union(["src/**/*.ts", "docs/**/*.md"])?;
 assert!(set.is_match(b"docs/guide/intro.md"));
 assert_eq!(set.static_prefixes(), vec![b"docs".to_vec(), b"src".to_vec()]);
 ```
@@ -78,7 +78,7 @@ Returns the pattern that matches `text` and nothing else: a `\` goes before each
 ```rust
 assert_eq!(escape("my[app]"), r"my\[app\]");
 let glob = Glob::new(&format!("{}/**", escape("my[app]")))?;
-assert!(glob.is_match(b"my[app]/src/main.rs"));
+assert!(glob.is_match(b"my[app]/src/a.ts"));
 ```
 
 On Windows, where `\` is a separator in a path, each `\` becomes `/`, so a native path goes in as it is. See [Escaping a whole string](../guide/building-patterns.md#escape).
@@ -98,10 +98,10 @@ pub struct Split<'a> {
 Cuts a pattern where its first part with a wildcard, a class or a brace starts. `prefix` is the plain path before that part, with the escapes taken out, and `rest` is the pattern from there on. A `!` at the start is read apart, into `negated`. Both strings borrow from `pattern` unless an escape was taken out or a `\` put in.
 
 ```rust
-let split = split_prefix("../shared/src/**/*.rs")?;
+let split = split_prefix("../shared/src/**/*.ts")?;
 assert!(!split.negated);
 assert_eq!(split.prefix, "../shared/src/");
-assert_eq!(split.rest, "**/*.rs");
+assert_eq!(split.rest, "**/*.ts");
 ```
 
 The parts give the pattern back: `!` when `negated`, then `escape(&prefix)`, then `rest`, matches what `pattern` does. Braces are not expanded, so `{src,lib}/*.rs` has an empty `prefix`. A pattern that does not compile returns its `GlobError`. See [Moving a pattern to another folder](../guide/building-patterns.md#split).
@@ -173,11 +173,9 @@ pub enum GlobError {
 
 ```rust
 match Glob::new("src/[a") {
-    Err(GlobError::UnterminatedClass { at }) => {
-        eprintln!("the `[` at byte {at} never closes")
-    }
-    Err(e) => eprintln!("{e}"),
-    Ok(_) => unreachable!(),
+    Ok(glob) => println!("{}", glob.is_match(b"src/a.ts")),
+    Err(GlobError::UnterminatedClass { at }) => eprintln!("the `[` at byte {at} never closes"),
+    Err(err) => eprintln!("{err}"),
 }
 ```
 

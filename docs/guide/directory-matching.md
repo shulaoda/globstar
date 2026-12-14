@@ -13,14 +13,14 @@ import { readdirSync } from "node:fs";
 import { compileMatcher, DirMatch } from "@globstar/core";
 
 function find(pattern) {
-  const m = compileMatcher(pattern, { dot: false });
+  const matcher = compileMatcher(pattern, { dot: false });
   const found = [];
   const visit = (dir) => {
     for (const entry of readdirSync(dir || ".", { withFileTypes: true })) {
       const path = dir ? `${dir}/${entry.name}` : entry.name;
       if (!entry.isDirectory()) {
-        if (m.match(path)) found.push(path);
-      } else if (DirMatch.mayMatchBelow(m.matchDir(path))) {
+        if (matcher.match(path)) found.push(path);
+      } else if (DirMatch.mayMatchBelow(matcher.matchDir(path))) {
         visit(path); // something inside may match: go in
       }
     }
