@@ -127,6 +127,12 @@ const compiled = computed(() => {
   const select: Member[] = [];
   const exclude: Member[] = [];
   for (const [line, raw] of patternLines.value.entries()) {
+    if (!raw.isWellFormed()) {
+      const at = /\p{Cs}/u.exec(raw)!.index;
+      const message = "This line holds a lone surrogate: half of a UTF-16 pair.";
+      const problem = { line, text: raw, at, message };
+      return { selector: null, excluder: null, lines: 0, problem };
+    }
     const split = raw === "" ? null : splitBangs(raw);
     if (split === null) continue;
     if (split.refused) {
