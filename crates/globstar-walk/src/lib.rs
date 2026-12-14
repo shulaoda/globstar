@@ -237,7 +237,7 @@ impl Walk {
             let Ok(text) = std::str::from_utf8(&prefix) else {
                 continue;
             };
-            let parts: Vec<&str> = text.split(path::is_separator).collect();
+            let parts: Vec<&str> = text.split('/').collect();
             if parts
                 .iter()
                 .any(|&seg| seg.is_empty() || seg == ".." || seg == ".")

@@ -168,7 +168,7 @@ function initFromPrefixes(ctx) {
       ctx.seedFrames.push(frame);
       continue;
     }
-    const parts = WINDOWS ? prefix.split(/[/\\]/) : prefix.split("/");
+    const parts = prefix.split("/");
     if (parts.some((p) => p === "" || p === ".." || p === ".")) continue;
     for (let i = 0; i < parts.length && frame !== undefined; i++) {
       const name = parts[i];
