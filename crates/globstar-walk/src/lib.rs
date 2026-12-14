@@ -483,16 +483,16 @@ impl Iterator for Walk {
                         first_child: self.stack.len(),
                     });
                 }
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-                    ) => {}
                 Err(source) => {
-                    return Some(Err(WalkError::Io {
-                        path: frame.absolute,
-                        source,
-                    }));
+                    if !matches!(
+                        source.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                    ) {
+                        return Some(Err(WalkError::Io {
+                            path: frame.absolute,
+                            source,
+                        }));
+                    }
                 }
             }
         }
