@@ -15,7 +15,7 @@
 //! | `un <flags> <path> <pat1> [pat2 ...]` | `Glob::union` + `force_nfa` + `is_match` | as `m`                             |
 //! | `ud <flags> <dir> <pat1> [pat2 ...]`  | `Glob::union` + `match_dir`              | as `d`                             |
 //! | `s <flags> <pat1> [pat2 ...]`         | `Glob::static_prefixes` (union when >1)  | `px:<escaped,in order>` / `err:<Kind>` |
-//! | `w <flags+follow> <base> <n> <ignore × n> <pat ...>` | a `globstar_walk::Walk` | `ok`, then per item `F:`/`io:<path>`; `pat:<pattern>` |
+//! | `w <flags+follow> <cwd> <n> <ignore × n> <pat ...>` | a `globstar_walk::Walk` | `ok`, then per item `F:`/`io:<path>`; `pat:<pattern>` |
 //!
 //! An error is `err:<Kind>`, then `@<at>` when the error has a byte
 //! position and `#<index>` when it is a union member's.
@@ -122,11 +122,11 @@ fn handle(line: &str) -> String {
 }
 
 /// A walk's items in yield order, each after a tab: `F:` a file, `io:` an
-/// I/O error, then the path below the base with `/`
+/// I/O error, then the path below `cwd` with `/`
 /// separators; `pat:<pattern>` when a pattern or ignore entry fails.
 fn walk(cols: &[&str]) -> String {
     let bad = || "err:BadRequest".to_string();
-    let (Some(flags), Some(base), Some(n)) = (cols.first(), cols.get(1), cols.get(2)) else {
+    let (Some(flags), Some(cwd), Some(n)) = (cols.first(), cols.get(1), cols.get(2)) else {
         return bad();
     };
     let (Ok(n), [dot, ci, follow]) = (n.parse::<usize>(), flags.as_bytes()) else {
@@ -148,7 +148,7 @@ fn walk(cols: &[&str]) -> String {
         case_insensitive: *ci == b'1',
         follow_links: *follow == b'1',
         ignore: text,
-        ..WalkOptions::new(String::from_utf8_lossy(&unescape(base)).into_owned())
+        ..WalkOptions::new(String::from_utf8_lossy(&unescape(cwd)).into_owned())
     };
     let below = |root: &Path, path: &Path| {
         let rel = path.strip_prefix(root).unwrap_or(path);
@@ -161,7 +161,7 @@ fn walk(cols: &[&str]) -> String {
         }
         Err(e) => return format!("err:{e}"),
     };
-    let root = w.base().to_path_buf();
+    let root = w.cwd().to_path_buf();
     let mut out = String::from("ok");
     for item in w {
         let (tag, rel) = match &item {

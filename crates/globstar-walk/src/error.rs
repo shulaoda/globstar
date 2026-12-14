@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 /// An error from building or running a walk.
 ///
-/// Building a walk fails with `InvalidPattern`, or with `Io` when `base`
+/// Building a walk fails with `InvalidPattern`, or with `Io` when `cwd`
 /// cannot be made absolute. Any other `Io` comes out of the iterator as
 /// one item, and the walk goes on after it.
 #[derive(Debug)]
@@ -19,11 +19,11 @@ pub enum WalkError {
         /// before reading it, for example by removing a leading `!` or `./`.
         reason: String,
         /// The matcher's error. `None` when the walker refuses the pattern
-        /// itself, as one that starts with `/` or goes above `base` with `..`.
+        /// itself, as one that starts with `/` or goes above `cwd` with `..`.
         source: Option<globstar::GlobError>,
     },
 
-    /// A path could not be read: `base` is missing or not a folder, or
+    /// A path could not be read: `cwd` is missing or not a folder, or
     /// reading a folder or checking a path failed. A folder deleted after
     /// its parent was listed is skipped, not reported.
     Io {

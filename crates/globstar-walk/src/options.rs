@@ -10,10 +10,11 @@ use std::path::PathBuf;
 /// ```
 #[derive(Debug, Clone)]
 pub struct WalkOptions {
-    /// The folder to search in. Patterns are relative to it.
+    /// The folder to search in. Patterns are relative to it. Setting it
+    /// does not change the process's current directory.
     ///
     /// Default: `.`
-    pub base: PathBuf,
+    pub cwd: PathBuf,
 
     /// Whether `*`, `?` and `**` match names that start with `.`, like
     /// `.git`. A name written out in a pattern, like `.github/*`, matches
@@ -46,7 +47,7 @@ pub struct WalkOptions {
 impl Default for WalkOptions {
     fn default() -> Self {
         Self {
-            base: PathBuf::from("."),
+            cwd: PathBuf::from("."),
             dot: false,
             case_insensitive: false,
             follow_links: true,
@@ -56,16 +57,16 @@ impl Default for WalkOptions {
 }
 
 impl WalkOptions {
-    pub fn new(base: impl Into<PathBuf>) -> Self {
+    pub fn new(cwd: impl Into<PathBuf>) -> Self {
         Self {
-            base: base.into(),
+            cwd: cwd.into(),
             ..Self::default()
         }
     }
 }
 
 impl<P: Into<PathBuf>> From<P> for WalkOptions {
-    fn from(base: P) -> Self {
-        Self::new(base)
+    fn from(cwd: P) -> Self {
+        Self::new(cwd)
     }
 }

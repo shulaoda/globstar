@@ -175,14 +175,14 @@ The walkers never hide a read error. In JavaScript, the walk stops: `globSync` t
 
 ## JavaScript and Rust
 
-|                 | `@globstar/walk`           | `globstar-walk`                |
-| --------------- | -------------------------- | ------------------------------ |
-| Returns         | relative paths, files only | `DirEntry` items, files only   |
-| Absolute paths  | `absolute: true`           | `entry.path()`                 |
-| A read error    | stops the walk             | is one item; the walk goes on  |
-| The folder      | `cwd`                      | `base`, or the second argument |
-| Following links | `followSymlinks`           | `follow_links`                 |
-| Blocking or not | `globSync` or `glob`       | an iterator                    |
+|                 | `@globstar/walk`           | `globstar-walk`               |
+| --------------- | -------------------------- | ----------------------------- |
+| Returns         | relative paths, files only | `DirEntry` items, files only  |
+| Absolute paths  | `absolute: true`           | `entry.path()`                |
+| A read error    | stops the walk             | is one item; the walk goes on |
+| The folder      | `cwd`                      | `cwd`, or the second argument |
+| Following links | `followSymlinks`           | `follow_links`                |
+| Blocking or not | `globSync` or `glob`       | an iterator                   |
 
 The other options, `dot`, `caseInsensitive` (`case_insensitive`) and `ignore`, are the same in both.
 

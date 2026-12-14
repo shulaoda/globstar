@@ -10,7 +10,7 @@ A walk holds its matchers and the base:
 | ----------------- | -------------------------------------------------------------------------------------- |
 | `matcher`         | the union of the positive patterns                                                     |
 | `ignore`          | the union of the `ignore` option and the `!`-routed patterns, or none                  |
-| `cwd` / `base`    | the base directory, resolved to an absolute path                                       |
+| `cwd`             | the base directory, resolved to an absolute path                                       |
 | `follow_links`    | whether a link is read through to its target                                           |
 | `named`           | without `follow_links`, the paths the patterns spell out, each escaped to match itself |
 

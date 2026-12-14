@@ -25,12 +25,12 @@ impl DirEntry {
         self.path
     }
 
-    /// The path relative to `base`, like `src/a.ts`. It always uses `/`,
+    /// The path relative to `cwd`, like `src/a.ts`. It always uses `/`,
     /// also on Windows.
     pub fn relative(&self) -> Cow<'_, str> {
         let below = &self.path.as_os_str().as_encoded_bytes()[self.rel_start..];
         // Only names that are UTF-8 are walked (WALKER_SPEC §6.1).
-        let below = std::str::from_utf8(below).expect("a walked path is UTF-8 below base");
+        let below = std::str::from_utf8(below).expect("a walked path is UTF-8 below cwd");
         if cfg!(windows) && below.contains('\\') {
             Cow::Owned(below.replace('\\', "/"))
         } else {
@@ -50,7 +50,7 @@ impl DirEntry {
         self.file_type
     }
 
-    /// The depth below `base`. Entries directly in `base` are at depth 1.
+    /// The depth below `cwd`. Entries directly in `cwd` are at depth 1.
     pub fn depth(&self) -> usize {
         self.depth
     }

@@ -196,7 +196,7 @@ impl Walk {
     pub fn new(pattern: &str, opts: impl Into<WalkOptions>) -> Result<Walk, WalkError>;
     pub fn from_patterns<I, S>(patterns: I, opts: impl Into<WalkOptions>) -> Result<Walk, WalkError>
     where I: IntoIterator<Item = S>, S: AsRef<str>;
-    pub fn base(&self) -> &Path;
+    pub fn cwd(&self) -> &Path;
 }
 
 impl Iterator for Walk {
@@ -212,7 +212,7 @@ for entry in Walk::from_patterns(["src/**/*.ts", "!**/*.test.ts"], "app")? {
 
 - `opts` is a `WalkOptions`, or anything that turns into a folder path (`&str`, `String`, `&Path`, `PathBuf`), which walks that folder with the default options.
 - A pattern that starts with `!` leaves entries out; a folder it matches is left out with everything inside it.
-- Each item is a matching file, with an absolute path under `base()` and its path relative to `base()`. The order is depth first, a folder's files before its subfolders.
+- Each item is a matching file, with an absolute path under `cwd()` and its path relative to `cwd()`. The order is depth first, a folder's files before its subfolders.
 - A read error is one `Err` item, and the walk goes on after it. A bad pattern is an error from `new` or `from_patterns`.
 
 [Finding files](../guide/walking.md) explains all of this with examples.
@@ -225,7 +225,7 @@ let opts = WalkOptions { dot: true, ..WalkOptions::new("app") };
 
 | Field              | Type          | Default | What it does                                                                                                               |
 | ------------------ | ------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `base`             | `PathBuf`     | `.`     | The folder to walk. Patterns are relative to it.                                                                           |
+| `cwd`              | `PathBuf`     | `.`     | The folder to walk. Patterns are relative to it.                                                                           |
 | `dot`              | `bool`        | `false` | Lets wildcards match names that start with `.`.                                                                            |
 | `case_insensitive` | `bool`        | `false` | Makes the ASCII letters match in either case.                                                                              |
 | `follow_links`     | `bool`        | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                                     |
@@ -233,15 +233,15 @@ let opts = WalkOptions { dot: true, ..WalkOptions::new("app") };
 
 ### `DirEntry`
 
-| Method        | Returns                | What it gives                                                  |
-| ------------- | ---------------------- | -------------------------------------------------------------- |
-| `path()`      | `&Path`                | the absolute path                                              |
-| `into_path()` | `PathBuf`              | the same, owned                                                |
-| `relative()`  | `Cow<str>`             | the path below `base`, with `/` on every platform (`src/a.ts`) |
-| `file_name()` | `&OsStr`               | the last part of the path                                      |
-| `file_type()` | `FileType`             | its type: a link the walk followed has its target's type       |
-| `depth()`     | `usize`                | how deep it is: the children of `base` are depth 1             |
-| `metadata()`  | `io::Result<Metadata>` | its metadata, links not followed                               |
+| Method        | Returns                | What it gives                                                 |
+| ------------- | ---------------------- | ------------------------------------------------------------- |
+| `path()`      | `&Path`                | the absolute path                                             |
+| `into_path()` | `PathBuf`              | the same, owned                                               |
+| `relative()`  | `Cow<str>`             | the path below `cwd`, with `/` on every platform (`src/a.ts`) |
+| `file_name()` | `&OsStr`               | the last part of the path                                     |
+| `file_type()` | `FileType`             | its type: a link the walk followed has its target's type      |
+| `depth()`     | `usize`                | how deep it is: the children of `cwd` are depth 1             |
+| `metadata()`  | `io::Result<Metadata>` | its metadata, links not followed                              |
 
 ### `WalkError`
 

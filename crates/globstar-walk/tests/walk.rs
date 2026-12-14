@@ -315,7 +315,7 @@ fn walker_invalid_member_of_a_list_is_named() {
 }
 
 #[test]
-fn walker_base_locked_to_construct_time_cwd() {
+fn walker_relative_cwd_is_resolved_when_built() {
     let _guard = CWD_LOCK.lock().expect("cwd lock poisoned");
     let t1 = TmpTree::new("locked_t1", &["only_in_t1.rs", "other.md"]);
     let t2 = TmpTree::new("locked_t2", &["only_in_t2.rs"]);
@@ -331,8 +331,8 @@ fn walker_base_locked_to_construct_time_cwd() {
     assert_eq!(paths, [here.join("only_in_t1.rs")]);
 }
 
-// WALKER_SPEC §4.3: a pattern is relative to `base`, so one that starts
-// with `/` is refused rather than read as `base/...` or as an absolute path.
+// WALKER_SPEC §4.3: a pattern is relative to `cwd`, so one that starts
+// with `/` is refused rather than read as `cwd/...` or as an absolute path.
 #[test]
 fn walker_refuses_a_leading_slash() {
     let t = TmpTree::new("leading_slash", &["x.ts"]);
@@ -441,15 +441,15 @@ fn walker_reads_a_name_that_is_not_utf8_under_no_other_name() {
         "src/d\u{FFFD}/in.txt",
     ];
     let t = TmpTree::new("nonutf8_twin", &files);
-    let base = t.root().join("src");
-    let bad = base.join(OsStr::from_bytes(b"x\xff"));
+    let cwd = t.root().join("src");
+    let bad = cwd.join(OsStr::from_bytes(b"x\xff"));
     if fs::create_dir(&bad).is_err() {
         return;
     }
     fs::File::create(bad.join("in.txt")).expect("create file");
-    fs::File::create(base.join(OsStr::from_bytes(b"k\xff.txt"))).expect("create file");
-    symlink(t.root().join("out"), base.join("x\u{FFFD}")).expect("create link");
-    symlink(t.root().join("out/secret.txt"), base.join("k\u{FFFD}.txt")).expect("create link");
+    fs::File::create(cwd.join(OsStr::from_bytes(b"k\xff.txt"))).expect("create file");
+    symlink(t.root().join("out"), cwd.join("x\u{FFFD}")).expect("create link");
+    symlink(t.root().join("out/secret.txt"), cwd.join("k\u{FFFD}.txt")).expect("create link");
 
     let kept = [
         "d\u{FFFD}/in.txt",
@@ -460,9 +460,9 @@ fn walker_reads_a_name_that_is_not_utf8_under_no_other_name() {
     for follow_links in [false, true] {
         let opts = WalkOptions {
             follow_links,
-            ..WalkOptions::new(&base)
+            ..WalkOptions::new(&cwd)
         };
-        let got = collect_rel(Walk::from_patterns(["**/*.txt"], opts).unwrap(), &base);
+        let got = collect_rel(Walk::from_patterns(["**/*.txt"], opts).unwrap(), &cwd);
         let mut expected = set(&kept);
         if follow_links {
             expected.insert("x\u{FFFD}/secret.txt".to_string());
@@ -472,8 +472,8 @@ fn walker_reads_a_name_that_is_not_utf8_under_no_other_name() {
 }
 
 // A link to a device is skipped, a mode-000 file is returned, an ignore
-// entry `.` hides nothing, a link as the base is walked under its own
-// spelling, a broken one is one Io error, and `/` as the base joins
+// entry `.` hides nothing, a link as `cwd` is walked under its own
+// spelling, a broken one is one Io error, and `/` as `cwd` joins
 // without `//`.
 #[cfg(unix)]
 #[test]
@@ -492,16 +492,16 @@ fn walker_unix_odds() {
     let all = set(&["d/a.txt", "dlink/a.txt", "locked.txt"]);
     assert_eq!(t.walk_with(&["**/*.txt"], opts), all);
     for follow_links in [true, false] {
-        let base = t.root().join("dlink");
+        let cwd = t.root().join("dlink");
         let opts = WalkOptions {
             follow_links,
-            ..WalkOptions::new(&base)
+            ..WalkOptions::new(&cwd)
         };
         let got: Vec<_> = Walk::new("*.txt", opts)
             .unwrap()
             .map(|r| r.unwrap().into_path())
             .collect();
-        assert_eq!(got, [base.join("a.txt")]);
+        assert_eq!(got, [cwd.join("a.txt")]);
     }
     let broken = t.root().join("broken");
     let got: Vec<_> = Walk::new("*", broken.as_path()).unwrap().collect();
@@ -528,10 +528,10 @@ fn walker_reaches_a_long_path() {
     assert_eq!(t.walk(&[&long]), set(&[&long]));
 }
 
-// A file as the base is one Io error that names it, as a missing base is.
+// A file as `cwd` is one Io error that names it, as a missing `cwd` is.
 #[test]
-fn walker_file_base_is_an_io_error() {
-    let t = TmpTree::new("file_base", &["a.txt"]);
+fn walker_file_cwd_is_an_io_error() {
+    let t = TmpTree::new("file_cwd", &["a.txt"]);
     let file = t.root().join("a.txt");
     let got: Vec<_> = Walk::new("*", file.as_path()).unwrap().collect();
     assert!(
@@ -572,9 +572,8 @@ fn walker_reads_dot_dot_by_text() {
         "dotdot_read",
         &["secret/s.txt", "sandbox/ok.txt", "sandbox/d/in.txt"],
     );
-    let base = outer.root().join("sandbox");
-    let walk =
-        |patterns: &[&str]| collect_rel(Walk::from_patterns(patterns, &base).unwrap(), &base);
+    let cwd = outer.root().join("sandbox");
+    let walk = |patterns: &[&str]| collect_rel(Walk::from_patterns(patterns, &cwd).unwrap(), &cwd);
     assert_eq!(walk(&["d/../*.txt"]), set(&["ok.txt"]));
     assert_eq!(walk(&["d/e/../../ok.txt"]), set(&["ok.txt"]));
     assert_eq!(walk(&["**", "!d/e/..", "!ok.txt/e/.."]), set(&["ok.txt"]));
@@ -583,18 +582,18 @@ fn walker_reads_dot_dot_by_text() {
     assert_eq!(walk(&["{d/x/../in,ok}.txt"]), set(&["d/in.txt", "ok.txt"]));
     let names = ["*.txt", "..x", "x..", ".../a", r"\.\./secret/*.txt"];
     assert_eq!(walk(&names), set(&["ok.txt"]));
-    if symlink(outer.root().join("secret"), base.join("link")) {
+    if symlink(outer.root().join("secret"), cwd.join("link")) {
         assert_eq!(walk(&["link/../*.txt"]), set(&["ok.txt"]));
     }
 }
 
-// A `..` that would go above `base` is refused, and so is one after a
+// A `..` that would go above `cwd` is refused, and so is one after a
 // wildcard, since which folder it leaves depends on what the wildcard
 // matched.
 #[test]
 fn walker_refuses_dot_dot_it_cannot_read() {
     let t = TmpTree::new("dotdot_refused", &["ok.txt"]);
-    let above = "cannot go above `base`";
+    let above = "cannot go above `cwd`";
     let wild = "`..` must follow a name without wildcards";
     for (p, want) in [
         ("..", above),
@@ -860,7 +859,7 @@ fn walker_yields_a_failed_folder_read_and_goes_on() {
 }
 
 // WALKER_SPEC §9.4 by the mode of `d`: `--x` opens names but lists
-// none, a mode without `x` lists names but opens none, `000` as the base
+// none, a mode without `x` lists names but opens none, `000` as `cwd`
 // gives nothing. The walk yields what it can and one Io error per failure.
 #[cfg(unix)]
 #[test]
@@ -875,7 +874,7 @@ fn walker_folder_modes() {
     if root_reads {
         return;
     }
-    // Mode, base, pattern, the files, the folder that fails.
+    // Mode, cwd, pattern, the files, the folder that fails.
     let rows = [
         (0o111, "", "**/*.txt", "", "d"),
         (0o111, "", "d/x.txt", "d/x.txt", ""),
@@ -886,9 +885,9 @@ fn walker_folder_modes() {
         (0o000, "d", "**/*.txt", "", "d"),
         (0o000, "d", "x.txt", "", "d/x.txt"),
     ];
-    for (mode, base, pattern, files, error) in rows {
+    for (mode, cwd, pattern, files, error) in rows {
         lock(mode);
-        let results: Vec<_> = Walk::new(pattern, t.root().join(base)).unwrap().collect();
+        let results: Vec<_> = Walk::new(pattern, t.root().join(cwd)).unwrap().collect();
         lock(0o755);
         let (mut got_files, mut got_errors) = (BTreeSet::new(), vec![]);
         for r in results {
@@ -902,7 +901,7 @@ fn walker_folder_modes() {
                 Err(e) => panic!("{e}"),
             };
         }
-        let row = format!("{mode:o} {base:?} {pattern}");
+        let row = format!("{mode:o} {cwd:?} {pattern}");
         let paths =
             |rels: &str| -> Vec<_> { rels.split_whitespace().map(|r| t.root().join(r)).collect() };
         assert_eq!(got_files, paths(files).into_iter().collect(), "{row}");
@@ -966,7 +965,7 @@ fn walker_normalizes_dot_and_doubleslash_patterns() {
     assert_eq!(entry.depth(), 3, "normalized prefix must not inflate depth");
 
     let got = t.walk(&["."]);
-    assert!(got.is_empty(), "`.` must not emit the base itself: {got:?}");
+    assert!(got.is_empty(), "`.` must not emit `cwd` itself: {got:?}");
 }
 
 // WALKER_SPEC §7.
@@ -997,16 +996,16 @@ fn walker_seed_skips_looping_symlink_like_walk() {
 }
 
 #[test]
-fn walker_bad_base_fails_for_every_pattern_shape() {
-    let t = TmpTree::new("bad_base", &["file.txt"]);
+fn walker_bad_cwd_fails_for_every_pattern_shape() {
+    let t = TmpTree::new("bad_cwd", &["file.txt"]);
     let file = t.root().join("file.txt");
-    for base in [Path::new("/nonexistent-globstar-base"), file.as_path()] {
+    for cwd in [Path::new("/nonexistent-globstar-cwd"), file.as_path()] {
         for pattern in ["src/*.rs", "Cargo.toml", "**/*.rs"] {
-            let results: Vec<_> = Walk::new(pattern, base).unwrap().collect();
+            let results: Vec<_> = Walk::new(pattern, cwd).unwrap().collect();
             assert!(
                 matches!(results.as_slice(), [Err(WalkError::Io { .. })]),
                 "{pattern} under {}: {results:?}",
-                base.display()
+                cwd.display()
             );
         }
     }
@@ -1112,16 +1111,16 @@ fn walker_trailing_dot_names_the_folder() {
 // As Node's `path.resolve`: `jump/..` is the folder holding `jump`, not
 // the parent of the link's target.
 #[test]
-fn walker_base_resolves_dot_dot_as_text() {
+fn walker_cwd_resolves_dot_dot_as_text() {
     let t = TmpTree::new(
-        "base_dotdot",
+        "cwd_dotdot",
         &["top.txt", "real/inner/in.txt", "real/r.txt"],
     );
     if !symlink("real/inner", t.root().join("jump")) {
         return;
     }
-    let base = t.root().join("jump/..");
-    let got: Vec<PathBuf> = Walk::new("*.txt", base.as_path())
+    let cwd = t.root().join("jump/..");
+    let got: Vec<PathBuf> = Walk::new("*.txt", cwd.as_path())
         .unwrap()
         .map(|r| r.unwrap().into_path())
         .collect();
@@ -1158,36 +1157,36 @@ fn walker_takes_a_junction_for_a_link() {
     assert_eq!(t.walk_with(&seeds, follow(true)), set(&["a/up/a/x.txt"]));
 }
 
-// With the current folder gone, a relative base cannot be made absolute:
-// construction fails with one Io error that names the base as given.
+// With the current folder gone, a relative `cwd` cannot be made absolute:
+// construction fails with one Io error that names `cwd` as given.
 #[cfg(unix)]
 #[test]
-fn walker_relative_base_without_a_current_folder_is_an_io_error() {
+fn walker_relative_cwd_without_a_current_folder_is_an_io_error() {
     let _guard = CWD_LOCK.lock().expect("cwd lock poisoned");
     let t = TmpTree::new("cwd_gone", &[]);
     let orig = std::env::current_dir().expect("save cwd");
     std::env::set_current_dir(t.root()).expect("chdir into tmp");
     fs::remove_dir(t.root()).expect("remove the current folder");
-    let results = [".", ""].map(|base| Walk::new("*", base).map(|_| ()));
+    let results = [".", ""].map(|cwd| Walk::new("*", cwd).map(|_| ()));
     std::env::set_current_dir(&orig).expect("restore cwd");
-    for (base, result) in [".", ""].into_iter().zip(results) {
+    for (cwd, result) in [".", ""].into_iter().zip(results) {
         assert!(
-            matches!(&result, Err(WalkError::Io { path, .. }) if path.as_os_str() == base),
-            "{base:?}: {result:?}"
+            matches!(&result, Err(WalkError::Io { path, .. }) if path.as_os_str() == cwd),
+            "{cwd:?}: {result:?}"
         );
     }
 }
 
 #[test]
-fn walker_empty_base_is_the_current_folder() {
+fn walker_empty_cwd_is_the_current_folder() {
     let _guard = CWD_LOCK.lock().expect("cwd lock poisoned");
-    let t = TmpTree::new("empty_base", &["here.txt"]);
+    let t = TmpTree::new("empty_cwd", &["here.txt"]);
     let orig = std::env::current_dir().expect("save cwd");
     std::env::set_current_dir(t.root()).expect("chdir into tmp");
     let here = std::env::current_dir().expect("cwd");
     let walker = Walk::new("*.txt", "").unwrap();
     std::env::set_current_dir(&orig).expect("restore cwd");
-    assert_eq!(walker.base(), here);
+    assert_eq!(walker.cwd(), here);
     let got: Vec<_> = walker.map(|r| r.unwrap().into_path()).collect();
     assert_eq!(got, [here.join("here.txt")]);
 }
@@ -1228,7 +1227,7 @@ fn walker_skips_a_subtree_the_ignore_covers() {
     let readable = fs::read_dir(&locked).is_ok();
     let walk = |dot: bool| {
         let opts = WalkOptions {
-            base: t.root().to_path_buf(),
+            cwd: t.root().to_path_buf(),
             dot,
             ignore: vec!["**/node_modules/**/*".to_string()],
             ..WalkOptions::default()
@@ -1339,7 +1338,7 @@ fn walker_refuses_an_ignore_entry_that_starts_with_bang() {
 }
 
 #[test]
-fn walker_takes_any_path_like_base() {
+fn walker_takes_any_path_like_cwd() {
     let t = TmpTree::new("path_like", &["a.txt"]);
     let s = t.root().to_string_lossy().into_owned();
     let os = t.root().as_os_str();
@@ -1373,9 +1372,9 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
         "win-seeds",
         &["src/a.ts", "src/sub/b.ts", "secret-keys/key.pem"],
     );
-    let base = t.root();
+    let cwd = t.root();
     let walk = |patterns: &[&str], ignore: &[&str]| -> Vec<String> {
-        let mut opts = WalkOptions::new(base);
+        let mut opts = WalkOptions::new(cwd);
         opts.ignore = ignore.iter().map(|s| s.to_string()).collect();
         let mut out: Vec<String> = Walk::from_patterns(patterns.iter().copied(), opts)
             .unwrap()
@@ -1390,7 +1389,7 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
         out
     };
     // One spelling per file, native `\`; an escaped `\` is no separator.
-    let b = base
+    let b = cwd
         .join("src")
         .join("sub")
         .join("b.ts")
@@ -1408,10 +1407,10 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
             "{patterns:?}"
         );
     }
-    // A drive is never below base; a name Win32 rewrites reaches no
+    // A drive is never below `cwd`; a name Win32 rewrites reaches no
     // folder a root walk lists, nor does a stream.
-    fs::write(base.join("src/a.ts:s"), "").unwrap();
-    let drive = format!("{}/src/*.ts", base.display().to_string().replace('\\', "/"));
+    fs::write(cwd.join("src/a.ts:s"), "").unwrap();
+    let drive = format!("{}/src/*.ts", cwd.display().to_string().replace('\\', "/"));
     for patterns in [
         &[drive.as_str()][..],
         &["src./*.ts"],
@@ -1427,23 +1426,23 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
     }
 }
 
-// A drive root, a verbatim and a UNC base each join to paths Win32 opens,
-// spelled as the base is.
+// A drive root, a verbatim and a UNC `cwd` each join to paths Win32 opens,
+// spelled as `cwd` is.
 #[cfg(windows)]
 #[test]
-fn windows_drive_root_verbatim_and_unc_bases() {
+fn windows_drive_root_verbatim_and_unc_cwds() {
     let t = TmpTree::new("win-join", &["src/a.ts"]);
     let verbatim = fs::canonicalize(t.root()).unwrap();
     let plain = PathBuf::from(&verbatim.to_str().unwrap()[4..]);
     let drive = plain.ancestors().last().unwrap();
     let below = plain.strip_prefix(drive).unwrap().to_str().unwrap();
     let unc = format!(r"\\localhost\{}$\{below}", &drive.to_str().unwrap()[..1]);
-    let one = |pattern: &str, base: &Path| {
-        let got: Vec<_> = Walk::new(pattern, base)
+    let one = |pattern: &str, cwd: &Path| {
+        let got: Vec<_> = Walk::new(pattern, cwd)
             .unwrap()
             .map(|r| r.unwrap().into_path())
             .collect();
-        assert_eq!(got.len(), 1, "{pattern} in {base:?}: {got:?}");
+        assert_eq!(got.len(), 1, "{pattern} in {cwd:?}: {got:?}");
         fs::metadata(&got[0]).unwrap();
         got[0].to_str().unwrap().to_string()
     };
@@ -1587,7 +1586,7 @@ fn a_seed_finds_a_name_only_as_listed() {
 fn a_folder_gone_before_its_read_is_left_out() {
     let t = TmpTree::new("gone", &["a/1.txt", "b/2.txt", "b/c/3.txt", "d/4.txt"]);
     let mut walk = Walk::new("**/*.txt", t.root()).unwrap();
-    // The base holds folders only: the first entry comes from the first
+    // `cwd` holds folders only: the first entry comes from the first
     // folder read, and the other two are listed but not read.
     let first = walk.next().unwrap().unwrap().relative().into_owned();
     let top = first.split('/').next().unwrap();
@@ -1721,7 +1720,7 @@ fn a_seed_under_a_folder_the_ignore_set_covers_is_not_read() {
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
     let walk = |pattern: &str| {
         let opts = WalkOptions {
-            base: t.root().to_path_buf(),
+            cwd: t.root().to_path_buf(),
             dot: true,
             ignore: vec!["**/node_modules/**".into()],
             ..WalkOptions::default()

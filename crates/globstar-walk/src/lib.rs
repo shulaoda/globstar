@@ -20,7 +20,7 @@ use globstar::{CompileOptions, Glob, GlobError};
 #[derive(Debug)]
 pub struct Walk {
     rules: Option<Rules>,
-    base: PathBuf,
+    cwd: PathBuf,
     seeded: bool,
     stack: Vec<Frame>,
     reading: Option<Reading>,
@@ -153,12 +153,12 @@ impl Walk {
             compile_union(&paths, compile_opts)?
         };
 
-        let given: &Path = if opts.base.as_os_str().is_empty() {
+        let given: &Path = if opts.cwd.as_os_str().is_empty() {
             Path::new(".")
         } else {
-            &opts.base
+            &opts.cwd
         };
-        let base = path::absolute(given)
+        let cwd = path::absolute(given)
             .map(|p| {
                 let mut out = PathBuf::new();
                 for comp in p.components() {
@@ -173,10 +173,10 @@ impl Walk {
                 out
             })
             .map_err(|source| WalkError::Io {
-                path: opts.base.clone(),
+                path: opts.cwd.clone(),
                 source,
             })?;
-        let bytes = base.as_os_str().as_encoded_bytes();
+        let bytes = cwd.as_os_str().as_encoded_bytes();
         let rel_start =
             bytes.len() + usize::from(!bytes.last().is_some_and(|&b| path::is_separator(b.into())));
 
@@ -189,7 +189,7 @@ impl Walk {
         });
         Ok(Self {
             rules,
-            base,
+            cwd,
             seeded: false,
             stack: Vec::new(),
             reading: None,
@@ -198,22 +198,22 @@ impl Walk {
         })
     }
 
-    pub fn base(&self) -> &Path {
-        &self.base
+    pub fn cwd(&self) -> &Path {
+        &self.cwd
     }
 
     fn init_from_prefixes(&mut self) {
-        let base_error = match fs::metadata(&self.base) {
+        let cwd_error = match fs::metadata(&self.cwd) {
             Ok(meta) if meta.is_dir() => None,
             Ok(_) => Some(io::Error::new(
                 io::ErrorKind::NotADirectory,
-                "base is not a directory",
+                "cwd is not a directory",
             )),
             Err(err) => Some(err),
         };
-        if let Some(source) = base_error {
+        if let Some(source) = cwd_error {
             self.seed_results.push(Err(WalkError::Io {
-                path: self.base.clone(),
+                path: self.cwd.clone(),
                 source,
             }));
             return;
@@ -225,7 +225,7 @@ impl Walk {
         let mut trail: Vec<(PathBuf, Option<Frame>)> = Vec::new();
         for prefix in rules.matcher.static_prefixes() {
             let mut frame = Frame {
-                absolute: self.base.clone(),
+                absolute: self.cwd.clone(),
                 relative: Vec::new(),
                 depth: 0,
                 links: Links::default(),
@@ -538,7 +538,7 @@ fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkErro
                 let start = out.rfind('/').map_or(0, |i| i + 1);
                 let name = &out[start..];
                 if name.is_empty() {
-                    return Err(refused(raw, "cannot go above `base`"));
+                    return Err(refused(raw, "cannot go above `cwd`"));
                 }
                 if name.contains(['*', '?', '[', ']', '{', '}', '\\']) {
                     return Err(refused(raw, "`..` must follow a name without wildcards"));
