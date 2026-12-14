@@ -25,8 +25,14 @@ const SIDEBAR = [
       { text: "Finding files", link: "/guide/walking" },
       { text: "Matching paths", link: "/guide/matching" },
       { text: "Several patterns", link: "/guide/multi-pattern" },
-      { text: "Directory matching", link: "/guide/directory-matching" },
       { text: "Errors and limits", link: "/guide/errors" },
+    ],
+  },
+  {
+    text: "For tool authors",
+    items: [
+      { text: "Building patterns", link: "/guide/building-patterns" },
+      { text: "Directory matching", link: "/guide/directory-matching" },
     ],
   },
   {

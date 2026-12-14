@@ -32,7 +32,7 @@ With the default `dot: true`, `*` matches the names `.` and `..` like any others
 
 ## `/` and `\` {#separators}
 
-**In a pattern**, `/` is the only separator, on every platform, and `\` is always an escape. So the pattern `src\main.ts` matches `srcmain.ts`, not `src/main.ts`. Change `\` to `/` in patterns written for Windows before you compile them. To put a folder path from the system into a pattern, see [Escaping a whole string](./syntax.md#escape).
+**In a pattern**, `/` is the only separator, on every platform, and `\` is always an escape. So the pattern `src\main.ts` matches `srcmain.ts`, not `src/main.ts`. Change `\` to `/` in patterns written for Windows before you compile them. To put a folder path from the system into a pattern, see [Escaping a whole string](./building-patterns.md#escape).
 
 **In a path**, `/` is a separator everywhere, and `\` is one too on Windows. In JavaScript the matcher checks `process.platform`; where there is no `process`, as in a browser, only `/` counts.
 

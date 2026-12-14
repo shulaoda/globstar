@@ -81,7 +81,7 @@ let glob = Glob::new(&format!("{}/**", escape("my[app]")))?;
 assert!(glob.is_match(b"my[app]/src/main.rs"));
 ```
 
-On Windows, where `\` is a separator in a path, each `\` becomes `/`, so a native path goes in as it is. See [Escaping a whole string](../guide/syntax.md#escape).
+On Windows, where `\` is a separator in a path, each `\` becomes `/`, so a native path goes in as it is. See [Escaping a whole string](../guide/building-patterns.md#escape).
 
 ### `split_prefix`
 
@@ -104,7 +104,7 @@ assert_eq!(split.prefix, "../shared/src/");
 assert_eq!(split.rest, "**/*.rs");
 ```
 
-The parts give the pattern back: `!` when `negated`, then `escape(&prefix)`, then `rest`, matches what `pattern` does. Braces are not expanded, so `{src,lib}/*.rs` has an empty `prefix`. A pattern that does not compile returns its `GlobError`. See [Moving a pattern to another folder](../guide/syntax.md#split).
+The parts give the pattern back: `!` when `negated`, then `escape(&prefix)`, then `rest`, matches what `pattern` does. Braces are not expanded, so `{src,lib}/*.rs` has an empty `prefix`. A pattern that does not compile returns its `GlobError`. See [Moving a pattern to another folder](../guide/building-patterns.md#split).
 
 ### `DirMatch`
 

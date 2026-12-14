@@ -132,50 +132,7 @@ A `]` or `}` with nothing open is already plain, and so is a `!` anywhere but th
 In a JavaScript string, `\` is an escape too, so the pattern `\*.md` is written `"\\*.md"` (or `` String.raw`\*.md` ``). In Rust, use a raw string: `r"\*.md"`.
 :::
 
-### Escaping a whole string {#escape}
-
-To match a name or a path you did not write, such as a folder from the system, let `escape` add the backslashes. It puts a `\` before `* ? [ ] { } , \` and before a `!` at the start, so the result matches that string and nothing else, even as an item of a brace.
-
-```js
-import { escape, globstar } from "@globstar/core";
-
-const root = "/work/my[app]";
-escape(root); // "/work/my\\[app\\]"
-const inRoot = globstar(`${escape(root)}/**/*.ts`);
-inRoot("/work/my[app]/src/a.ts"); // true
-```
-
-```rust
-let root = "/work/my[app]";
-let glob = Glob::new(&format!("{}/**/*.rs", globstar::escape(root)))?;
-assert!(glob.is_match(b"/work/my[app]/src/main.rs"));
-```
-
-On Windows, `\` is a separator in a path, so `escape` writes each one as `/`, and a native path goes in as it is: `escape("C:\\work\\my[app]")` gives `"C:/work/my\\[app\\]"`.
-
-### Moving a pattern to another folder {#split}
-
-A tool may read patterns written from one folder and match them from another, as when each package of a repository lists its files from its own folder. Joining the two as text breaks when the pattern climbs with `..`, because the matcher reads `..` as a plain name: `packages/app/../shared/*.ts` never matches `packages/shared/a.ts`.
-
-`splitPrefix` cuts off the plain path in front, so that you can join it as a path, and gives back the rest of the pattern to put after it:
-
-```js
-import path from "node:path";
-import { escape, splitPrefix } from "@globstar/core";
-
-function moveTo(dir, pattern) {
-  const { negated, prefix, rest } = splitPrefix(pattern);
-  return (negated ? "!" : "") + escape(path.posix.normalize(`${dir}/${prefix}`)) + rest;
-}
-
-moveTo("packages/app", "../shared/src/**/*.ts"); // "packages/shared/src/**/*.ts"
-moveTo("packages/app", "!src/**/*.test.ts"); // "!packages/app/src/**/*.test.ts"
-moveTo("packages/app", "src/index.ts"); // "packages/app/src/index.ts"
-```
-
-- The cut is at the first part with a wildcard, a class or a brace, so `prefix` is empty for `**/*.ts` and for `{src,lib}/*.ts`. Braces are not expanded.
-- A non-empty `prefix` with a `rest` after it ends in `/`, so the parts join back without a `/` added. `path.posix.normalize` keeps that `/`, and `path.posix.join` drops it when `prefix` is empty.
-- A `!` at the start comes back as `negated`, so a pattern that leaves files out still leaves them out once moved.
+To put a name or a path you did not write into a pattern, such as a folder from the system, let `escape` add the backslashes; see [Building patterns](./building-patterns.md#escape).
 
 ## Edge cases
 

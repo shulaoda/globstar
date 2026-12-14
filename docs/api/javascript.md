@@ -78,7 +78,7 @@ escape("my[app]"); // "my\\[app\\]"
 globstar(`${escape("my[app]")}/**`)("my[app]/src/a.ts"); // true
 ```
 
-Throws a `TypeError` when `text` is not a string. On Windows, where `\` is a separator in a path, each `\` becomes `/`, so a native path goes in as it is. See [Escaping a whole string](../guide/syntax.md#escape).
+Throws a `TypeError` when `text` is not a string. On Windows, where `\` is a separator in a path, each `\` becomes `/`, so a native path goes in as it is. See [Escaping a whole string](../guide/building-patterns.md#escape).
 
 ### `splitPrefix(pattern)`
 
@@ -99,7 +99,7 @@ splitPrefix("!src/**/*.test.ts"); // { negated: true, prefix: "src/", rest: "**/
 splitPrefix("src/index.ts"); // { negated: false, prefix: "src/index.ts", rest: "" }
 ```
 
-The parts give the pattern back: `(negated ? "!" : "") + escape(prefix) + rest` matches what `pattern` does. Braces are not expanded, so `{src,lib}/*.ts` has an empty `prefix`. Throws a `GlobError` when the pattern does not compile, and a `TypeError` when it is not a string. See [Moving a pattern to another folder](../guide/syntax.md#split).
+The parts give the pattern back: `(negated ? "!" : "") + escape(prefix) + rest` matches what `pattern` does. Braces are not expanded, so `{src,lib}/*.ts` has an empty `prefix`. Throws a `GlobError` when the pattern does not compile, and a `TypeError` when it is not a string. See [Moving a pattern to another folder](../guide/building-patterns.md#split).
 
 ### `DirMatch`
 
