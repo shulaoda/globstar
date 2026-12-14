@@ -35,7 +35,7 @@ pub struct WalkOptions {
     /// path: with `dist/**`, a link named `dist` is still entered.
     ///
     /// Default: `true`
-    pub follow_links: bool,
+    pub follow_symlinks: bool,
 
     /// Patterns for entries to leave out, written like the main patterns.
     /// A folder that matches is skipped together with everything inside it.
@@ -50,7 +50,7 @@ impl Default for WalkOptions {
             cwd: PathBuf::from("."),
             dot: false,
             case_insensitive: false,
-            follow_links: true,
+            follow_symlinks: true,
             ignore: Vec::new(),
         }
     }

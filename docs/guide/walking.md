@@ -132,7 +132,7 @@ A pattern that starts with `**` or a wildcard reads from the top. `**/*.ts` read
 
 **Links.** Symbolic links are followed: a link to a file is returned like the file, and a link to a folder is read like the folder. A link that points to nothing, because its target is gone or the links go round in a circle, is skipped. A link whose target cannot be checked, such as one into a folder you may not open, is an `Io` error when it could be returned or lead to a match. A link that leads back to a folder above it is not followed again, so a loop ends. A folder that several links lead to is read once for each link, though, so a tree with many such links can take very long.
 
-With `followSymlinks: false` (in Rust, `follow_links: false`), a link is returned as itself when it matches, even one that points to nothing, and the walk does not go into it. A link on a path that a pattern writes out is still followed: `dist/**` reads the folder that `dist` points to, and `node_modules/foo/dist/**` goes through the link `node_modules/foo`, as in a pnpm project. Use `false` on folders you do not control, such as a cloned repository or an unpacked archive: only the links your patterns name are followed, and those can still lead out of the folder.
+With `followSymlinks: false` (in Rust, `follow_symlinks: false`), a link is returned as itself when it matches, even one that points to nothing, and the walk does not go into it. A link on a path that a pattern writes out is still followed: `dist/**` reads the folder that `dist` points to, and `node_modules/foo/dist/**` goes through the link `node_modules/foo`, as in a pnpm project. Use `false` on folders you do not control, such as a cloned repository or an unpacked archive: only the links your patterns name are followed, and those can still lead out of the folder.
 
 Every pattern, the ones that leave out included, matches the path the walk took, with the link's own name in it, and never the place the link points to. `!**/dist` leaves out a link named `dist` wherever it points, and `out/dist/a.js` below a link `out`, but not `d2/a.js` below a link `d2` to a folder named `dist`.
 
@@ -181,10 +181,9 @@ The walkers never hide a read error. In JavaScript, the walk stops: `globSync` t
 | Absolute paths  | `absolute: true`           | `entry.path()`                |
 | A read error    | stops the walk             | is one item; the walk goes on |
 | The folder      | `cwd`                      | `cwd`, or the second argument |
-| Following links | `followSymlinks`           | `follow_links`                |
 | Blocking or not | `globSync` or `glob`       | an iterator                   |
 
-The other options, `dot`, `caseInsensitive` (`case_insensitive`) and `ignore`, are the same in both.
+The other options, `dot`, `caseInsensitive` (`case_insensitive`), `followSymlinks` (`follow_symlinks`) and `ignore`, are the same in both.
 
 ## Edge cases
 

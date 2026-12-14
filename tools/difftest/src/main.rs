@@ -146,7 +146,7 @@ fn walk(cols: &[&str]) -> String {
     let opts = WalkOptions {
         dot: *dot == b'1',
         case_insensitive: *ci == b'1',
-        follow_links: *follow == b'1',
+        follow_symlinks: *follow == b'1',
         ignore: text,
         ..WalkOptions::new(String::from_utf8_lossy(&unescape(cwd)).into_owned())
     };

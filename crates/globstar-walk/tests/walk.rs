@@ -457,17 +457,17 @@ fn walker_reads_a_name_that_is_not_utf8_under_no_other_name() {
         "ok.txt",
         "real\u{FFFD}.txt",
     ];
-    for follow_links in [false, true] {
+    for follow_symlinks in [false, true] {
         let opts = WalkOptions {
-            follow_links,
+            follow_symlinks,
             ..WalkOptions::new(&cwd)
         };
         let got = collect_rel(Walk::from_patterns(["**/*.txt"], opts).unwrap(), &cwd);
         let mut expected = set(&kept);
-        if follow_links {
+        if follow_symlinks {
             expected.insert("x\u{FFFD}/secret.txt".to_string());
         }
-        assert_eq!(got, expected, "follow_links: {follow_links}");
+        assert_eq!(got, expected, "follow_symlinks: {follow_symlinks}");
     }
 }
 
@@ -491,10 +491,10 @@ fn walker_unix_odds() {
     opts.ignore = vec![".".to_string()];
     let all = set(&["d/a.txt", "dlink/a.txt", "locked.txt"]);
     assert_eq!(t.walk_with(&["**/*.txt"], opts), all);
-    for follow_links in [true, false] {
+    for follow_symlinks in [true, false] {
         let cwd = t.root().join("dlink");
         let opts = WalkOptions {
-            follow_links,
+            follow_symlinks,
             ..WalkOptions::new(&cwd)
         };
         let got: Vec<_> = Walk::new("*.txt", opts)
@@ -542,14 +542,14 @@ fn walker_file_cwd_is_an_io_error() {
 
 // A link back to its ancestor is walked once more, then caught.
 #[test]
-fn walker_follow_links_on_breaks_cycles() {
+fn walker_follow_symlinks_on_breaks_cycles() {
     let t = TmpTree::new("follow_cycle", &["a.txt"]);
     if !symlink(t.root(), t.root().join("loop")) {
         return;
     }
 
     let opts = WalkOptions {
-        follow_links: true,
+        follow_symlinks: true,
         ..WalkOptions::new(t.root())
     };
     let got = t.walk_with(&["**/*.txt"], opts);
@@ -619,7 +619,7 @@ fn walker_refuses_dot_dot_it_cannot_read() {
     assert_eq!(invalid(&Walk::new("*.txt", opts).unwrap_err()).1, above);
 }
 
-// With `follow_links = false` a link is yielded as itself and not
+// With `follow_symlinks = false` a link is yielded as itself and not
 // entered, except on a path a pattern spells out, which is read through
 // whatever the other patterns are (WALKER_SPEC §10).
 #[test]
@@ -633,7 +633,7 @@ fn walker_follow_false_yields_a_link_and_reads_a_named_one() {
         return;
     }
     let off = |case_insensitive| WalkOptions {
-        follow_links: false,
+        follow_symlinks: false,
         case_insensitive,
         ..WalkOptions::new(t.root())
     };
@@ -668,7 +668,7 @@ fn walker_follow_false_reads_a_named_link_with_meta_bytes() {
         }
     }
     let opts = WalkOptions {
-        follow_links: false,
+        follow_symlinks: false,
         ..WalkOptions::new(t.root())
     };
     let patterns = ["**/*.md", "\\!a,b]c}/*.txt", "\\[d\\{e/*.txt"];
@@ -722,7 +722,7 @@ fn walker_skips_broken_symlink_it_follows() {
     assert!(t.walk(&["links/broken.txt"]).is_empty());
 
     let unfollowed = WalkOptions {
-        follow_links: false,
+        follow_symlinks: false,
         ..WalkOptions::new(t.root())
     };
     let entry = Walk::new("links/*.txt", unfollowed.clone())
@@ -1147,7 +1147,7 @@ fn walker_takes_a_junction_for_a_link() {
         .expect("run mklink");
     assert!(made.status.success(), "{made:?}");
     let follow = |on| WalkOptions {
-        follow_links: on,
+        follow_symlinks: on,
         ..WalkOptions::new(t.root())
     };
     let both = set(&["a/up/a/x.txt", "a/x.txt"]);
@@ -1309,10 +1309,10 @@ fn walker_refuses_a_pattern_too_long_as_written() {
     let wide_fits = "é".repeat(MAX_PATTERN_LEN / 2);
     assert_eq!(t.walk(&[&fits, &wide_fits]), set(&["x"]));
     // A named path is written with no escape its pattern lacks: a `,`
-    // takes none, so `follow_links: false` refuses no pattern that fits.
+    // takes none, so `follow_symlinks: false` refuses no pattern that fits.
     let commas = ",".repeat(40_000) + "/*";
     let opts = WalkOptions {
-        follow_links: false,
+        follow_symlinks: false,
         ..WalkOptions::new(t.root())
     };
     let got: Vec<_> = Walk::from_patterns([&fits, &wide_fits, &commas], opts)

@@ -228,7 +228,7 @@ let opts = WalkOptions { dot: true, ..WalkOptions::new("app") };
 | `cwd`              | `PathBuf`     | `.`     | The folder to walk. Patterns are relative to it.                                                                           |
 | `dot`              | `bool`        | `false` | Lets wildcards match names that start with `.`.                                                                            |
 | `case_insensitive` | `bool`        | `false` | Makes the ASCII letters match in either case.                                                                              |
-| `follow_links`     | `bool`        | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                                     |
+| `follow_symlinks`  | `bool`        | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                                     |
 | `ignore`           | `Vec<String>` | empty   | More patterns to leave out, the same as `!` patterns; a folder goes with everything in it. An entry cannot start with `!`. |
 
 ### `DirEntry`

@@ -11,8 +11,8 @@ A walk holds its matchers and the base:
 | `matcher`         | the union of the positive patterns                                                     |
 | `ignore`          | the union of the `ignore` option and the `!`-routed patterns, or none                  |
 | `cwd`             | the base directory, resolved to an absolute path                                       |
-| `follow_links`    | whether a link is read through to its target                                           |
-| `named`           | without `follow_links`, the paths the patterns spell out, each escaped to match itself |
+| `follow_symlinks`    | whether a link is read through to its target                                           |
+| `named`           | without `follow_symlinks`, the paths the patterns spell out, each escaped to match itself |
 
 The unit of work is a *frame*: a directory's absolute path, its path relative to the base (with `/`), and the links entered to reach it (§7). The JS walk keeps its seed frames and seed results in a context; the Rust walk is a struct with a stack of frames, the directory being read, a buffer of seed results, and a scratch buffer for the relative path of the entry being judged.
 
@@ -73,7 +73,7 @@ A name reaches an entry its directory lists under another spelling on a filesyst
 if the name is not valid UTF-8:                        skip
 rel ← frame.relative, "/", name
 if ignore matches rel:                                 skip      (before any stat)
-if the entry is a link and (follow_links or named matches rel):
+if the entry is a link and (follow_symlinks or named matches rel):
     if not matcher matches rel and not matcher.match_dir(rel).may_match_below:
                                                        skip      (before its stat)
     type ← stat(frame / name)
@@ -117,7 +117,7 @@ A `stat` that fails while typing a link skips the entry when nothing is there (`
 
 ## 7. Symbolic links
 
-A link is read through with `follow_links`, and without it on a named path: one of a positive pattern's own static prefixes, or a directory on the way to one. The `named` matcher is the union of these paths, each written with the escapes a pattern of its own needs (GLOB_SPEC §4.1), so it folds case as the patterns do. The union's own static prefixes cannot stand in for them, since a shorter prefix covers the longer ones there: beside `**/*.md`, the union of `dist/**` has the prefix `""` alone. A link read through is typed by `stat`, which follows it, and a link to a directory is entered. A link that could neither be returned nor lead to a file is skipped before its `stat`, so the walk never meets a failure it does not need; one that leads nowhere is skipped, and any other `stat` failure is `Io`. Each frame carries the links entered to reach it, each with its target's identity: on Unix the target's `(dev, ino)`, which the typing `stat` gave, together with the link's own path; on Windows the target's canonical path. A link whose target is already among the frame's links closes a cycle and is not entered; the rest of the walk continues. An identity hit on Unix is confirmed by comparing the two links' canonical paths, since some filesystems hand out inode numbers that are not unique; a walk without a cycle therefore resolves no canonical path. Yielded paths keep the link's path; the canonical path is used for the cycle test only.
+A link is read through with `follow_symlinks`, and without it on a named path: one of a positive pattern's own static prefixes, or a directory on the way to one. The `named` matcher is the union of these paths, each written with the escapes a pattern of its own needs (GLOB_SPEC §4.1), so it folds case as the patterns do. The union's own static prefixes cannot stand in for them, since a shorter prefix covers the longer ones there: beside `**/*.md`, the union of `dist/**` has the prefix `""` alone. A link read through is typed by `stat`, which follows it, and a link to a directory is entered. A link that could neither be returned nor lead to a file is skipped before its `stat`, so the walk never meets a failure it does not need; one that leads nowhere is skipped, and any other `stat` failure is `Io`. Each frame carries the links entered to reach it, each with its target's identity: on Unix the target's `(dev, ino)`, which the typing `stat` gave, together with the link's own path; on Windows the target's canonical path. A link whose target is already among the frame's links closes a cycle and is not entered; the rest of the walk continues. An identity hit on Unix is confirmed by comparing the two links' canonical paths, since some filesystems hand out inode numbers that are not unique; a walk without a cycle therefore resolves no canonical path. Yielded paths keep the link's path; the canonical path is used for the cycle test only.
 
 The Rust walker keeps a frame's links as a shared list (`Links`, an `Arc` cons list): a child frame reached without a link shares its parent's list, and one reached through a link prepends to it, so each link is held once however many directories wait below it. The JS walker copies the array when it appends.
 
@@ -129,7 +129,7 @@ A child's absolute path is its parent's with one separator and the name (`join`,
 
 ## 9. Complexity
 
-The walk reads each directory it enters once per route to it, and makes one `stat` per link read through that could be returned or entered, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most four times per directory (`ignore` without and with the `/`, `named` for a link without `follow_links`, and `match_dir`) and at most three times per file, and twice more for a link read through (`is_match` and `match_dir` before its `stat`). Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
+The walk reads each directory it enters once per route to it, and makes one `stat` per link read through that could be returned or entered, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most four times per directory (`ignore` without and with the `/`, `named` for a link without `follow_symlinks`, and `match_dir`) and at most three times per file, and twice more for a link read through (`is_match` and `match_dir` before its `stat`). Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
 
 ## 10. Source map
 

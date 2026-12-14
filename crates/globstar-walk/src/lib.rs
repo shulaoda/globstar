@@ -68,7 +68,7 @@ struct Rules {
     named: Option<Glob>,
     ignore: Option<Glob>,
     rel_start: usize,
-    follow_links: bool,
+    follow_symlinks: bool,
 }
 
 struct Listed<'a> {
@@ -125,7 +125,7 @@ impl Walk {
 
         let matcher = compile_union(&positives, compile_opts)?;
         let ignore = compile_union(&negatives, compile_opts)?;
-        let named = if opts.follow_links {
+        let named = if opts.follow_symlinks {
             None
         } else {
             let mut paths = Vec::new();
@@ -185,7 +185,7 @@ impl Walk {
             named,
             ignore,
             rel_start,
-            follow_links: opts.follow_links,
+            follow_symlinks: opts.follow_symlinks,
         });
         Ok(Self {
             rules,
@@ -388,7 +388,7 @@ impl Rules {
             return Ok(None);
         }
         let target = if file_type.is_symlink()
-            && (self.follow_links || self.named.as_ref().is_some_and(|n| n.is_match(rel)))
+            && (self.follow_symlinks || self.named.as_ref().is_some_and(|n| n.is_match(rel)))
         {
             if !self.matcher.is_match(rel) && !self.matcher.match_dir(rel).may_match_below() {
                 return Ok(None);
