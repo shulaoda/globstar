@@ -81,6 +81,11 @@ function prepare(patterns, optsInput) {
     if (typeof raw !== "string") {
       throw new TypeError(`pattern must be a string, got ${typeName(raw)}`);
     }
+    if (!raw.isWellFormed()) {
+      throw new TypeError(
+        `pattern must be well-formed UTF-16, got a lone surrogate at index ${raw.search(/\p{Cs}/u)}`,
+      );
+    }
     checkLength(raw);
     const split = splitBangs(raw);
     if (split === null) continue;

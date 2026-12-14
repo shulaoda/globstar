@@ -39,6 +39,11 @@ export function normalizeOptions(input) {
     if (typeof p !== "string") {
       throw new TypeError(`ignore pattern must be a string, got ${typeName(p)}`);
     }
+    if (!p.isWellFormed()) {
+      throw new TypeError(
+        `ignore pattern must be well-formed UTF-16, got a lone surrogate at index ${p.search(/\p{Cs}/u)}`,
+      );
+    }
   }
   const cwd = opt("cwd");
   if (typeof cwd !== "string") throw new TypeError(`cwd must be a string, got ${typeName(cwd)}`);

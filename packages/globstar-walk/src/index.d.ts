@@ -45,7 +45,8 @@ export interface GlobOptions {
  * Folders, FIFOs, sockets and devices are never returned. Folders are
  * read concurrently on libuv's threadpool; with a warm cache
  * {@link globSync} can be faster. Rejects with a {@link WalkError}, or a
- * `TypeError` for arguments of the wrong type.
+ * `TypeError` for arguments of the wrong type or a pattern that holds a
+ * lone surrogate.
  *
  * ```ts
  * await glob(["src/**", "!src/generated/**"], { cwd: projectRoot });

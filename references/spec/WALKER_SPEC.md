@@ -140,7 +140,8 @@ It raises a `TypeError` for:
 - an own enumerable key outside the six above, whatever its value;
 - a non-boolean `dot`, `caseInsensitive`, `followSymlinks` or `absolute`;
 - a non-string `cwd`;
-- an `ignore` that is neither a string nor an array of strings.
+- an `ignore` that is neither a string nor an array of strings;
+- an `ignore` entry that holds a lone surrogate (§4.1).
 
 ### 3.2 Ignoring
 
@@ -185,7 +186,7 @@ The patterns are one string or a list of strings. One string is a list of one.
 - The package takes a string or any iterable of strings, such as an array or a set, and reads it once. Anything else in the place of a pattern, such as a number or a `String` object, is a `TypeError`.
 - The crate takes one string in `Walk::new` and any iterator of strings in `Walk::from_patterns`.
 
-A JS string that holds a lone surrogate is not a pattern (GLOB_SPEC §2.1). The matcher rejects it with a `TypeError` when its set is compiled (§4.4).
+A JS string that holds a lone surrogate is not a pattern (GLOB_SPEC §2.1). The package refuses it with a `TypeError` as it reads it: a pattern of the input right after its type, and an `ignore` entry with the options (§3.1).
 
 Each pattern and each `ignore` entry is first checked for length as written (§9.2).
 
@@ -508,7 +509,7 @@ Raised before `cwd` is resolved and before any directory is read. `pattern` is t
 3. The positive set: its first member that does not compile.
 4. The ignore set: its first member that does not compile.
 
-The package's `TypeError`s for patterns (§4.1) sit in the same sequence: a value that is not a string at its place in step 1, and a lone surrogate at its member's place in step 3 or 4.
+The package's `TypeError`s for the patterns of the input (§4.1) come at their place in step 1, before the length: a value that is not a string, and a string that holds a lone surrogate. Those for `ignore` entries come with the options, before step 1 (§3.1).
 
 ### 9.3 `Io`
 
