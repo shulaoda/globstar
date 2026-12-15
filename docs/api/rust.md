@@ -121,12 +121,12 @@ pub enum DirMatch {
 }
 ```
 
-| Method                       | What it says                                                                  |
-| ---------------------------- | ----------------------------------------------------------------------------- |
-| `matches()`                  | The folder's own path matches.                                                |
-| `may_match_below()`          | Something inside may match. `false` is certain.                               |
-| `matches_all_below()`        | Everything inside matches. `true` is certain; never `true` with `dot: false`. |
-| `DirMatch::new(m, may, all)` | The value with these three facts.                                             |
+| Method                       | What it says                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| `matches()`                  | The folder's own path matches.                                                      |
+| `may_match_below()`          | Something inside may match. `false` is certain.                                     |
+| `matches_all_below()`        | Everything inside matches. `true` is certain. With `dot: false` it is never `true`. |
+| `DirMatch::new(m, may, all)` | The value with these three facts.                                                   |
 
 Read the facts, not the names: a pattern that picks files and a pattern that leaves files out read them differently.
 
@@ -169,7 +169,7 @@ pub enum GlobError {
 }
 ```
 
-`at` counts bytes. `GlobError` implements `Display` and `std::error::Error`; for `InMember`, `source()` is the error inside, and `root()` reads through to it. The enum is `#[non_exhaustive]`, so a `match` needs a `_` arm. [Errors and limits](../guide/errors.md) explains each kind. The limits are `globstar::error::MAX_PATTERN_LEN` (65,536) and `MAX_BRACE_NESTING` (32).
+`at` counts bytes. `GlobError` implements `Display` and `std::error::Error`. For `InMember`, `source()` is the error inside, and `root()` reads through to it. The enum is `#[non_exhaustive]`, so a `match` needs a `_` arm. [Errors and limits](../guide/errors.md) explains each kind. The limits are `globstar::error::MAX_PATTERN_LEN` (65,536) and `MAX_BRACE_NESTING` (32).
 
 ```rust
 match Glob::new("src/[a") {
@@ -209,8 +209,8 @@ for entry in Walk::from_patterns(["src/**/*.ts", "!**/*.test.ts"], "app")? {
 ```
 
 - `opts` is a `WalkOptions`, or anything that turns into a folder path (`&str`, `String`, `&Path`, `PathBuf`), which walks that folder with the default options.
-- A pattern that starts with `!` leaves entries out; a folder it matches is left out with everything inside it.
-- Each item is a matching file, with an absolute path under `cwd()` and its path relative to `cwd()`. The order is not fixed; sort the items if you need one.
+- A pattern that starts with `!` leaves entries out. A folder it matches is left out with everything inside it.
+- Each item is a matching file, with an absolute path under `cwd()` and its path relative to `cwd()`. The order is not fixed, so sort the items if you need one.
 - A read error is one `Err` item, and the walk goes on after it. A bad pattern is an error from `new` or `from_patterns`.
 
 [Finding files](../guide/walking.md) explains all of this with examples.
@@ -229,7 +229,7 @@ let opts = WalkOptions { dot: true, ..WalkOptions::new("app") };
 | `dot`              | `bool`        | `false` | Lets wildcards match names that start with `.`.                                                                            |
 | `case_insensitive` | `bool`        | `false` | Makes the ASCII letters match in either case.                                                                              |
 | `follow_symlinks`  | `bool`        | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                                     |
-| `ignore`           | `Vec<String>` | empty   | More patterns to leave out, the same as `!` patterns; a folder goes with everything in it. An entry cannot start with `!`. |
+| `ignore`           | `Vec<String>` | empty   | More patterns to leave out, the same as `!` patterns. A folder goes with everything in it. An entry cannot start with `!`. |
 
 ### `DirEntry`
 
@@ -257,4 +257,4 @@ pub enum WalkError {
 }
 ```
 
-`InvalidPattern` names the pattern as you wrote it (one over the size limit is cut to its first 64 characters and `…`) and says what is wrong; `source` is `None` when the walker refuses the pattern itself. When the walker changed a pattern before reading it, such as `./src/[a`, `reason` ends with `(read as 'src/[a')`, and the `at` of the `GlobError` counts in that text. `Io` names the folder being read, or the path that failed. `WalkError` implements `Display` and `std::error::Error`, and `source()` gives the error behind it, when there is one.
+`InvalidPattern` names the pattern as you wrote it (one over the size limit is cut to its first 64 characters and `…`) and says what is wrong. `source` is `None` when the walker refuses the pattern itself. When the walker changed a pattern before reading it, such as `./src/[a`, `reason` ends with `(read as 'src/[a')`, and the `at` of the `GlobError` counts in that text. `Io` names the folder being read, or the path that failed. `WalkError` implements `Display` and `std::error::Error`, and `source()` gives the error behind it, when there is one.

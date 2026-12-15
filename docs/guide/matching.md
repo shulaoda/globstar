@@ -34,7 +34,7 @@ With the default `dot: true`, `*` matches the names `.` and `..` like any others
 
 **In a pattern**, `/` is the only separator, on every platform, and `\` is always an escape. So the pattern `src\main.ts` matches `srcmain.ts`, not `src/main.ts`. Change `\` to `/` in patterns written for Windows before you compile them. To put a folder path from the system into a pattern, see [Escaping a whole string](./building-patterns.md#escape).
 
-**In a path**, `/` is a separator everywhere, and `\` is one too on Windows. In JavaScript the matcher checks `process.platform`; where there is no `process`, as in a browser, only `/` counts.
+**In a path**, `/` is a separator everywhere, and `\` is one too on Windows. In JavaScript the matcher checks `process.platform`. Where there is no `process`, as in a browser, only `/` counts.
 
 | Pattern       | Path           | macOS / Linux | Windows |
 | ------------- | -------------- | :-----------: | :-----: |
@@ -117,7 +117,7 @@ Each `/` in a pattern matches exactly one `/`. Paths with `//` are not cleaned u
 | `a//b`        | `a//b`         |   ✓    |
 | `src/**/*.ts` | `src//main.ts` |   ✓    |
 
-The exception is a `/` next to a `**`, which takes a run of them; see [Recursive wildcard](./globstar.md#several-in-a-row).
+The exception is a `/` next to a `**`, which takes a run of them. See [Recursive wildcard](./globstar.md#several-in-a-row).
 
 ### A `/` at the end
 

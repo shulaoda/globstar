@@ -67,11 +67,11 @@ Run in the folder above the `app` tree of [Finding files](./walking.md), this re
 
 For a folder `d`, `matchDir` answers three questions:
 
-| Fact              | Question                          | How sure                                       |
-| ----------------- | --------------------------------- | ---------------------------------------------- |
-| `matches`         | Does the path `d` itself match?   | exact                                          |
-| `mayMatchBelow`   | Can some path inside `d` match?   | `false` is certain; `true` means "perhaps"     |
-| `matchesAllBelow` | Does every path inside `d` match? | `true` is certain; `false` means "perhaps not" |
+| Fact              | Question                          | How sure                                           |
+| ----------------- | --------------------------------- | -------------------------------------------------- |
+| `matches`         | Does the path `d` itself match?   | exact                                              |
+| `mayMatchBelow`   | Can some path inside `d` match?   | `false` is certain, but `true` means "perhaps"     |
+| `matchesAllBelow` | Does every path inside `d` match? | `true` is certain, but `false` means "perhaps not" |
 
 "All" implies "may", so there are six possible answers. Each one has a name:
 
@@ -117,7 +117,7 @@ When a pattern picks the files you want, go into a folder while `mayMatchBelow` 
 | `src/**/*.ts` | `src`          | `Descend`    | go in, test the files              |
 | `src/**/*.ts` | `node_modules` | `Pruned`     | skip it                            |
 | `src/*.ts`    | `src/lib`      | `Pruned`     | skip it: `*` cannot cross the `/`  |
-| `src/**`      | `src`          | `DescendAll` | go in; every file inside is wanted |
+| `src/**`      | `src`          | `DescendAll` | go in: every file inside is wanted |
 
 ## Patterns that leave files out
 
@@ -195,4 +195,4 @@ starts("{src,test}/*.ts"); // ["src", "test"]
 starts("**/*.ts"); // [""]
 ```
 
-The starts are spelled as the pattern spells them: with `/`, and in the pattern's case. With `caseInsensitive: true`, `SRC/*.ts` matches `src/a.ts`, but its start is `SRC`, which a case-sensitive disk will not find; begin such a pattern with a class (`[Ss]rc/*.ts`) to walk from the top.
+The starts are spelled as the pattern spells them: with `/`, and in the pattern's case. With `caseInsensitive: true`, `SRC/*.ts` matches `src/a.ts`, but its start is `SRC`, which a case-sensitive disk will not find. To walk from the top, begin such a pattern with a class (`[Ss]rc/*.ts`).

@@ -33,7 +33,7 @@ isSource("src/a.ts"); // true
 ["src/a.ts", "README.md"].filter(globstar("src/**")); // ["src/a.ts"]
 ```
 
-A list matches a path when any of its patterns does; see [Several patterns](../guide/multi-pattern.md) for what a `!` pattern does in a list. Throws a [`GlobError`](#globerror) when a pattern does not compile, and a `TypeError` when a pattern is not a string.
+A list matches a path when any of its patterns does. [Several patterns](../guide/multi-pattern.md) explains what a `!` pattern does in a list. Throws a [`GlobError`](#globerror) when a pattern does not compile, and a `TypeError` when a pattern is not a string.
 
 ### `compileMatcher(patterns, options?)`
 
@@ -49,7 +49,7 @@ function compileMatcher(patterns: string | Iterable<string>, options?: GlobstarO
 | `matchDir(path)`   | a [`DirMatch`](#dirmatch) value | What the patterns mean for a folder. See [Directory matching](../guide/directory-matching.md). |
 | `staticPrefixes()` | `Uint8Array[]`                  | The fixed start of each pattern, where a walk can begin. An empty one means the top folder.    |
 
-`match` and `matchDir` throw a `TypeError` when the path is not a string. The prefixes are bytes, because paths are matched as bytes; turn one into a string with `new TextDecoder().decode(prefix)`.
+`match` and `matchDir` throw a `TypeError` when the path is not a string. The prefixes are bytes, because paths are matched as bytes. To turn one into a string, use `new TextDecoder().decode(prefix)`.
 
 ### Options
 
@@ -116,12 +116,12 @@ The answers `matchDir` gives, and helpers that read them.
 | `DirMatch.DescendAll`         |   4    |    ✗    |        ✓        |         ✓         |
 | `DirMatch.DescendAllAndMatch` |   5    |    ✓    |        ✓        |         ✓         |
 
-| Helper                             | Returns   | What it says                                                                  |
-| ---------------------------------- | --------- | ----------------------------------------------------------------------------- |
-| `DirMatch.matches(d)`              | `boolean` | The folder's own path matches.                                                |
-| `DirMatch.mayMatchBelow(d)`        | `boolean` | Something inside may match. `false` is certain.                               |
-| `DirMatch.matchesAllBelow(d)`      | `boolean` | Everything inside matches. `true` is certain; never `true` with `dot: false`. |
-| `DirMatch.from(matches, may, all)` | a value   | The value with these three facts.                                             |
+| Helper                             | Returns   | What it says                                                                        |
+| ---------------------------------- | --------- | ----------------------------------------------------------------------------------- |
+| `DirMatch.matches(d)`              | `boolean` | The folder's own path matches.                                                      |
+| `DirMatch.mayMatchBelow(d)`        | `boolean` | Something inside may match. `false` is certain.                                     |
+| `DirMatch.matchesAllBelow(d)`      | `boolean` | Everything inside matches. `true` is certain. With `dot: false` it is never `true`. |
+| `DirMatch.from(matches, may, all)` | a value   | The value with these three facts.                                                   |
 
 ```js
 const exclude = compileMatcher(["**/node_modules/**", "**/*.log"]);
@@ -182,7 +182,7 @@ const files = await glob(["src/**/*.ts", "!**/*.test.ts"], { cwd: "app" });
 ```
 
 - The result holds files only, as paths relative to `cwd` with `/` (`src/a.ts`), in no fixed order. `absolute: true` returns absolute paths.
-- A pattern that starts with `!` leaves files out; a folder it matches is left out with everything inside it.
+- A pattern that starts with `!` leaves files out. A folder it matches is left out with everything inside it.
 - `glob` reads several folders at once. `globSync` reads one at a time and blocks.
 - An error rejects the promise (`glob`) or throws (`globSync`), and there is no partial result.
 
@@ -197,7 +197,7 @@ const files = await glob(["src/**/*.ts", "!**/*.test.ts"], { cwd: "app" });
 | `caseInsensitive` | `boolean`            | `false` | Makes the ASCII letters match in either case.                                                                              |
 | `followSymlinks`  | `boolean`            | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                                     |
 | `absolute`        | `boolean`            | `false` | Returns absolute paths instead of paths relative to `cwd`.                                                                 |
-| `ignore`          | `string \| string[]` | `[]`    | More patterns to leave out, the same as `!` patterns; a folder goes with everything in it. An entry cannot start with `!`. |
+| `ignore`          | `string \| string[]` | `[]`    | More patterns to leave out, the same as `!` patterns. A folder goes with everything in it. An entry cannot start with `!`. |
 
 Options are checked as in the matcher: an unknown option or a value of the wrong type is a `TypeError`.
 
@@ -209,7 +209,7 @@ Thrown by `globSync`, and the reason `glob` rejects.
 | --------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | `name`    | every error        | `"WalkError"`                                                                                                                    |
 | `kind`    | every error        | `"InvalidPattern"` or `"Io"`                                                                                                     |
-| `pattern` | `"InvalidPattern"` | the pattern as you wrote it; one over the size limit is cut to its first 64 characters and `…`                                   |
+| `pattern` | `"InvalidPattern"` | the pattern as you wrote it (one over the size limit is cut to its first 64 characters and `…`)                                  |
 | `reason`  | `"InvalidPattern"` | what is wrong with it                                                                                                            |
 | `path`    | `"Io"`             | the folder being read, or the path that failed                                                                                   |
 | `cause`   | both kinds         | the `GlobError` behind an `"InvalidPattern"` (none when the walker refuses the pattern itself), or Node's error behind an `"Io"` |

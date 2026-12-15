@@ -6,7 +6,7 @@ Moving patterns from another tool? This page lists where globstar answers differ
 Every cell for another tool comes from the same runs as [GLOB_SPEC Appendix A](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md): Bash 5.2.37, picomatch 4.0.7, globset 0.4.22 with `literal_separator(true)`, fast-glob 3.3.3 from npm (as a walker), the fast-glob crate 1.1.2 and doublestar v4.10.3. Windows cells come from a simulated platform, and tools change between versions. The globstar column is checked against `@globstar/core`, and each section shows the examples. The comparison does not include minimatch or gitignore. For every case the libraries' own test suites assert, and where globstar answers differently, see [`fixtures/ecosystem/`](https://github.com/shulaoda/globstar/blob/main/fixtures/ecosystem/README.md).
 :::
 
-`partial` is conditional, and the cell says how; `n/a` does not apply to that tool. ¹ Measured on Unix only.
+`partial` is conditional, and the cell says how. `n/a` means the row does not apply to that tool. ¹ Measured on Unix only.
 
 ## Options
 
@@ -31,9 +31,9 @@ The matcher defaults to `dot: true`, and the walkers default to `dot: false`. Ca
 | Behavior                               | globstar        | Bash                 | picomatch                     | globset                        | fast-glob (npm)                    | fast-glob (crate) | doublestar               |
 | -------------------------------------- | --------------- | -------------------- | ----------------------------- | ------------------------------ | ---------------------------------- | ----------------- | ------------------------ |
 | `**` must own a segment                | enforced        | yes                  | yes                           | yes (with `literal_separator`) | yes                                | yes               | yes                      |
-| `a/**` matches `a`                     | no              | partial (lists `a/`) | yes (no with `strictSlashes`) | no                             | partial (walker: no; matcher: yes) | no                | yes                      |
+| `a/**` matches `a`                     | no              | partial (lists `a/`) | yes (no with `strictSlashes`) | no                             | partial (walker: no, matcher: yes) | no                | yes                      |
 | `**` in braces judged on the expansion | yes             | yes (expands first)  | no (branch-local `.*`)        | no                             | yes (expands first)                | no                | partial (not `**{/a,b}`) |
-| `**` in a single-branch brace `{**}`   | degrades to `*` | degrades to `*`      | keeps globstar                | a group; `**` acts as `*`      | keeps globstar                     | a group (= `**`)  | a group (= `**`)         |
+| `**` in a single-branch brace `{**}`   | degrades to `*` | degrades to `*`      | keeps globstar                | a group where `**` acts as `*` | keeps globstar                     | a group (= `**`)  | a group (= `**`)         |
 | `**/X` matches the absolute `/a/X`     | yes             | n/a                  | yes                           | yes                            | n/a (walker)                       | yes               | yes                      |
 
 In globstar:
@@ -56,9 +56,9 @@ A brace means "any one of these". globstar judges each `**` as if the brace were
 | Behavior                | globstar          | Bash          | picomatch                          | globset       | fast-glob (npm)      | fast-glob (crate) | doublestar                            |
 | ----------------------- | ----------------- | ------------- | ---------------------------------- | ------------- | -------------------- | ----------------- | ------------------------------------- |
 | POSIX character classes | no                | yes           | yes                                | yes           | yes                  | no                | no                                    |
-| `[/]` inside a class    | parse error       | literal       | partial (`/` or the literal text)  | never matches | never matches        | never matches     | partial (`Match`: `/`; `Glob`: error) |
+| `[/]` inside a class    | parse error       | literal       | partial (`/` or the literal text)  | never matches | never matches        | never matches     | partial (`Match`: `/`, `Glob`: error) |
 | POSIX first-`]` rule    | yes               | yes           | yes                                | yes           | yes                  | yes               | no (error)                            |
-| `[!a]` same as `[^a]`   | yes (both negate) | yes           | no (only `[^a]`; yes with `posix`) | yes           | yes                  | yes               | yes                                   |
+| `[!a]` same as `[^a]`   | yes (both negate) | yes           | no (only `[^a]`), yes with `posix` | yes           | yes                  | yes               | yes                                   |
 | `?` and a class take    | one character     | one character | one UTF-16 code unit               | one byte      | one UTF-16 code unit | one byte          | one character                         |
 
 In globstar:
@@ -136,7 +136,7 @@ In globstar:
 | `compileMatcher('src/**/*.ts').matchDir('src')`    | `DirMatch.Descend`                          |
 | `compileMatcher('src/**/*.ts').matchDir('tests')`  | `DirMatch.Pruned`                           |
 
-With `dot: true`, the matcher's default, `*` and `**` also match the names `.` and `..`, so `public/**` matches `public/../secret.txt`; picomatch never does. Normalize a path from outside before you match it. The walkers never see such names.
+With `dot: true`, the matcher's default, `*` and `**` also match the names `.` and `..`, so `public/**` matches `public/../secret.txt`. picomatch never matches them. Normalize a path from outside before you match it. The walkers never see such names.
 
 A `\` in a path counts as a separator only on Windows. `matchDir` tells a walker whether a directory can hold matches, so it can skip whole subtrees. See [Matching paths](./matching.md#separators) and [Directory matching](./directory-matching.md).
 
@@ -168,7 +168,7 @@ With their defaults they also return different paths. The folder holds `src/a.ts
 | A folder it may not read                               | `Io` error  | `EACCES` error | skipped             | skipped   | skipped   |
 | An unknown option                                      | `TypeError` | ignored        | ignored             | ignored   | ignored   |
 
-node-glob and `fs.glob` ignore case on macOS and Windows; node-glob stops with `nocase: false`. fast-glob skips a folder it may not read with `suppressErrors: true`; globstar has no such option, and its errors are in [Finding files](./walking.md#errors). The rule for leaving a folder out is in [WALKER_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/WALKER_SPEC.md) Appendix A, with more walkers.
+node-glob and `fs.glob` ignore case on macOS and Windows, and `nocase: false` turns this off in node-glob. With `suppressErrors: true`, fast-glob skips a folder it may not read. globstar has no such option, and its errors are in [Finding files](./walking.md#errors). The rule for leaving a folder out is in [WALKER_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/WALKER_SPEC.md) Appendix A, with more walkers.
 
 ## Summary
 

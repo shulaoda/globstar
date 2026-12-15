@@ -177,17 +177,17 @@ There are two kinds:
 - **`InvalidPattern`**: a pattern does not compile, or the walker refuses it, as one that starts with `/` ([Walker errors](./errors.md#walker-errors) lists them). `pattern` is the pattern as you wrote it, and `reason` says what is wrong. It comes before any folder is read.
 - **`Io`**: something on the disk could not be read, for example a missing `cwd`, a folder you have no permission to read, or a link whose target cannot be checked. `path` names it.
 
-The walkers never hide a read error. In JavaScript, the walk stops: `globSync` throws and `glob` rejects, and you get no partial list. In Rust, each read error is one item of the iterator and the walk goes on, so you can log it and continue, or stop with `?`. A folder deleted during the walk is not an error; it is just left out.
+The walkers never hide a read error. In JavaScript, the walk stops: `globSync` throws and `glob` rejects, and you get no partial list. In Rust, each read error is one item of the iterator and the walk goes on, so you can log it and continue, or stop with `?`. A folder deleted during the walk is not an error. The walk just leaves it out.
 
 ## JavaScript and Rust
 
-|                 | `@globstar/walk`           | `globstar-walk`               |
-| --------------- | -------------------------- | ----------------------------- |
-| Returns         | relative paths, files only | `DirEntry` items, files only  |
-| Absolute paths  | `absolute: true`           | `entry.path()`                |
-| A read error    | stops the walk             | is one item; the walk goes on |
-| The folder      | `cwd`                      | `cwd`, or the second argument |
-| Blocking or not | `globSync` or `glob`       | an iterator                   |
+|                 | `@globstar/walk`           | `globstar-walk`                   |
+| --------------- | -------------------------- | --------------------------------- |
+| Returns         | relative paths, files only | `DirEntry` items, files only      |
+| Absolute paths  | `absolute: true`           | `entry.path()`                    |
+| A read error    | stops the walk             | is one item, and the walk goes on |
+| The folder      | `cwd`                      | `cwd`, or the second argument     |
+| Blocking or not | `globSync` or `glob`       | an iterator                       |
 
 The other options, `dot`, `caseInsensitive` (`case_insensitive`), `followSymlinks` (`follow_symlinks`) and `ignore`, are the same in both.
 

@@ -30,7 +30,7 @@ match Glob::new("src/[a-z.ts") {
 
 :::
 
-In JavaScript, the error is a `GlobError`, `kind` names the problem, and `message` explains it in words: ``unterminated character class at byte 4: no `]` before a `/` or the end of the pattern``. In Rust, `GlobError` is an enum with one variant per kind, and `InMember` for a pattern in a list. It implements `std::error::Error`, so `?` works; it is `#[non_exhaustive]`, so a `match` on it needs a `_` arm.
+In JavaScript, the error is a `GlobError`, `kind` names the problem, and `message` explains it in words: ``unterminated character class at byte 4: no `]` before a `/` or the end of the pattern``. In Rust, `GlobError` is an enum with one variant per kind, and `InMember` for a pattern in a list. It implements `std::error::Error`, so `?` works. It is `#[non_exhaustive]`, so a `match` on it needs a `_` arm.
 
 A pattern or path that is not a string is a `TypeError` in JavaScript, not a `GlobError`, and so is a pattern that holds a lone surrogate (half of a UTF-16 pair).
 
@@ -106,14 +106,14 @@ The constants are exported from `@globstar/core`, and from `globstar::error` in 
 
 Nothing else is limited. Every pattern within these two limits compiles, and the time and memory it takes grow in step with its length, however many braces it has. Patterns in a list do not share the limits.
 
-- The size counts UTF-8 bytes: 32,768 `é` (65,536 bytes) compile; one more does not. The walkers count a pattern as you wrote it, before they drop a leading `!` or `./`.
+- The size counts UTF-8 bytes: 32,768 `é` (65,536 bytes) compile, but one more does not. The walkers count a pattern as you wrote it, before they drop a leading `!` or `./`.
 - Nesting counts braces inside braces, including a `{` with no comma. Braces side by side do not nest.
 
 ## Walker errors
 
 The walkers raise a `WalkError` of one of two kinds.
 
-**`InvalidPattern`** comes before any folder is read. A pattern or an `ignore` entry that does not compile gives one, with the `GlobError` as its `cause` (in Rust, `source`). The walkers also refuse some patterns that compile; these have no `cause`:
+**`InvalidPattern`** comes before any folder is read. A pattern or an `ignore` entry that does not compile gives one, with the `GlobError` as its `cause` (in Rust, `source`). The walkers also refuse some patterns that compile. These have no `cause`:
 
 | Pattern             | Reason                                    |
 | ------------------- | ----------------------------------------- |
