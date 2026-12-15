@@ -2,7 +2,7 @@ import { copyFile, mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { defineConfig } from "vitepress";
 
-const SIDEBAR = [
+const GUIDE_SIDEBAR = [
   {
     text: "Introduction",
     items: [
@@ -35,12 +35,15 @@ const SIDEBAR = [
       { text: "Directory matching", link: "/guide/directory-matching" },
     ],
   },
+  { text: "Compared with other tools", link: "/guide/compared" },
+];
+
+const API_SIDEBAR = [
   {
-    text: "Reference",
+    text: "API",
     items: [
-      { text: "JavaScript API", link: "/api/javascript" },
-      { text: "Rust API", link: "/api/rust" },
-      { text: "Compared with other tools", link: "/guide/compared" },
+      { text: "JavaScript", link: "/api/javascript" },
+      { text: "Rust", link: "/api/rust" },
     ],
   },
 ];
@@ -63,10 +66,9 @@ export default defineConfig({
       { text: "Spec", link: SPEC },
     ],
 
-    // The guide and the API pages share one sidebar, so the reference stays
-    // one click away. Keyed by path, so the home page and the playground
-    // have none.
-    sidebar: { "/guide/": SIDEBAR, "/api/": SIDEBAR },
+    // Keyed by path: the guide and the API each have their own, and the
+    // home page and the playground have none.
+    sidebar: { "/guide/": GUIDE_SIDEBAR, "/api/": API_SIDEBAR },
 
     socialLinks: [{ icon: "github", link: "https://github.com/shulaoda/globstar" }],
     search: { provider: "local" },
