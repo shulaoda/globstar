@@ -22,7 +22,7 @@
 | `src/**/test/*.ts` | `src/test/a/b.ts`          |   ✗    |
 | `**`               | `.github/workflows/ci.yml` |   ✓    |
 
-In the first row `**` matches no folder at all. The `src/test/a/b.ts` row fails because the `*` after `test/` still matches inside one name only.
+In the first row, `**` matches zero folders, so the pattern works like `src/*.ts`. The `src/test/a/b.ts` row fails because the `*` after `test/` still matches inside one name only.
 
 ## `**` must be a whole name
 
@@ -136,17 +136,3 @@ When a pattern starts with a brace, each choice decides on its own whether it ac
 | ----------------------------- | -------------------- | :----: |
 | `{**/package.json,README.md}` | `/repo/package.json` |   ✓    |
 | `{**/package.json,README.md}` | `/README.md`         |   ✗    |
-
-### `**` inside a brace with no comma
-
-A brace with no comma is plain text, so in `{**}` the `**` sits between `{` and `}` and is a `*`.
-
-| Pattern    | Path        | Match? |
-| ---------- | ----------- | :----: |
-| `{**}`     | `{a}`       |   ✓    |
-| `{**}`     | `{a/b}`     |   ✗    |
-| `{a/**/b}` | `{a/x/y/b}` |   ✓    |
-
----
-
-The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §9, with §10.4 and §10.5 for braces and §12 for names that start with `.`.

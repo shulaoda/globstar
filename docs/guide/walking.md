@@ -206,7 +206,3 @@ In the pattern list, a `!` counts only at the very start: `!x` leaves `x` out, `
 The fixed start of a pattern, such as `src` in `src/**/*.ts`, is opened as written. Disks on macOS and Windows ignore case by default, so `SRC/*.ts` opens the folder `src` there, and the paths you get back say `SRC`. This works for the ASCII letters only: `CAFÉ/*.ts` does not find a folder named `café`. That also lets a pattern get past an exclude spelled in another case: `.GIT/config` reaches `.git/config` past `!**/.git/**`. If your exclude list must hold against patterns written by others, walk with `caseInsensitive: true`.
 
 On a disk that respects case (Linux), `caseInsensitive: true` does not help the start of a pattern find a folder: `SRC/*.ts` finds nothing when the folder is `src`. Write the start in the folder's case, or as a class: `[Ss][Rr][Cc]/*.ts`.
-
----
-
-The full rules are in [WALKER_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/WALKER_SPEC.md).

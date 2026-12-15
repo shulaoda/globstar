@@ -126,7 +126,3 @@ The empty start `""` is the top folder: `**/*.md` can match anywhere.
 - An empty list is an error: `EmptyPatternSet`.
 - If one pattern does not compile, the whole list fails, and the error says which pattern: JavaScript adds `index` to the error, and Rust returns `InMember { index, error }`.
 - Patterns in a list do not share a size limit: a list of patterns that each compile always compiles.
-
----
-
-The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §16, and the walkers' `!` in [WALKER_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/WALKER_SPEC.md) §4.2.

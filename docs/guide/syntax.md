@@ -18,7 +18,7 @@ A pattern is a path with wildcards in it.
 
 Three rules hold everywhere:
 
-- **The whole path must match.** `*.ts` matches `main.ts` but not `src/main.ts`: a pattern is never searched for inside a path.
+- **The whole path must match.** `*.ts` matches `main.ts` but not `src/main.ts`.
 - **`/` is the only separator in a pattern**, on every platform. `\` is always an escape.
 - **`*` stays inside one name.** Only `**` crosses a `/`.
 
@@ -94,8 +94,6 @@ A `!` at the start of a pattern turns it around:
 - **In the matcher**, `!*.test.ts` matches every path that `*.test.ts` does not.
 - **In a walker's list**, a `!` pattern leaves files out. `["src/**", "!**/*.test.ts"]` finds the files in `src` without the tests.
 
-In a matcher's list, a `!` pattern does not leave paths out ([`!` in a list](./multi-pattern.md#in-a-list)).
-
 globstar counts the whole run of `!` at the start. An odd number turns the pattern around, and an even number cancels out. A `!` anywhere else is plain, even at the start of a brace item.
 
 | Pattern             | Path                | Match? |
@@ -135,15 +133,17 @@ Without the escapes, `[draft]` is a class that matches one letter, as the second
 | `\`                | `\\`       | a plain `\` escapes the next character |
 | `!` at the start   | `\!`       | a leading `!` turns the pattern around |
 
+On Windows, a `\` in a path is a separator, so `\\` matches nothing there. A pattern always uses `/` for separators ([`/` and `\`](./matching.md#separators)).
+
 A `]` or `}` with nothing open is already plain, and so is a `!` anywhere but the start. Inside a class, `*`, `?`, `[` and `{` are plain too: `[*]` matches a `*`.
 
 A `[` or `{` must close, so `[a` and `{a` are errors.
 
+To match a name you did not write, such as a folder name read from disk, pass it through [`escape`](./building-patterns.md#escape) first.
+
 ::: tip Backslashes in code
 In a JavaScript string, `\` is an escape too, so the pattern `\*.md` is written `"\\*.md"` (or `` String.raw`\*.md` ``). In Rust, use a raw string: `r"\*.md"`.
 :::
-
-To match a name you did not write, such as a folder name read from disk, pass it through [`escape`](./building-patterns.md#escape) first.
 
 ## Not supported
 
@@ -166,7 +166,3 @@ In an extended glob, `(`, `)`, `@`, `+` and `|` are plain characters, but a `*` 
 | `{1..3}.txt`  | `1.txt`      |   ✗    |
 | `{1..3}.txt`  | `{1..3}.txt` |   ✓    |
 | `~/x`         | `~/x`        |   ✓    |
-
----
-
-The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §4 (special characters and escapes), §7 (`?`, `*`, `/`) and §11 (`!`).

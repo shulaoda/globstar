@@ -4,7 +4,7 @@ The matcher answers one question: does this path match this pattern? It compares
 
 ## The whole path must match
 
-A pattern has to cover the path from its first character to its last. It is never searched for inside a path.
+A pattern has to match the whole path, not just part of it.
 
 | Pattern        | Path             | Match? |
 | -------------- | ---------------- | :----: |
@@ -41,8 +41,9 @@ With the default `dot: true`, `*` matches the names `.` and `..` like any others
 | `src/*.ts`    | `src\main.ts`  |       ✗       |    ✓    |
 | `src/**/*.ts` | `src\lib\a.ts` |       ✗       |    ✓    |
 | `*.ts`        | `src\main.ts`  |       ✓       |    ✗    |
+| `a\\b`        | `a\b`          |       ✓       |    ✗    |
 
-On macOS and Linux, `\` is an ordinary character that a file name may hold, so `*` matches it. To get the same answer on every platform, change `\` to `/` in paths before you match them.
+On macOS and Linux, `\` is an ordinary character that a file name may hold, so `*` and `\\` match it. On Windows it is a separator, which only a `/` or a `**` in the pattern can match, so `\\` matches nothing there. To get the same answer on every platform, change `\` to `/` in paths before you match them.
 
 ## Options
 
@@ -178,7 +179,3 @@ The options apply to the rest of the pattern first, and then `!` turns the answe
 | `!*`    | `.env` |                         |   ✗    |
 | `!*`    | `.env` | `dot: false`            |   ✓    |
 | `!*.TS` | `a.ts` | `caseInsensitive: true` |   ✗    |
-
----
-
-The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §2 (characters and separators), §3 (options), §12 (dots), §13 (case) and §14 (matching a path).

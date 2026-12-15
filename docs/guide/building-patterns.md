@@ -85,7 +85,3 @@ assert_eq!(move_to("packages/app", "src/index.ts")?, "packages/app/src/index.ts"
 - A non-empty `prefix` with a `rest` after it ends in `/`, so the parts join back without a `/` added. `path.posix.normalize` keeps that `/`, and `path.posix.join` drops it when `prefix` is empty.
 - A `!` at the start comes back as `negated`, so a pattern that leaves files out still leaves them out once moved.
 - The walkers read `..` by text, so `src/../lib/*.ts` already works there. The matcher does not, and a tool that also matches paths needs the move.
-
----
-
-The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §18 (`escape`) and §19 (`split_prefix`).

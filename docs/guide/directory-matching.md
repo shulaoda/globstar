@@ -196,7 +196,3 @@ starts("**/*.ts"); // [""]
 ```
 
 The starts are spelled as the pattern spells them: with `/`, and in the pattern's case. With `caseInsensitive: true`, `SRC/*.ts` matches `src/a.ts`, but its start is `SRC`, which a case-sensitive disk will not find; begin such a pattern with a class (`[Ss]rc/*.ts`) to walk from the top.
-
----
-
-The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §15 (directory matching) and §17 (static prefixes).

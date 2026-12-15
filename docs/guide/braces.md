@@ -60,8 +60,6 @@ A brace with no comma is plain text: `{src}` is the five characters `{`, `s`, `r
 | `{1..3}.txt`  | `1.txt`      |   ✗    |
 | `{1,2,3}.txt` | `2.txt`      |   ✓    |
 
-Bash and picomatch read `{a}` the same way. globset, doublestar and the Rust fast-glob crate read it as a group, where it matches `a`; see [Compared with other tools](./compared.md#braces).
-
 ## Edge cases
 
 ### Unclosed braces and plain `}`
@@ -80,19 +78,6 @@ To match a name that holds a brace with a comma, escape the `{`. To put a plain 
 
 The `!` that turns a pattern around is read before the brace. A `!` at the start of an item is plain, so `{!a,b}` matches `!a` and `b`, and not `a`.
 
-### Braces and `**`
-
-Each item is judged on its own, so a `**` in one item does not affect another. Whether a `**` next to a brace crosses folders is decided once the brace is written out; see [`**` next to a brace](./globstar.md#next-to-a-brace).
-
-| Pattern                     | Path         | Match? |
-| --------------------------- | ------------ | :----: |
-| `{src/**/*.ts,lib/**/*.js}` | `src/a/b.ts` |   ✓    |
-| `{src/**/*.ts,lib/**/*.js}` | `lib/c.ts`   |   ✗    |
-
 ### Size
 
-Braces cost little. globstar does not write the choices out to match a path, so a brace with thousands of items, or many braces in a row, compiles quickly and stays small. The only limits are the pattern's length (64 KiB) and how deep braces nest inside each other (32 levels; braces side by side do not count). See [Errors and limits](./errors.md#limits).
-
----
-
-The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §10.
+Braces cost little. globstar does not write the choices out to match a path, so a brace with thousands of items, or many braces in a row, compiles quickly and stays small. The only limits are the pattern's length (64 KiB) and how deep braces nest inside each other (32 levels). Braces side by side do not nest. See [Errors and limits](./errors.md#limits).

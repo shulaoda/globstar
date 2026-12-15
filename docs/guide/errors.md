@@ -125,7 +125,3 @@ The walkers raise a `WalkError` of one of two kinds.
 **`Io`** means something on the disk could not be read: a `cwd` that is missing or not a folder, a folder you may not open, or a link whose target cannot be checked. `path` names it, and `cause` (in Rust, `source`) is the system's error.
 
 In JavaScript, a pattern or an `ignore` entry that is not a string, or that holds a lone surrogate (half of a UTF-16 pair), is a `TypeError`, and so is an unknown option or a value of the wrong type. See [Finding files](./walking.md#errors) for when each error comes and what happens to the walk.
-
----
-
-The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §6.

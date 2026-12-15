@@ -140,7 +140,3 @@ A class takes one whole character, however many bytes it has in UTF-8, and its m
 | ------------- | ---- | :----: |
 | `[[:alpha:]]` | `a`  |   ✗    |
 | `[[:alpha:]]` | `a]` |   ✓    |
-
----
-
-The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §8.
