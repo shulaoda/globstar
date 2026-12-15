@@ -50,7 +50,7 @@ A pattern or path that is not a string is a `TypeError` in JavaScript, not a `Gl
 | `NegatedInUnion`      | Rust only: `Glob::union` got a negated pattern (an odd number of leading `!`) | `Glob::union(["!*.log"])`  | `index`, `pattern`  |
 
 - `at` counts **bytes** of UTF-8, not JavaScript string positions. For `é/[a` it is `3`, because `é` is two bytes.
-- `low` and `high` are the two ends of the range, as byte values: `[z-a]` gives `low: 122` and `high: 97`.
+- `low` and `high` are the two ends of the range: code points in JavaScript, so `[z-a]` gives `low: 122` and `high: 97`, and `char`s in Rust (`'z'` and `'a'`).
 - `len` is the pattern's length in bytes, and `max` is the limit it went past.
 
 ### Which forms are fine

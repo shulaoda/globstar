@@ -144,7 +144,7 @@ Thrown when a pattern does not compile.
 | `at`      | `number` | `UnterminatedClass`, `UnterminatedBrace`, `InvalidRange` and `EscapedSeparator`: the byte where the problem starts |
 | `len`     | `number` | `TooLong`: the pattern's length in bytes                                                                           |
 | `max`     | `number` | `TooLong` and `BraceNestingTooDeep`: the limit                                                                     |
-| `low`     | `number` | `InvalidRange`: the first end of the range, as a byte value                                                        |
+| `low`     | `number` | `InvalidRange`: the first end of the range, as a code point                                                        |
 | `high`    | `number` | `InvalidRange`: the second end                                                                                     |
 | `index`   | `number` | an error in a list: which pattern, counting from 0                                                                 |
 

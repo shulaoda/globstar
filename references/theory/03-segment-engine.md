@@ -4,7 +4,7 @@ Source: `crates/globstar/src/engine/segment/` (Rust) and `packages/globstar/src/
 
 ## 1. The model
 
-Every construct of the dialect denotes a union, a concatenation or a closure of byte sets (GLOB_SPEC §7–§10), so the language of a pattern is regular, and membership is decided by a nondeterministic automaton without backtracking. The engine builds that automaton over segments rather than bytes.
+Every construct of the dialect denotes a union, a concatenation or a closure of character sets (GLOB_SPEC §7–§10), and reading a path as characters is a finite-state step (§2.1), so the language of a pattern is regular, and membership is decided by a nondeterministic automaton without backtracking. The engine builds that automaton over segments rather than bytes.
 
 Every construct except `**` is confined to one segment (GLOB_SPEC §2.3): `*`, `?` and `[...]` cannot cross a separator, and dot protection is decided at segment starts. A `**` consumes whole segments: a leading `**/`, a middle `/**/`, a trailing `/**`, or the whole pattern. A pattern is therefore a graph of segment-shaped elements, and a path is matched one segment per element.
 
@@ -117,12 +117,14 @@ The prefix bit of `match_dir` is `active ∩ below`, where `below[s]` holds when
 
 Each closed segment that is not all literal compiles, in `compile_wild`, to the first kind that holds it:
 
-| Kind       | Shape                                                                                               | Match                                                           |
-| ---------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `Affix`    | literal, a run of `*`/`?`, literal, any part possibly empty: `*.ts`, `a?b`                          | length bounds and two anchored comparisons                      |
-| `Suffixes` | literal, a run of `*`/`?`, an all-literal alternation: `*.{ts,tsx}`, a factored union of names      | the prefix, then the suffixes that end as the segment does      |
-| `Pieces`   | literals, `?`s and classes between `*`s, no brace: `a*b*c`, `n*d[k-m]e?txt`                         | the pieces the `*`s cut, each at its leftmost place             |
-| `Generic`  | anything else: a brace around wildcards or classes, a product past its cap                          | a bit-parallel Thompson NFA over the segment's nodes (`SegNfa`) |
+| Kind       | Shape                                                                                                            | Match                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `Affix`    | literal, a run of `*`s with at most one `?`, literal, any part possibly empty: `*.ts`, `?*.md`                   | length bounds and two anchored comparisons                      |
+| `Suffixes` | literal, a run of `*`s with at most one `?`, an all-literal alternation: `*.{ts,tsx}`, a factored union of names | the prefix, then the suffixes that end as the segment does      |
+| `Pieces`   | literals, `?`s and classes between `*`s, no brace: `a*b*c`, `a?b`, `n*d[k-m]e?txt`                               | the pieces the `*`s cut, each at its leftmost place             |
+| `Generic`  | anything else: a brace around wildcards or classes, a product past its cap                                       | a bit-parallel Thompson NFA over the segment's nodes (`SegNfa`) |
+
+`Affix` and `Suffixes` measure a segment in bytes, and a `?` takes a character of one to four bytes (GLOB_SPEC §14.3). The one `?` beside a `*` asks for at least one character, which is at least one byte, so these kinds keep it; any other `?`, as in `a?b` or `??*`, makes the segment `Pieces`.
 
 A segment that holds an escaped `\` on Windows takes no path segment (GLOB_SPEC §4.2): it is kept as an `Affix` that requires more bytes than any segment has.
 
@@ -132,17 +134,21 @@ The alternation is a list of any length, or a product of braces of up to 1,024 s
 
 ### 7.2 Pieces
 
-A brace-free segment is the pieces its `*`s cut, each of a fixed length, one byte, `?` or class per position (a class named once, however often it occurs). The first piece is compared at the segment's start and the last at its end, last position first, and each piece between is found at its leftmost place after the one before: that leaves the most room to the rest, so no match is missed and the search never moves back. Each piece is tried at each place in turn, so a segment costs `O(n · m)` at worst, as the in-segment NFA does. What the graph reads from a `Pieces` element is what it would read from the NFA: `NEVER` when a class takes no byte, and dot protection unless the segment starts with a literal `.` or a positive class that lists it.
+A brace-free segment is the pieces its `*`s cut, each of a fixed number of positions, one literal byte, `?` or class per position (a class named once, however often it occurs). The first piece is compared at the segment's start and the last at its end, last position first, and each piece between is found at its leftmost place after the one before: that leaves the most room to the rest, so no match is missed and the search never moves back. Each piece is tried at each place in turn, so a segment costs `O(n · m)` at worst, as the in-segment NFA does. What the graph reads from a `Pieces` element is what it would read from the NFA: `NEVER` when a class takes no character, and dot protection unless the segment starts with a literal `.` or a positive class that lists it.
+
+On an ASCII segment each position takes one byte. When a `?` or a class can take a character past ASCII and the segment is not ASCII, `matches_chars` runs the same search over characters: a `?` or class position takes the whole character at its place, the last piece is read back from the end one character at a time, and the search for a middle piece steps by characters.
 
 ### 7.3 The in-segment NFA
 
-One state per node: a literal byte, a class (a 256-bit set with negation and separators applied), an any-byte state (a `?` moves on; a `*` is its own successor with an ε-edge out) and the splits of a brace. The active set is a `u64` up to 64 states (an int32 up to 32 in JS) and a word slice beyond. Every ε-edge points to a later state, so one ascending sweep closes a set. Each state's closure is kept while all of them fit in 128 KiB (about 1,000 states), and a step ORs the closure of each state a byte fires; past that a step closes its set as it goes, so memory stays linear.
+One state per node: a literal byte, a class (its ASCII members as a 128-bit set with negation and separators applied, and its ranges past ASCII), an any-character state (a `?` moves on; a `*` is its own successor with an ε-edge out) and the splits of a brace. The active set is a `u64` up to 64 states (an int32 up to 32 in JS) and a word slice beyond. Every ε-edge points to a later state, so one ascending sweep closes a set. Each state's closure is kept while all of them fit in 128 KiB (about 1,000 states), and a step ORs the closure of each state a byte fires; past that a step closes its set as it goes, so memory stays linear.
+
+When a `?` or a class that can take a character past ASCII is among the states and the segment is not ASCII, `run_chars` steps instead (the glue NFA of §7.5 as well). At each character start it reads the character, and a `?` or class state that takes it reaches its successor as many bytes on; the sets due two, three and four bytes ahead wait in a ring of three. A literal byte and a `*` still step one byte. A `*` can stop inside a character, but no literal, `?` or class starts there, so no match ends inside one.
 
 Under `dot = false` a protected leading `.` is taken only by a literal `.` or a positive class that lists it: the entry closure of a dot-led segment drops `*`, `?` and negated classes and passes no `*`. When no state of that closure takes a `.`, the whole segment is dot-protected and a dot-led segment is refused before the NFA runs.
 
 ### 7.4 What wildcards alone take
 
-For the all-below bit of `match_dir`, each element knows whether its wildcards alone take every non-empty segment (`any_seg`). An affix or a suffix set reads it from its shape (`*`, `?*`, a suffix that may be empty); pieces never have it, since a literal or a class stands in each; and the in-segment NFA finds it in one pass over its states in order, since every edge but a star's loop points to a later state: the pass computes the lengths its wildcards take, one bit for each length below 64 and every length from a tail on.
+For the all-below bit of `match_dir`, each element knows whether its wildcards alone take every non-empty segment (`any_seg`). An affix or a suffix set reads it from its shape (`*`, `?*`, a suffix that may be empty); pieces never have it, since each holds a literal, a class, or `?`s that ask for an exact number of characters or for two at least; and the in-segment NFA finds it in one pass over its states in order, since every edge but a star's loop points to a later state: the pass computes the lengths its wildcards take, one bit for each length below 64 and every length from a tail on.
 
 ### 7.5 Glued pieces
 
@@ -254,7 +260,7 @@ The bounds count each hash-table operation as `O(1)`. Three kinds of table hash 
 
 ## 12. Execution in JS
 
-The JS implementation runs the same algorithm on JS strings (`charCodeAt`, `startsWith`, `endsWith`, `indexOf`). A call allocates nothing but what follows: the sets of an in-segment NFA past 32 states and of the glue NFA, and the bytes of a non-ASCII path or segment where a byte count is read. Byte exactness holds by construction: literal comparisons and the absorption of `*` and `**` do not depend on the count of UTF-16 units, and the only counting constructs, `?` (one byte) and negated classes (one byte), read a non-ASCII segment's UTF-8 length or run on that segment's bytes, so nothing is matched twice. A pattern with a non-ASCII byte compiles to byte mode outright. The equivalence of the string and byte modes is fuzzed by `packages/globstar/tests/string-mode.mjs`.
+The JS implementation runs the same algorithm on JS strings (`charCodeAt`, `startsWith`, `endsWith`, `indexOf`). A call allocates nothing but what follows: the sets of an in-segment NFA past 32 states and of the glue NFA, and the UTF-8 bytes of a non-ASCII segment that a `?` or a class reads. An ASCII pattern matches the path string as it is: literal comparisons and the absorption of `*` and `**` do not depend on how a character is spelled, and only a `?` or a class reads characters. Where one of them meets a non-ASCII segment, that segment alone is turned into its UTF-8 bytes and read by the character steps of §7.2 and §7.3, as in Rust. A pattern with a non-ASCII character compiles to byte mode outright, which turns the whole path into bytes first. The equivalence of the two modes is fuzzed by `packages/globstar/tests/string-mode.mjs`.
 
 Where the twins differ, they differ in representation only: JS bit sets are int32 words, so its small graph NFA and small in-segment NFA hold 32 states; it has no `Wide` graph NFA (a graph past 32 states is sparse); it finds a suffix group, however few the suffixes, by a binary search of their keys, since a typed table costs V8 more to allocate (about 200 ns) than the search saves; a chain's gate (§5) is `endsWith` on the path for a last literal or an affix's suffix, or the sketch of last bytes for a suffix set, then the path's first character, then `startsWith` on the last segment for an affix with a prefix alone, and is kept for case-sensitive matchers only; and its suffix prefilter compares a set's suffixes one by one, without the sketch of their last bytes (§13.2).
 
@@ -353,7 +359,7 @@ A negated pattern returns `DescendAndMatch` when the directory matches and `Desc
 
 ### 15.4 All-below
 
-The engine decides `all_below` by simulation. A *wildcard-only* byte is one that `?`, `*` and `**` consume and that every literal and class rejects; a wildcard-only path is built from such bytes and separators. From the state set that `d` leaves, the simulation feeds wildcard-only segments and requires an accepting state after each:
+The engine decides `all_below` by simulation. A *wildcard-only* character is one that `?`, `*` and `**` consume and that every literal and class rejects; a wildcard-only path is built from such characters and separators. From the state set that `d` leaves, the simulation feeds wildcard-only segments and requires an accepting state after each:
 
 ```
 S ← the state set after the segments of d
@@ -379,7 +385,7 @@ One case is not provable: branches that split the names by length, `?/**/?` with
 
 **Proposition 4 (no false cover).** For every `P`, `d` and `s ∈ R`, `match_dir(P, d) ∈ { DescendAll, DescendAllAndMatch }` implies `d · "/" · s ∈ L(P)`.
 
-*Proof.* Take any `s ∈ R` and the wildcard-only path `s'` of the same shape: the same number of segments, of the same lengths. Every transition a wildcard-only byte fires, a non-separator byte of `s` fires as well (`dot = true`, so no wildcard is dot-protected), and separators fire the same transitions in both. By induction the state set after `s` contains the state set after `s'`. The simulation visited `s'`, since it covers every shape, and found an accepting state there. ∎
+*Proof.* Take any `s ∈ R` and the wildcard-only path `s'` of the same shape: the same number of segments, each of as many characters. Every transition a wildcard-only character fires, a non-separator character of `s` fires as well (`dot = true`, so no wildcard is dot-protected), and separators fire the same transitions in both. By induction the state set after `s` contains the state set after `s'`. The simulation visited `s'`, since it covers every shape, and found an accepting state there. ∎
 
 Proposition 3 is what a walker relies on when it skips a directory; Proposition 4 is what a consumer that excludes files relies on when it skips one whole.
 
@@ -392,7 +398,8 @@ Proposition 3 is what a walker relies on when it skips a directory; Proposition 
 | `engine/segment/chain.rs`     | `engine/segment/chain.js`     | chains, the literal set, `match_dir` from a lone line (§4); the gates and the chain index (§5)         |
 | `engine/segment/graph_nfa.rs` | `engine/segment/graph-nfa.js` | the graph NFA and the all-below search (§6, §15.4)                                                     |
 | `engine/segment/wild.rs`      | `engine/segment/wild.js`      | what a segment compiles to: affixes, suffix sets, pieces, the in-segment NFA (§7); the glue NFA (§7.5) |
-| `engine/segment/bits.rs`      | `engine/segment/bits.js`      | bit sets, byte sets of classes; in Rust, the byte sketch                                               |
+| `engine/segment/bits.rs`      | `engine/segment/bits.js`      | bit sets, the character sets of classes; in Rust, the byte sketch                                      |
+| `engine/bytes.rs`             | `utf8.js`                     | the character at a position (`char_at`, `char_before`; `charLength`, `codePoint`) for §7.2 and §7.3    |
 | `dir_match.rs`                | `dir-match.js`                | the six results and their three facts (§15.1)                                                          |
 
 A file is one of the engine's main ideas, and what serves that idea alone is a part of it: the pickers are with the chains they choose, the NFA inside a segment with the other kinds a segment compiles to, the literal ends with the matcher that checks them.

@@ -155,16 +155,19 @@ A `.` is hidden when it starts a name: it is the first character of the path, or
 
 On Windows, a `.` right after `\` is hidden too, since `\` is a separator there.
 
-### Bytes, not characters
+### Characters outside ASCII
 
-Paths are matched as UTF-8 bytes. `?` takes one byte, and a character outside ASCII takes two to four, so one `?` does not match it. `*` has no such problem. A Rust path is a `&[u8]`, so names that are not valid UTF-8 work too. A JavaScript string can hold half of a UTF-16 pair (a lone surrogate): in a path it reads as `�` (U+FFFD), and in a pattern it is a `TypeError`.
+`?` and a class take one whole character, however many bytes it has in UTF-8, so `?.txt` matches `é.txt` and `日.txt`. A character is one Unicode code point, which is not always one letter on screen: an `é` written as `e` and a combining accent (U+0301) is two characters.
 
-| Pattern  | Path      | Match? |
-| -------- | --------- | :----: |
-| `?.txt`  | `é.txt`   |   ✗    |
-| `??.txt` | `é.txt`   |   ✓    |
-| `???.md` | `日.md`   |   ✓    |
-| `*.md`   | `日本.md` |   ✓    |
+A Rust path is a `&[u8]`, so names that are not valid UTF-8 work too. Each byte that is not part of a valid character counts as one character: `?` and `[!...]` match it, and a class such as `[ab]` never does. A JavaScript string can hold half of a UTF-16 pair (a lone surrogate): in a path it reads as `�` (U+FFFD), and in a pattern it is a `TypeError`.
+
+| Pattern     | Path      | Match? |
+| ----------- | --------- | :----: |
+| `?.txt`     | `é.txt`   |   ✓    |
+| `??.txt`    | `é.txt`   |   ✗    |
+| `?.md`      | `日.md`   |   ✓    |
+| `[日月].md` | `月.md`   |   ✓    |
+| `*.md`      | `日本.md` |   ✓    |
 
 ### A leading `!` and the options
 
@@ -178,4 +181,4 @@ The options apply to the rest of the pattern first, and then `!` turns the answe
 
 ---
 
-The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §2 (bytes and separators), §3 (options), §12 (dots), §13 (case) and §14 (matching a path).
+The full rules are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) §2 (characters and separators), §3 (options), §12 (dots), §13 (case) and §14 (matching a path).

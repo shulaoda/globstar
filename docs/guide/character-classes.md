@@ -24,7 +24,7 @@ A class in square brackets, such as `[abc]`, matches exactly one character from 
 
 A class always takes exactly one character, so `file[0-9].txt` does not match `file10.txt`.
 
-A range must go up: `[z-a]` does not compile (`InvalidRange`). Ranges compare byte values, so `[a-z]` does not match `X` unless you turn on `caseInsensitive`.
+A range must go up: `[z-a]` does not compile (`InvalidRange`). Ranges compare code points, so `[a-z]` does not match `X` unless you turn on `caseInsensitive`.
 
 ## Not in the set: `[!...]` and `[^...]`
 
@@ -91,7 +91,7 @@ The same rule is why `[!]foo` does not compile. For a name that starts with `!`,
 
 ### Ranges and case
 
-A range is checked on the bytes you wrote, so `[a-A]` is an error even with `caseInsensitive: true`. With that option on, a letter matches in either case.
+A range is checked on the characters you wrote, so `[a-A]` is an error even with `caseInsensitive: true`. With that option on, a letter matches in either case.
 
 | Pattern | Path | Options                 |        Match?         |
 | ------- | ---- | ----------------------- | :-------------------: |
@@ -121,14 +121,16 @@ A brace item can hold a class. Inside a class, `{`, `}` and `,` are plain, and w
 | `[{]}`          | `{}`    |             ✓              |
 | `{[}]`          |         | error: `UnterminatedBrace` |
 
-### One byte, not one character
+### Characters outside ASCII
 
-A class matches one byte. `é` is two bytes in UTF-8, so `[é]` does not match `é`. Use a brace instead: `{é,è}`.
+A class takes one whole character, however many bytes it has in UTF-8, and its members and ranges can be any characters. `caseInsensitive` folds ASCII letters only, so `[é]` does not match `É`.
 
-| Pattern | Path | Match? |
-| ------- | ---- | :----: |
-| `[é]`   | `é`  |   ✗    |
-| `{é,è}` | `é`  |   ✓    |
+| Pattern    | Path | Match? |
+| ---------- | ---- | :----: |
+| `[é]`      | `é`  |   ✓    |
+| `[一-龥]`  | `汉` |   ✓    |
+| `[!a]`     | `汉` |   ✓    |
+| `[!a][!a]` | `汉` |   ✗    |
 
 ### Named classes
 

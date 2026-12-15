@@ -425,7 +425,7 @@ x{a/b}y*	xa	pruned
 /p/dist/*/**	/p/dist/a	descend-all	dot=true
 # /p/dist/a/b — `*` is one segment
 /p/dist/*	/p/dist	descend	dot=true
-# /p/dist/ab — `?` is one byte
+# /p/dist/ab — `?` is one character
 /p/dist/**/?	/p/dist	descend	dot=true
 # /p/dist/.h — the class refuses the dot
 /p/dist/**/[!.]*	/p/dist	descend	dot=true

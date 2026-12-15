@@ -162,7 +162,7 @@ pub enum GlobError {
     TrailingBackslash,
     EscapedSeparator { at: usize },
     BraceNestingTooDeep { max: usize },
-    InvalidRange { at: usize, low: u8, high: u8 },
+    InvalidRange { at: usize, low: char, high: char },
     EmptyPatternSet,
     NegatedInUnion { index: usize, pattern: String },
     InMember { index: usize, error: Box<GlobError> },

@@ -53,24 +53,27 @@ A brace means "any one of these". globstar judges each `**` as if the brace were
 
 ## Character classes
 
-| Behavior                | globstar          | Bash    | picomatch                          | globset       | fast-glob (npm) | fast-glob (crate) | doublestar                            |
-| ----------------------- | ----------------- | ------- | ---------------------------------- | ------------- | --------------- | ----------------- | ------------------------------------- |
-| POSIX character classes | no                | yes     | yes                                | yes           | yes             | no                | no                                    |
-| `[/]` inside a class    | parse error       | literal | partial (`/` or the literal text)  | never matches | never matches   | never matches     | partial (`Match`: `/`; `Glob`: error) |
-| POSIX first-`]` rule    | yes               | yes     | yes                                | yes           | yes             | yes               | no (error)                            |
-| `[!a]` same as `[^a]`   | yes (both negate) | yes     | no (only `[^a]`; yes with `posix`) | yes           | yes             | yes               | yes                                   |
+| Behavior                | globstar          | Bash          | picomatch                          | globset       | fast-glob (npm)      | fast-glob (crate) | doublestar                            |
+| ----------------------- | ----------------- | ------------- | ---------------------------------- | ------------- | -------------------- | ----------------- | ------------------------------------- |
+| POSIX character classes | no                | yes           | yes                                | yes           | yes                  | no                | no                                    |
+| `[/]` inside a class    | parse error       | literal       | partial (`/` or the literal text)  | never matches | never matches        | never matches     | partial (`Match`: `/`; `Glob`: error) |
+| POSIX first-`]` rule    | yes               | yes           | yes                                | yes           | yes                  | yes               | no (error)                            |
+| `[!a]` same as `[^a]`   | yes (both negate) | yes           | no (only `[^a]`; yes with `posix`) | yes           | yes                  | yes               | yes                                   |
+| `?` and a class take    | one character     | one character | one UTF-16 code unit               | one byte      | one UTF-16 code unit | one byte          | one character                         |
 
 In globstar:
 
-| Pattern       | Path   | Match?                     |
-| ------------- | ------ | -------------------------- |
-| `[[:alpha:]]` | `a`    | ✗                          |
-| `[/]`         |        | error: `UnterminatedClass` |
-| `[]a]`        | `]`    | ✓                          |
-| `[!a].ts`     | `b.ts` | ✓                          |
-| `[!a].ts`     | `a.ts` | ✗                          |
+| Pattern       | Path     | Match?                     |
+| ------------- | -------- | -------------------------- |
+| `[[:alpha:]]` | `a`      | ✗                          |
+| `[/]`         |          | error: `UnterminatedClass` |
+| `[]a]`        | `]`      | ✓                          |
+| `[!a].ts`     | `b.ts`   | ✓                          |
+| `[!a].ts`     | `a.ts`   | ✗                          |
+| `[é].txt`     | `é.txt`  | ✓                          |
+| `?.txt`       | `😀.txt` | ✓                          |
 
-A class can never hold `/`, so `[/]` fails to compile instead of silently matching nothing. A `]` right after `[`, `[!` or `[^` is a member, not the end. See [Character classes](./character-classes.md).
+A class can never hold `/`, so `[/]` fails to compile instead of silently matching nothing. A `]` right after `[`, `[!` or `[^` is a member, not the end. `?` and a class take one whole character, as in Bash: picomatch takes one UTF-16 unit, so its `?` does not match `😀`, and globset and the fast-glob crate take one byte. See [Character classes](./character-classes.md).
 
 ## Braces
 

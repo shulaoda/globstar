@@ -1,7 +1,7 @@
 # globstar
 
 Cross-platform, high-performance glob matching. Compile a pattern once,
-match paths as raw bytes — `*`, `?`, `**`, classes, braces, escapes,
+match paths given as raw bytes — `*`, `?`, `**`, classes, braces, escapes,
 leading-`!` negation, plus first-class `match_dir` pruning and
 `static_prefixes` seeding for walkers.
 

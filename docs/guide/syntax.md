@@ -63,7 +63,7 @@ The last row fails because `**` joined to `.ts` is not a whole name, so it acts 
 | `file?.txt` | `file.txt`   |   ✗    |
 | `a?b`       | `a/b`        |   ✗    |
 
-A character here is one byte. `é` is two bytes in UTF-8, so `file?.txt` does not match `fileé.txt`, but `file??.txt` does.
+`?` takes a whole character, even one that is several bytes in UTF-8, so `file?.txt` also matches `fileé.txt` and `file汉.txt`.
 
 ## `[...]`: one character from a set
 
