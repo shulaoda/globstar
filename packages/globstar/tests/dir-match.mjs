@@ -49,10 +49,11 @@ console.log("✓ a negated pattern, the DirMatch helpers, a list with a negated 
 console.log("✓ a sparse union prunes a folder whose slash alone matches");
 
 if (process.platform === "win32") {
-  const text = (m) => m.staticPrefixes().map((b) => new TextDecoder().decode(b));
-  assert.deepEqual(text(compileMatcher(["src\\\\sub/*.ts", "src/sub/*.ts"])), ["src/sub"]);
-  assert.deepEqual(text(compileMatcher("src\\\\sub/*.ts")), []);
-  assert.deepEqual(text(compileMatcher("a\\\\b")), []);
+  assert.deepEqual(compileMatcher(["src\\\\sub/*.ts", "src/sub/*.ts"]).staticPrefixes(), [
+    "src/sub",
+  ]);
+  assert.deepEqual(compileMatcher("src\\\\sub/*.ts").staticPrefixes(), []);
+  assert.deepEqual(compileMatcher("a\\\\b").staticPrefixes(), []);
   assert.equal(compileMatcher("a/b\\\\c/*.ts").matchDir("a"), DirMatch.Pruned);
   assert.equal(compileMatcher("src/**/*.ts").matchDir("src\\a"), DirMatch.Descend);
   assert.equal(compileMatcher("a/b").matchDir("a\\b"), DirMatch.Match);

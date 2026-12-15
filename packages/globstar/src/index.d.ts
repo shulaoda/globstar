@@ -123,13 +123,13 @@ export interface Matcher {
    * expansion of the pattern's braces, its literal head up to its last
    * whole segment, with heads a shorter one covers removed
    * (`{src,lib}/index.ts` gives `lib/index.ts` and `src/index.ts`). The
-   * heads are UTF-8 bytes spelled with `/` and in the pattern's case:
+   * heads are spelled with `/` and in the pattern's case:
    * every match starts with one of them, except that with
    * `caseInsensitive` a match may differ in case, and on Windows in its
    * separators. An empty prefix means the root. Past a size bound, a
    * head is a shorter prefix that still holds (GLOB_SPEC §17).
    */
-  staticPrefixes(): Uint8Array[];
+  staticPrefixes(): string[];
 }
 
 /**

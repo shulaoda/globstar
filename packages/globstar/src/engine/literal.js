@@ -1,6 +1,6 @@
 import { IS_WINDOWS_SEP, endsWithPattern, hasEscapedSep, patByteEq } from "./bytes.js";
 import { DirMatch } from "../dir-match.js";
-import { latin1Bytes, utf8Latin1 } from "../utf8.js";
+import { fromUtf8Latin1, utf8Latin1 } from "../utf8.js";
 
 export class LiteralMatcher {
   constructor(litStr, caseInsensitive, ascii) {
@@ -41,7 +41,7 @@ export class LiteralMatcher {
     if (hasEscapedSep(lit)) return [];
     let end = lit.length;
     while (end > 0 && lit.charCodeAt(end - 1) === 0x2f) end--;
-    return [latin1Bytes(lit.slice(0, end))];
+    return [fromUtf8Latin1(lit.slice(0, end))];
   }
 }
 

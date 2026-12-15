@@ -181,10 +181,7 @@ console.log("✓ an escaped string matches itself alone");
 }
 console.log("✓ a split pattern gives itself back");
 
-const prefixesOf = (patterns, options) =>
-  compileMatcher(patterns, options)
-    .staticPrefixes()
-    .map((b) => new TextDecoder().decode(b));
+const prefixesOf = (patterns, options) => compileMatcher(patterns, options).staticPrefixes();
 const prefixRows = readFileSync(resolve(here, "../../../fixtures/static-prefixes.tsv"), "utf8");
 for (const line of prefixRows.split("\n")) {
   if (!line || line.startsWith("#")) continue;

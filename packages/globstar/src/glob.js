@@ -108,7 +108,7 @@ function makeMatcher(engine, negated) {
     return negated ? DirMatch.from(match(input), true, false) : engine.matchDir(input);
   };
 
-  const staticPrefixes = () => (negated ? [new Uint8Array(0)] : engine.staticPrefixes());
+  const staticPrefixes = () => (negated ? [""] : engine.staticPrefixes());
 
   return { match, matchDir, staticPrefixes };
 }

@@ -253,8 +253,8 @@ function linkReader(c) {
     for (const raw of c.patterns) {
       const x = split(raw);
       if (x === null || x.bangs & 1) continue;
-      for (const bytes of compileMatcher(x.body, { caseInsensitive: c.ci }).staticPrefixes()) {
-        const segs = lower(Buffer.from(bytes).toString()).split("/");
+      for (const prefix of compileMatcher(x.body, { caseInsensitive: c.ci }).staticPrefixes()) {
+        const segs = lower(prefix).split("/");
         for (let i = 1; i <= segs.length; i++) named.add(segs.slice(0, i).join("/"));
       }
     }
@@ -583,8 +583,7 @@ async function fuzzTree(k) {
       const all = open.get(key);
       const want = select(rule, nodes);
       const wantOpen = select(rule, all);
-      const prefixes = (m) => (m ? m.staticPrefixes().map((b) => Buffer.from(b).toString()) : []);
-      const heads = prefixes(rule.positive);
+      const heads = rule.positive ? rule.positive.staticPrefixes() : [];
       // §7.3: a seed opens the path its pattern spells, so on a
       // case-insensitive filesystem it can reach the locked folder by a
       // spelling that no listing holds.

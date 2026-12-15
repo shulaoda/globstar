@@ -1,4 +1,5 @@
 const ENCODER = new TextEncoder();
+const DECODER = new TextDecoder();
 
 const CHUNK = 4096;
 
@@ -43,10 +44,10 @@ export function isAscii(str, s, t) {
   return true;
 }
 
-export function latin1Bytes(str) {
-  const out = new Uint8Array(str.length);
-  for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i);
-  return out;
+export function fromUtf8Latin1(str) {
+  return isAscii(str, 0, str.length)
+    ? str
+    : DECODER.decode(Uint8Array.from(str, (c) => c.charCodeAt(0)));
 }
 
 export const charLength = (b) => (b < 0x80 ? 1 : b < 0xc0 ? 0 : b < 0xe0 ? 2 : b < 0xf0 ? 3 : 4);

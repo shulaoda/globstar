@@ -47,9 +47,9 @@ function compileMatcher(patterns: string | Iterable<string>, options?: GlobstarO
 | ------------------ | ------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `match(path)`      | `boolean`                       | Whether the whole path matches. The same test `globstar()` returns.                            |
 | `matchDir(path)`   | a [`DirMatch`](#dirmatch) value | What the patterns mean for a folder. See [Directory matching](../guide/directory-matching.md). |
-| `staticPrefixes()` | `Uint8Array[]`                  | The fixed start of each pattern, where a walk can begin. An empty one means the top folder.    |
+| `staticPrefixes()` | `string[]`                      | The fixed start of each pattern, where a walk can begin. An empty one means the top folder.    |
 
-`match` and `matchDir` throw a `TypeError` when the path is not a string. The prefixes are bytes, because paths are matched as bytes. To turn one into a string, use `new TextDecoder().decode(prefix)`.
+`match` and `matchDir` throw a `TypeError` when the path is not a string.
 
 ### Options
 

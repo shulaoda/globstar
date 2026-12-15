@@ -43,7 +43,7 @@ const universe = [...enumerate(PSEG, 1), ...enumerate(PSEG, 2), ...enumerate(PSE
 const allBelow = (matcher, dir, set = universe) => set.every((s) => matcher.match(`${dir}/${s}`));
 
 function assertPrefixesCover(matcher, paths, matched) {
-  const prefixes = matcher.staticPrefixes().map((b) => new TextDecoder().decode(b));
+  const prefixes = matcher.staticPrefixes();
   paths.forEach((path, i) => {
     if (!matched[i]) return;
     const ok = prefixes.some((q) => q === "" || path === q || path.startsWith(q + "/"));

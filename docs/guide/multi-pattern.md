@@ -99,16 +99,11 @@ The walkers do exactly this, and one thing more: a folder that `exclude` matches
 | `a/*`               | `a`    | `Descend`    | only the names right inside `a` match     |
 | `a/*` `a/*/**`      | `a`    | `DescendAll` | together they match everything inside `a` |
 
-`staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there. The starts are bytes (`Uint8Array`), so this example decodes them:
+`staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there:
 
 ```js
-const starts = (patterns) =>
-  compileMatcher(patterns)
-    .staticPrefixes()
-    .map((start) => new TextDecoder().decode(start));
-
-starts(["src/*.ts", "docs/*.md"]); // ["docs", "src"]
-starts(["src/*.ts", "**/*.md"]); // [""]
+compileMatcher(["src/*.ts", "docs/*.md"]).staticPrefixes(); // ["docs", "src"]
+compileMatcher(["src/*.ts", "**/*.md"]).staticPrefixes(); // [""]
 ```
 
 The empty start `""` is the top folder: `**/*.md` can match anywhere.

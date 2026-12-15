@@ -5,7 +5,7 @@ import {
   lastSepBefore,
   nextSep,
 } from "../bytes.js";
-import { latin1Bytes, utf8Latin1 } from "../../utf8.js";
+import { fromUtf8Latin1, utf8Latin1 } from "../../utf8.js";
 import { DirMatch } from "../../dir-match.js";
 import {
   buildGraph,
@@ -96,7 +96,7 @@ export class SegmentMatcher {
   }
 
   staticPrefixes() {
-    return this.prefixes.map(latin1Bytes);
+    return this.prefixes.map(fromUtf8Latin1);
   }
 
   isMatch(input) {

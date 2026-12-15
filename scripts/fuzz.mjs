@@ -277,7 +277,7 @@ function jsResult(c) {
   try {
     if (c.cmd === "s") {
       const one = c.patterns.length === 1 ? c.patterns[0] : c.patterns;
-      const px = compileMatcher(one, opts).staticPrefixes().map(escapeBytes);
+      const px = compileMatcher(one, opts).staticPrefixes().map(patternWire);
       return "px:" + px.join(",");
     }
     const m = compileMatcher(UNION.has(c.cmd) ? c.patterns : c.pat, opts);
@@ -312,7 +312,7 @@ function propertyFailure(c) {
     return `union ${!hit(c.input)} on ${JSON.stringify(c.input)}`;
   }
   if (c.cmd === "s") {
-    const px = union.staticPrefixes().map((b) => Buffer.from(b).toString("latin1"));
+    const px = union.staticPrefixes().map((p) => Buffer.from(p).toString("latin1"));
     if (px.some((p, k) => k > 0 && !(px[k - 1] < p))) {
       return `static prefixes ${JSON.stringify(px)} out of order`;
     }
@@ -442,7 +442,8 @@ const failure = (c) => propertyFailure(c) ?? ruleFailure(c) ?? referenceFailure(
 function underPrefix(prefixes, path, ci) {
   const fold = (b) => (ci && b >= 0x41 && b <= 0x5a ? b + 32 : b);
   const p = ENC.encode(path);
-  return prefixes.some((x) => {
+  return prefixes.some((prefix) => {
+    const x = ENC.encode(prefix);
     if (x.length > p.length || (x.length < p.length && x.length > 0 && !isSep(p[x.length]))) {
       return false;
     }

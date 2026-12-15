@@ -182,17 +182,12 @@ There is no form for the root `/` itself. `matchDir("")` is about relative paths
 
 ### Where to start
 
-`staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there instead of at the top. It is cut at the last whole name, a brace gives a start for each choice (one inside another is dropped), and `""` is the top folder. In JavaScript the starts are bytes (`Uint8Array`), so this example decodes them:
+`staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there instead of at the top. It is cut at the last whole name, a brace gives a start for each choice (one inside another is dropped), and `""` is the top folder:
 
 ```js
-const starts = (pattern) =>
-  compileMatcher(pattern)
-    .staticPrefixes()
-    .map((start) => new TextDecoder().decode(start));
-
-starts("src/**/*.ts"); // ["src"]
-starts("{src,test}/*.ts"); // ["src", "test"]
-starts("**/*.ts"); // [""]
+compileMatcher("src/**/*.ts").staticPrefixes(); // ["src"]
+compileMatcher("{src,test}/*.ts").staticPrefixes(); // ["src", "test"]
+compileMatcher("**/*.ts").staticPrefixes(); // [""]
 ```
 
 The starts are spelled as the pattern spells them: with `/`, and in the pattern's case. With `caseInsensitive: true`, `SRC/*.ts` matches `src/a.ts`, but its start is `SRC`, which a case-sensitive disk will not find. To walk from the top, begin such a pattern with a class (`[Ss]rc/*.ts`).

@@ -117,10 +117,8 @@ function prepare(patterns, optsInput) {
   if (!opts.followSymlinks) {
     const paths = [];
     for (const { raw, body } of positives) {
-      for (const bytes of compileMatcher(body, matcherOpts).staticPrefixes()) {
-        const prefix = Buffer.from(bytes)
-          .toString()
-          .replace(/^!|[*?\\[{]/g, "\\$&");
+      for (const start of compileMatcher(body, matcherOpts).staticPrefixes()) {
+        const prefix = start.replace(/^!|[*?\\[{]/g, "\\$&");
         const ends = [...prefix.matchAll(/\//g)].map((m) => m.index).concat(prefix.length);
         for (const end of ends) if (end > 0) paths.push({ raw, body: prefix.slice(0, end) });
       }
@@ -161,9 +159,8 @@ function prepare(patterns, optsInput) {
 function initFromPrefixes(ctx) {
   const listings = new Map();
   const trail = [];
-  for (const bytes of ctx.matcher.staticPrefixes()) {
+  for (const prefix of ctx.matcher.staticPrefixes()) {
     let frame = { absolute: ctx.cwd, relative: "", links: [] };
-    const prefix = Buffer.from(bytes).toString();
     if (prefix === "") {
       ctx.seedFrames.push(frame);
       continue;
