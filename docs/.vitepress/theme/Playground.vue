@@ -301,8 +301,10 @@ function decode(text: string): string {
 let restored = false;
 
 onMounted(() => {
+  const hash = window.location.hash.slice(1);
+  const example = EXAMPLES.find((e) => e.name.toLowerCase().replaceAll(" ", "-") === hash);
+  if (example) load(example);
   try {
-    const hash = window.location.hash.slice(1);
     if (hash.startsWith("s=")) {
       const state = JSON.parse(decode(hash.slice(2))) as Partial<Saved>;
       if (typeof state.p === "string") patterns.value = state.p;
