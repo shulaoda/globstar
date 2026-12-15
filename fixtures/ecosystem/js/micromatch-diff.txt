@@ -468,7 +468,7 @@ a{a,b/}*.txt	ab/.txt	no-match	dot=false
 # A class matching its own text (1 row)
 # picomatch and micromatch let a bracket expression match either one of its
 # characters or its own literal text, so `*[1]` matches `copy [1]`. A class
-# matches one byte (GLOB_SPEC §8.6).
+# matches one character (GLOB_SPEC §8.6).
 # micromatch: match  [test/micromatch.js:83]
 a [b] c	a [b] c	no-match	dot=false
 

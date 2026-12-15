@@ -4,7 +4,7 @@
 # Answers: wax 0.7.0 and globstar 0.0.8, run on every case.
 # Rows where globstar and wax differ, by reason; each row asserts globstar's answer and
 # the comment above it gives wax's. Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS].
-# 168 rows: 63 agree (1 as a refusal), 18 disagree, 7 globstar refuses, 80 wax refuses.
+# 168 rows: 65 agree (1 as a refusal), 16 disagree, 7 globstar refuses, 80 wax refuses.
 
 ## wax.diff.they-reject
 # The library refuses the pattern (80 rows)
@@ -221,16 +221,6 @@ a[/]b		err:UnterminatedClass
 # matches the empty path.
 # wax: match  [src/lib.rs:1627]  (and 1 more path)
 		err:Empty
-
-## wax.diff.class-non-ascii
-# A non-ASCII character in a class (2 rows)
-# A class is a set of bytes (GLOB_SPEC §8.6, §14.3): `[金銀]` lists the bytes of
-# the two characters and matches one byte, never a whole character. The
-# library matches a character.
-# wax: match  [src/lib.rs:1718]
-a/[金銀]/**	a/金/file.ext	no-match
-# wax: match  [src/lib.rs:1718]
-a/[金銀]/**	a/銀/file.ext	no-match
 
 ## wax.diff.regex-syntax
 # Regex syntax in the pattern (2 rows)

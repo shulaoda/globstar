@@ -76,7 +76,7 @@ const DISAGREE = [
     when: (p, path) => /\[[^\]]+\]/.test(p) && path.includes("["),
     text:
       "picomatch and micromatch let a bracket expression match either one of its characters " +
-      `or its own literal text, so \`*[1]\` matches \`copy [1]\`. A class matches one byte (${SPEC} §8.6).`,
+      `or its own literal text, so \`*[1]\` matches \`copy [1]\`. A class matches one character (${SPEC} §8.6).`,
   },
   {
     id: "regex-quantifier",
@@ -126,14 +126,6 @@ const DISAGREE = [
     text:
       `A brace needs two branches to be a brace (${SPEC} §10.4): \`{a}\` and \`{}\` are literal text ` +
       "here, and the library expands them.",
-  },
-  {
-    id: "class-non-ascii",
-    title: "A non-ASCII character in a class",
-    when: (p) => /\[[^\]]*[\u0080-\uffff][^\]]*\]/.test(p),
-    text:
-      `A class is a set of bytes (${SPEC} §8.6, §14.3): \`[金銀]\` lists the bytes of the two ` +
-      "characters and matches one byte, never a whole character. The library matches a character.",
   },
   {
     id: "non-ascii-case",

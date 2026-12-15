@@ -4,7 +4,7 @@
 # Answers: wax 0.7.0 and globstar 0.0.8, run on every case.
 # Rows where globstar and wax agree (both answers, or both refusing the pattern).
 # Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS]; see fixtures/corpus/README.md.
-# 168 rows: 63 agree (1 as a refusal), 18 disagree, 7 globstar refuses, 80 wax refuses.
+# 168 rows: 65 agree (1 as a refusal), 16 disagree, 7 globstar refuses, 80 wax refuses.
 
 ## wax.new_glob_with_adjacent_boundary_over_alternation_is_err
 # wax: error (failed to parse glob expression)
@@ -42,6 +42,8 @@ a/[xyi-k]/**	a/j/file.ext	match
 a/[xyi-k]/**	a/z/file.ext	no-match
 
 ## wax.match_glob_with_cjk_class
+a/[金銀]/**	a/金/file.ext	match
+a/[金銀]/**	a/銀/file.ext	match
 a/[金銀]/**	a/銅/file.ext	no-match
 a/[金銀]/**	a/b/file.ext	no-match
 
