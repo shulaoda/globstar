@@ -40,10 +40,17 @@ const GUIDE_SIDEBAR = [
 
 const API_SIDEBAR = [
   {
-    text: "API",
+    text: "JavaScript",
     items: [
-      { text: "JavaScript", link: "/api/javascript" },
-      { text: "Rust", link: "/api/rust" },
+      { text: "@globstar/core", link: "/api/js/core" },
+      { text: "@globstar/walk", link: "/api/js/walk" },
+    ],
+  },
+  {
+    text: "Rust",
+    items: [
+      { text: "globstar", link: "/api/rust/globstar" },
+      { text: "globstar-walk", link: "/api/rust/globstar-walk" },
     ],
   },
 ];
@@ -61,7 +68,7 @@ export default defineConfig({
   themeConfig: {
     nav: [
       { text: "Guide", link: "/guide/introduction", activeMatch: "/guide/" },
-      { text: "API", link: "/api/javascript", activeMatch: "/api/" },
+      { text: "API", link: "/api/js/core", activeMatch: "/api/" },
       { text: "Playground", link: "/playground" },
       { text: "Spec", link: SPEC },
     ],
