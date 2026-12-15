@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use crate::engine::bytes::{affix_eq, fold};
-use crate::parse::ast::Node;
+use crate::engine::bytes::{affix_eq, char_at, char_before, fold};
+use crate::parse::ast::{CharClass, Node};
 
-use super::bits::{Bits, ByteSet, ByteSketch, Wide};
+use super::bits::{Bits, ByteSketch, CharSet, Wide};
 use super::graph::{ACCEPT, Edges, Elem, INNER};
 use super::{Bytes, SegmentMatcher};
 
@@ -20,9 +20,14 @@ const MAX_SUFFIX_PRODUCT: usize = 1024;
 pub(super) struct Wild {
     pub(super) kind: WildKind,
     pub(super) min_len: u32,
+    /// It can take more bytes than `min_len`: it holds a `*`, or a `?` or
+    /// a class, whose character can be longer than a byte.
     pub(super) variable: bool,
     pub(super) dot_protect: bool,
     pub(super) any_seg: bool,
+    /// It holds a `?` or a class that takes a character past ASCII, which
+    /// can be longer than a byte.
+    pub(super) wide: bool,
 }
 
 /// The rarer kinds are boxed, so an `Elem` stays 40 bytes.
@@ -54,7 +59,7 @@ pub(super) struct SuffixSet {
 pub(super) struct Pieces {
     at: Box<[Pos]>,
     ends: Box<[u32]>,
-    classes: Box<[ByteSet]>,
+    classes: Box<[CharSet]>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -99,7 +104,16 @@ pub(super) fn compile_wild(nodes: &[&Node], dot: bool, ci: bool, pool: &mut usiz
         }
         idx += 1;
     }
-    let Some(mut suffixes) = suffix_product(&nodes[idx..], pool) else {
+    // `Affix` and `SuffixSet` count bytes. One `?` beside a `*` takes at
+    // least a byte, which is at least a character; any other `?` takes a
+    // character of 1 to 4 bytes, which `Pieces` and the NFA read (GLOB_SPEC
+    // §14.3).
+    let suffixes = if anychars == 0 || (anychars == 1 && has_star) {
+        suffix_product(&nodes[idx..], pool)
+    } else {
+        None
+    };
+    let Some(mut suffixes) = suffixes else {
         return Pieces::wild(nodes, dot, ci).unwrap_or_else(|| SegNfa::wild(nodes, dot, ci));
     };
     let dot_protect = !dot && prefix.is_empty() && (has_star || anychars > 0);
@@ -119,6 +133,7 @@ pub(super) fn compile_wild(nodes: &[&Node], dot: bool, ci: bool, pool: &mut usiz
         variable: has_star,
         dot_protect,
         any_seg,
+        wide: false,
     }
 }
 
@@ -332,20 +347,37 @@ impl SegmentMatcher {
                 if len < need || (!w.variable && len != need) {
                     return false;
                 }
-                pieces.matches(seg, self.case_insensitive)
+                pieces.matches(seg, w.wide, self.case_insensitive)
             }
-            WildKind::Generic(nfa) => nfa.matches(seg),
+            WildKind::Generic(nfa) => nfa.matches(seg, w.wide),
         }
     }
 }
 
 impl Pos {
     #[inline(always)]
-    fn takes(self, b: u8, classes: &[ByteSet], ci: bool) -> bool {
+    fn takes(self, b: u8, classes: &[CharSet], ci: bool) -> bool {
         match self {
             Pos::Byte(x) => fold(b, ci) == x,
             Pos::Any => true,
             Pos::Class(k) => classes[usize::from(k)].has(b),
+        }
+    }
+
+    /// The bytes it takes where the byte `b` and the character `(c, n)`
+    /// are read: `1` for a byte of a literal, `n`, or none.
+    #[inline]
+    fn takes_char(
+        self,
+        b: u8,
+        (c, n): (u32, usize),
+        classes: &[CharSet],
+        ci: bool,
+    ) -> Option<usize> {
+        match self {
+            Pos::Byte(x) => (fold(b, ci) == x).then_some(1),
+            Pos::Any => Some(n),
+            Pos::Class(k) => classes[usize::from(k)].takes(c).then_some(n),
         }
     }
 }
@@ -355,7 +387,7 @@ impl Pieces {
         self.ends.len()
     }
 
-    pub(super) fn class(&self, k: u16) -> &ByteSet {
+    pub(super) fn class(&self, k: u16) -> &CharSet {
         &self.classes[usize::from(k)]
     }
 
@@ -370,20 +402,25 @@ impl Pieces {
         }
         let mut at = Vec::new();
         let mut ends = Vec::new();
-        let mut classes: Vec<ByteSet> = Vec::new();
-        let mut index: HashMap<[u64; 4], u16> = HashMap::new();
+        let mut classes: Vec<CharSet> = Vec::new();
+        let mut index: HashMap<&CharClass, u16> = HashMap::new();
         let mut star = false;
+        let mut wide = false;
         for node in nodes {
             match node {
                 Node::Literal(bytes) => at.extend(bytes.iter().map(|&b| Pos::Byte(fold(b, ci)))),
-                Node::AnyChar => at.push(Pos::Any),
+                Node::AnyChar => {
+                    wide = true;
+                    at.push(Pos::Any);
+                }
                 Node::Class(cls) => {
-                    let set = ByteSet::of(cls, ci);
-                    let k = match index.get(&set.bits) {
+                    let k = match index.get(cls) {
                         Some(&k) => k,
                         None => {
                             let k = u16::try_from(classes.len()).ok()?;
-                            index.insert(set.bits, k);
+                            let set = CharSet::of(cls, ci);
+                            wide |= set.is_wide();
+                            index.insert(cls, k);
                             classes.push(set);
                             k
                         }
@@ -404,16 +441,17 @@ impl Pieces {
             }
             _ => false,
         };
-        let min_len = if classes.iter().any(ByteSet::is_empty) {
+        let min_len = if classes.iter().any(CharSet::is_empty) {
             NEVER
         } else {
             at.len() as u32
         };
         Some(Wild {
             min_len,
-            variable: ends.len() > 1,
+            variable: ends.len() > 1 || wide,
             dot_protect: !dot && !can_lit_dot,
             any_seg: false,
+            wide,
             kind: WildKind::Pieces(Box::new(Pieces {
                 at: at.into_boxed_slice(),
                 ends: ends.into_boxed_slice(),
@@ -429,11 +467,14 @@ impl Pieces {
     }
 
     #[inline(never)]
-    fn matches(&self, seg: &[u8], ci: bool) -> bool {
+    fn matches(&self, seg: &[u8], wide: bool, ci: bool) -> bool {
+        if wide && !seg.is_ascii() {
+            return self.matches_chars(seg, ci);
+        }
         let last = self.ends.len() - 1;
         let first = self.piece(0);
         if last == 0 {
-            return self.fits(first, seg, ci);
+            return seg.len() == first.len() && self.fits(first, seg, ci);
         }
         let end = self.piece(last);
         let to = seg.len() - end.len();
@@ -465,6 +506,55 @@ impl Pieces {
             .find(|&k| self.fits(piece, &seg[k..k + m], ci))
             .map(|k| k + m)
     }
+
+    /// `matches` on a segment past ASCII, where a `?` or a wide class
+    /// takes a whole character of 1 to 4 bytes (GLOB_SPEC §14.3).
+    #[inline(never)]
+    fn matches_chars(&self, seg: &[u8], ci: bool) -> bool {
+        let last = self.ends.len() - 1;
+        let Some(mut from) = self.fit_from(self.piece(0), seg, 0, ci) else {
+            return false;
+        };
+        if last == 0 {
+            return from == seg.len();
+        }
+        let Some(to) = self.fit_back(self.piece(last), seg, ci) else {
+            return false;
+        };
+        for k in 1..last {
+            // A piece starts at a character, so the search steps by them.
+            let mut at = from;
+            from = loop {
+                if at >= to {
+                    return false;
+                }
+                match self.fit_from(self.piece(k), seg, at, ci) {
+                    Some(end) => break end,
+                    None => at += char_at(seg, at).1,
+                }
+            };
+        }
+        from <= to
+    }
+
+    /// Where `piece` ends when it starts at `at`, if it fits there.
+    fn fit_from(&self, piece: &[Pos], seg: &[u8], mut at: usize, ci: bool) -> Option<usize> {
+        for &p in piece {
+            let &b = seg.get(at)?;
+            at += p.takes_char(b, char_at(seg, at), &self.classes, ci)?;
+        }
+        Some(at)
+    }
+
+    /// Where the last piece starts when it ends with the segment.
+    fn fit_back(&self, piece: &[Pos], seg: &[u8], ci: bool) -> Option<usize> {
+        let mut end = seg.len();
+        for &p in piece.iter().rev() {
+            let b = seg[end.checked_sub(1)?];
+            end -= p.takes_char(b, char_before(seg, end), &self.classes, ci)?;
+        }
+        Some(end)
+    }
 }
 
 const UNSET: u32 = u32::MAX;
@@ -490,7 +580,7 @@ pub(super) struct SegNfaImpl<B: Bits> {
 #[derive(Debug, Clone)]
 enum SegState {
     Byte(u8, u32),
-    Class(Box<ByteSet>, u32),
+    Class(Box<CharSet>, u32),
     /// Takes any byte. A `?` moves to `.0`; a `*` is its own `.0` and
     /// leaves by the ε-edge `.1`. One kind keeps the hot loop at three arms.
     Any(u32, u32),
@@ -513,12 +603,16 @@ pub(super) struct GlueNfa {
     closures: Box<[Wide]>,
     words: usize,
     spans: Box<[(u32, u32)]>,
+    wide: bool,
 }
 
 struct SegBuilder {
     states: Vec<SegState>,
     tails: Vec<u32>,
     ci: bool,
+    /// A `?` or a class that takes a character past ASCII is among the
+    /// states.
+    wide: bool,
 }
 
 impl SegNfa {
@@ -527,17 +621,19 @@ impl SegNfa {
             states: Vec::with_capacity(16),
             tails: Vec::new(),
             ci,
+            wide: false,
         };
         let entry = builder.compile_nodes(nodes.iter().copied()) as usize;
         let accept = builder.alloc(SegState::Exit(UNSET));
         for t in std::mem::take(&mut builder.tails) {
             builder.patch(t, accept);
         }
+        let wide = builder.wide;
         let states = builder.states.into_boxed_slice();
         if states.len() <= 64 {
-            Self::build(states, entry, dot, SegNfa::Small)
+            Self::build(states, entry, dot, wide, SegNfa::Small)
         } else {
-            Self::build(states, entry, dot, SegNfa::Wide)
+            Self::build(states, entry, dot, wide, SegNfa::Wide)
         }
     }
 
@@ -545,6 +641,7 @@ impl SegNfa {
         states: Box<[SegState]>,
         entry: usize,
         dot: bool,
+        wide: bool,
         kind: fn(SegNfaImpl<B>) -> SegNfa,
     ) -> Wild {
         let n = states.len();
@@ -584,14 +681,15 @@ impl SegNfa {
             variable: true,
             dot_protect: !dot && !can_lit_dot,
             any_seg: nfa.any_seg(),
+            wide,
             kind: WildKind::Generic(Box::new(kind(nfa))),
         }
     }
 
-    fn matches(&self, seg: &[u8]) -> bool {
+    fn matches(&self, seg: &[u8], wide: bool) -> bool {
         match self {
-            SegNfa::Small(n) => n.matches(seg),
-            SegNfa::Wide(n) => n.matches(seg),
+            SegNfa::Small(n) => n.matches(seg, wide),
+            SegNfa::Wide(n) => n.matches(seg, wide),
         }
     }
 
@@ -605,13 +703,43 @@ impl SegNfa {
 
 impl<B: Bits> SegNfaImpl<B> {
     #[inline]
-    fn matches(&self, seg: &[u8]) -> bool {
-        let active = if seg.first() == Some(&b'.') {
+    fn matches(&self, seg: &[u8], wide: bool) -> bool {
+        if wide && !seg.is_ascii() {
+            return self.matches_chars(seg);
+        }
+        run(
+            &self.states,
+            &self.closures,
+            self.start(seg),
+            seg,
+            self.words,
+        )
+        .test(self.accept)
+    }
+
+    /// `matches` on a segment past ASCII, where a `?` or a wide class
+    /// takes a whole character of 1 to 4 bytes (GLOB_SPEC §14.3).
+    #[inline(never)]
+    fn matches_chars(&self, seg: &[u8]) -> bool {
+        run_chars(
+            &self.states,
+            &self.closures,
+            self.start(seg),
+            seg,
+            self.words,
+        )
+        .test(self.accept)
+    }
+
+    /// The states before the first byte, a leading `.` blocking those that
+    /// may not take it.
+    #[inline]
+    fn start(&self, seg: &[u8]) -> B {
+        if seg.first() == Some(&b'.') {
             self.init_dot_blocked.clone()
         } else {
             self.init.clone()
-        };
-        run(&self.states, &self.closures, active, seg, self.words).test(self.accept)
+        }
     }
 
     fn any_seg(&self) -> bool {
@@ -783,6 +911,51 @@ fn run<B: Bits>(states: &[SegState], closures: &[B], mut active: B, seg: &[u8], 
     active
 }
 
+/// `run` on a segment past ASCII: a `?` or a class takes a whole character
+/// of 1 to 4 bytes, so its target is reached that many bytes on (GLOB_SPEC
+/// §14.3). `later[k]` holds the states reached `k + 2` bytes on.
+#[inline(never)]
+fn run_chars<B: Bits>(
+    states: &[SegState],
+    closures: &[B],
+    mut active: B,
+    seg: &[u8],
+    words: usize,
+) -> B {
+    let mut next = B::zero(words);
+    let mut later = [B::zero(words), B::zero(words), B::zero(words)];
+    let mut char_end = 0;
+    for (i, &b) in seg.iter().enumerate() {
+        let ch = (i >= char_end).then(|| char_at(seg, i));
+        if let Some((_, n)) = ch {
+            char_end = i + n;
+        }
+        next.clear();
+        next.or_with(&later[0]);
+        later.rotate_left(1);
+        later[2].clear();
+        active.for_each(|s| {
+            let (to, n) = match (&states[s], ch) {
+                (SegState::Byte(x, nx), _) if *x == b => (*nx as usize, 1),
+                (SegState::Any(nx, _), _) if *nx as usize == s => (s, 1),
+                (SegState::Any(nx, _), Some((_, n))) => (*nx as usize, n),
+                (SegState::Class(cls, nx), Some((c, n))) if cls.takes(c) => (*nx as usize, n),
+                _ => return,
+            };
+            let set = if n == 1 { &mut next } else { &mut later[n - 2] };
+            match closures.get(to) {
+                Some(closed) => set.or_with(closed),
+                None => set.set(to),
+            }
+        });
+        if closures.is_empty() {
+            close(states, &mut next, false);
+        }
+        std::mem::swap(&mut active, &mut next);
+    }
+    active
+}
+
 fn closures<B: Bits>(states: &[SegState], words: usize) -> Box<[B]> {
     let n = states.len();
     // State `t` sits at `n - 1 - t` until the final reverse.
@@ -828,6 +1001,7 @@ impl GlueNfa {
             states: Vec::new(),
             tails: Vec::new(),
             ci,
+            wide: false,
         };
         let mut spans = vec![(0, 0); n];
         let mut waiting: Vec<Vec<u32>> = vec![Vec::new(); n];
@@ -876,6 +1050,7 @@ impl GlueNfa {
             spans[i] = (first, builder.states.len() as u32);
             elems[i] = Elem::Piece(if glued[i] { INNER } else { entry });
         }
+        let wide = builder.wide;
         let states = builder.states.into_boxed_slice();
         let words = Wide::words(states.len());
         let closures = if states.len() * words * 8 <= MAX_CLOSURE_BYTES {
@@ -888,6 +1063,7 @@ impl GlueNfa {
             closures,
             words,
             spans: spans.into_boxed_slice(),
+            wide,
         }
     }
 
@@ -907,7 +1083,12 @@ impl GlueNfa {
             &mut active,
             !dot && seg.first() == Some(&b'.'),
         );
-        run(&self.states, &self.closures, active, seg, self.words).for_each(|s| {
+        let end = if self.wide && !seg.is_ascii() {
+            run_chars(&self.states, &self.closures, active, seg, self.words)
+        } else {
+            run(&self.states, &self.closures, active, seg, self.words)
+        };
+        end.for_each(|s| {
             if let SegState::Exit(node) = self.states[s] {
                 exit(node as usize);
             }
@@ -997,11 +1178,14 @@ impl SegBuilder {
                 (entry, vec![prev])
             }
             Node::AnyChar => {
+                self.wide = true;
                 let s = self.alloc(SegState::Any(UNSET, UNSET));
                 (s, vec![s])
             }
             Node::Class(cls) => {
-                let s = self.alloc(SegState::Class(Box::new(ByteSet::of(cls, self.ci)), UNSET));
+                let set = CharSet::of(cls, self.ci);
+                self.wide |= set.is_wide();
+                let s = self.alloc(SegState::Class(Box::new(set), UNSET));
                 (s, vec![s])
             }
             Node::Star => {
@@ -1031,10 +1215,7 @@ impl SegBuilder {
         if !(self.ci && b.is_ascii_alphabetic()) {
             return self.alloc(SegState::Byte(b, UNSET));
         }
-        let mut set = ByteSet {
-            bits: [0; 4],
-            negated: false,
-        };
+        let mut set = CharSet::default();
         set.add(b.to_ascii_lowercase());
         set.add(b.to_ascii_uppercase());
         self.alloc(SegState::Class(Box::new(set), UNSET))
@@ -1074,8 +1255,10 @@ mod tests {
         }
         let (len, need) = (seg.len(), w.min_len as usize);
         match &w.kind {
-            WildKind::Pieces(p) => len >= need && (w.variable || len == need) && p.matches(seg, ci),
-            WildKind::Generic(nfa) => nfa.matches(seg),
+            WildKind::Pieces(p) => {
+                len >= need && (w.variable || len == need) && p.matches(seg, w.wide, ci)
+            }
+            WildKind::Generic(nfa) => nfa.matches(seg, w.wide),
             _ => unreachable!(),
         }
     }
@@ -1083,8 +1266,17 @@ mod tests {
     #[test]
     fn pieces_take_what_the_nfa_does() {
         let tokens = ["a", "B", ".", "?", "*", "[ab]", "[!a]", "[.b]"];
-        let names = strings(&["a", "b", ".", "A"], 4);
-        for pattern in strings(&tokens, 4).iter().filter(|p| !p.is_empty()) {
+        let ascii = (strings(&tokens, 4), strings(&["a", "b", ".", "A"], 4));
+        let tokens = ["a", "\u{e9}", "?", "*", "[!a]", "[\u{e9}\u{6c49}]"];
+        let units = ["a", "\u{e9}", "\u{6c49}", "\u{1f600}", "\u{301}"];
+        let wide = (strings(&tokens, 3), strings(&units, 3));
+        for (patterns, names) in [ascii, wide] {
+            check_pieces(&patterns, &names);
+        }
+    }
+
+    fn check_pieces(patterns: &[String], names: &[String]) {
+        for pattern in patterns.iter().filter(|p| !p.is_empty()) {
             let ast = crate::parse::parse(pattern.as_bytes()).unwrap();
             let nodes = nodes(&ast.body);
             if matches!(nodes[..], [Node::Globstar]) {
@@ -1104,7 +1296,7 @@ mod tests {
                     assert_eq!(pieces.any_seg, nfa.any_seg, "{at}");
                 }
                 assert_eq!(pieces.min_len == u32::MAX, nfa.min_len == u32::MAX, "{at}");
-                for name in &names {
+                for name in names {
                     let name = name.as_bytes();
                     assert_eq!(
                         takes(&pieces, name, ci),

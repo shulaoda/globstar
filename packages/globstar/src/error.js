@@ -43,8 +43,8 @@ function formatMessage(kind, info) {
   }
 }
 
-function show(byte) {
-  return byte > 0x20 && byte < 0x7f
-    ? String.fromCharCode(byte)
-    : `\\x${byte.toString(16).padStart(2, "0")}`;
+function show(c) {
+  if (c > 0x20 && c < 0x7f) return String.fromCharCode(c);
+  if (c < 0x80) return `\\x${c.toString(16).padStart(2, "0")}`;
+  return c <= 0x9f ? `\\u{${c.toString(16)}}` : String.fromCodePoint(c);
 }

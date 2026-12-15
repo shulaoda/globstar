@@ -1,7 +1,8 @@
 // A reference matcher written from GLOB_SPEC.md (posix Seps = {/}):
 // parse (§4, §5, §8, §10), expand braces as token lists (§10.1), judge
 // each `**` on its expansion (§9.1), and build one RegExp per expansion
-// over the path's bytes as a latin1 string (§2.1, §7, §9, §12, §13).
+// over the path's characters, a lone surrogate read as U+FFFD (§2.1, §7,
+// §9, §12, §13). Error offsets count bytes of UTF-8 (§6).
 class RefError extends Error {
   constructor(kind, at) {
     super(kind);
@@ -24,6 +25,13 @@ function parse(pattern) {
   while (b[pos] === 0x21) pos++;
   const negated = pos % 2 === 1;
   if (pos === b.length) throw new RefError("Empty");
+  // The character at `pos`, as its code point.
+  const char = () => {
+    const c = b[pos];
+    const n = c < 0x80 ? 1 : c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
+    pos += n;
+    return b.toString("utf8", pos - n, pos).codePointAt(0);
+  };
   const seq = (depth, inBrace) => {
     const out = [];
     while (pos < b.length) {
@@ -32,8 +40,8 @@ function parse(pattern) {
       if (c === 0x5c) {
         if (pos + 1 === b.length) throw new RefError("TrailingBackslash");
         if (b[pos + 1] === 0x2f) throw new RefError("EscapedSeparator", pos);
-        out.push({ t: LIT, b: b[pos + 1] });
-        pos += 2;
+        pos++;
+        out.push({ t: LIT, c: char() });
       } else if (c === 0x5b) out.push(cls());
       else if (c === 0x7b) out.push(...brace(depth + 1));
       else if (c === 0x2a) {
@@ -49,23 +57,18 @@ function parse(pattern) {
       } else if (c === 0x2f) {
         out.push({ t: SEP });
         pos++;
-      } else {
-        out.push({ t: LIT, b: c });
-        pos++;
-      }
+      } else out.push({ t: LIT, c: char() });
     }
     return out;
   };
-  const classByte = (start) => {
+  const classChar = (start) => {
     if (pos >= b.length) throw new RefError("UnterminatedClass", start);
-    let c = b[pos];
-    if (c === 0x5c) {
+    if (b[pos] === 0x5c) {
       pos++;
       if (pos >= b.length) throw new RefError("TrailingBackslash");
-      c = b[pos];
     }
+    const c = char();
     if (c === 0x2f) throw new RefError("UnterminatedClass", start);
-    pos++;
     return c;
   };
   const cls = () => {
@@ -82,10 +85,10 @@ function parse(pattern) {
         return { t: CLASS, neg, ranges };
       }
       const at = pos;
-      const lo = classByte(start);
+      const lo = classChar(start);
       if (b[pos] === 0x2d && pos + 1 < b.length && b[pos + 1] !== 0x5d) {
         pos++;
-        const hi = classByte(start);
+        const hi = classChar(start);
         if (hi < lo) throw new RefError("InvalidRange", at);
         ranges.push([lo, hi]);
       } else ranges.push([lo, lo]);
@@ -102,7 +105,7 @@ function parse(pattern) {
     }
     if (b[pos] !== 0x7d) throw new RefError("UnterminatedBrace", start);
     pos++;
-    if (branches.length === 1) return [{ t: LIT, b: 0x7b }, ...branches[0], { t: LIT, b: 0x7d }];
+    if (branches.length === 1) return [{ t: LIT, c: 0x7b }, ...branches[0], { t: LIT, c: 0x7d }];
     return [{ t: BRACE, branches }];
   };
   const body = seq(0, false);
@@ -132,10 +135,17 @@ function expand(tokens, limit) {
 }
 
 const isLetter = (c) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
-const hex = (c) => "\\x" + c.toString(16).padStart(2, "0");
-function byteSet(test) {
+const hex = (c) => `\\u{${c.toString(16)}}`;
+// A class as a RegExp: its ASCII members one by one (letters in both cases
+// under `ci`), its ranges past ASCII as they are, and never a `/` (§8.2).
+function charSet(tok, ci) {
+  const has = (c) => tok.ranges.some(([lo, hi]) => lo <= c && c <= hi);
   let s = "";
-  for (let c = 0; c < 256; c++) if (c !== 0x2f && test(c)) s += hex(c);
+  for (let c = 0; c < 0x80; c++) {
+    if (c !== 0x2f && (has(c) || (ci && isLetter(c) && has(c ^ 0x20)))) s += hex(c);
+  }
+  for (const [lo, hi] of tok.ranges) if (hi >= 0x80) s += `${hex(Math.max(lo, 0x80))}-${hex(hi)}`;
+  if (tok.neg) return `[^/${s}]`;
   return s === "" ? "(?!)" : `[${s}]`;
 }
 
@@ -159,7 +169,7 @@ function regexOf(exp, dot, ci) {
       continue;
     }
     if (tok.t === LIT) {
-      const c = tok.b;
+      const c = tok.c;
       re += ci && isLetter(c) ? `[${hex(c | 0x20)}${hex(c & ~0x20)}]` : hex(c);
       segStart = false;
     } else if (tok.t === SEP) {
@@ -173,10 +183,7 @@ function regexOf(exp, dot, ci) {
       re += protect + "[^/]*";
       segStart = false;
     } else if (tok.t === CLASS) {
-      const has = (c) => tok.ranges.some(([lo, hi]) => lo <= c && c <= hi);
-      const inSet = (c) => has(c) || (ci && isLetter(c) && has(c ^ 0x20));
-      const set = byteSet((c) => (tok.neg ? !inSet(c) : inSet(c)));
-      re += (tok.neg ? protect : "") + set;
+      re += (tok.neg ? protect : "") + charSet(tok, ci);
       segStart = false;
     }
   }
@@ -188,6 +195,6 @@ export function compileRef(pattern, { dot = true, caseInsensitive = false } = {}
   const exps = expand(body, limit);
   if (exps === null) return null;
   const src = exps.map((e) => `(?:${regexOf(e, dot, caseInsensitive)})`).join("|");
-  const re = new RegExp(`^(?:${src})$`, "s");
-  return (path) => re.test(Buffer.from(path, "utf8").toString("latin1")) !== negated;
+  const re = new RegExp(`^(?:${src})$`, "su");
+  return (path) => re.test(path.toWellFormed()) !== negated;
 }

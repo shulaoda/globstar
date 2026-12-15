@@ -1,11 +1,12 @@
 # ============================================================================
 # corpus-utf8.txt — UTF-8 path / pattern test cases (is_match)
 #
-# Our engine is byte-level: patterns and paths are &[u8]. Well-formed UTF-8
-# works naturally because the encoding is self-synchronizing and both sides
-# use the same byte sequence. These cases exercise:
+# Patterns and paths are bytes read as characters (GLOB_SPEC §2.1): `?` and
+# a class take one character, whatever its length in bytes. These cases
+# exercise:
 #
 #   - Pure-literal multi-byte segments
+#   - `?` and classes on characters of two, three and four bytes
 #   - Star / globstar crossing multi-byte boundaries
 #   - Mid-literal Star with non-ASCII on both sides
 #   - Repeated non-ASCII bytes across positions of one literal
@@ -89,13 +90,37 @@ café/**/*.txt	other/report.txt	no-match
 フォル	フォル	match
 フォルフォル	フォルフォル	match
 
-## utf8.bytes_not_characters (§8.6, §14.3)
-# `?` and a class take one byte, so `é` is two of them and `中` three.
-?	é	no-match
-??	é	match
-???	中	match
-??	中	no-match
-[é]	é	no-match
-[é]?	é	match
-[a-é]?	é	match
+## utf8.characters_not_bytes (§8.6, §14.3)
+# `?` and a class take one character, so `é` (two bytes), `中` (three) and
+# `😀` (four) are one each.
+?	é	match
+??	é	no-match
+?	中	match
+???	中	no-match
+?.txt	😀.txt	match
+??.txt	😀.txt	no-match
+*??	中	no-match
+*?	中文	match
+?*?	中文	match
+a?b	a中b	match
+a??b	a中b	no-match
+[é]	é	match
+[é]?	é	no-match
+[a-é]	é	match
+[a-é]	ê	no-match
+[一-龥]	汉	match
+[一-龥]?	汉字	match
+[一-龥]	😀	no-match
+[!a]	汉	match
+[!a][!a]	汉	no-match
+[!汉]	汉	no-match
+[!汉]	字	match
+[😀]	😀	match
+[😀😁]x	😁x	match
+*[字]	汉字	match
+*[!字]	汉字	no-match
 {é,è}	è	match
+{?,??}	😀	match
+# A combining accent is a character of its own: `e` + U+0301 is two.
+?	é	no-match
+??	é	match

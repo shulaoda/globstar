@@ -15,6 +15,7 @@ import {
 } from "../src/parse/ast.js";
 import { escape, parse, splitPrefix } from "../src/parse/parser.js";
 import { buildEngine, compileMatcher } from "../src/glob.js";
+import { utf8Latin1 } from "../src/utf8.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cases = readFileSync(resolve(here, "../../../fixtures/compiler-stages.tsv"), "utf8");
@@ -32,6 +33,8 @@ function bytes(value) {
   return out;
 }
 
+const char = (c) => bytes(utf8Latin1(String.fromCodePoint(c)));
+
 function astDump(node) {
   switch (node.tag) {
     case N_CONCAT:
@@ -48,7 +51,7 @@ function astDump(node) {
       return "G";
     case N_CLASS:
       return `${node.neg ? "N" : "K"}(${node.ranges
-        .map(({ lo, hi }) => (lo === hi ? bytes([lo]) : `${bytes([lo])}-${bytes([hi])}`))
+        .map(({ lo, hi }) => (lo === hi ? char(lo) : `${char(lo)}-${char(hi)}`))
         .join(",")})`;
     case N_BRACE:
       return `B(${node.branches.map(astDump).join("|")})`;
@@ -478,7 +481,7 @@ for (const [pattern, at] of [
 }
 assert.equal(compileMatcher("😀*").match("😀x"), true);
 assert.deepEqual(
-  [compileMatcher("a???").match("a\ud800"), compileMatcher("a??").match("a\ud800")],
+  [compileMatcher("a?").match("a\ud800"), compileMatcher("a??").match("a\ud800")],
   [true, false],
 );
 console.log("✓ limits");
@@ -519,9 +522,16 @@ console.log("✓ engine shapes");
     "[?-A]",
     "[bbbbbb]",
     "[a-cb-dz]",
+    "[!\u{e9}]",
+    "[\u{e9}-\u{ff}]",
+    "[a-\u{e9}]",
+    "[\u{4e00}-\u{9fa5}\u{e9}]",
+    "[!\u{6c49}\u{1f600}x]",
+    "[\u{ff}\u{e9}-\u{100}]",
   ]) {
     const cls = parse(pattern).body;
     assert.equal(cls.tag, N_CLASS, pattern);
+    const wide = [0x80, 0xe8, 0xe9, 0xea, 0xff, 0x100, 0x4e00, 0x6c49, 0x9fa5, 0x1f600];
     for (const ci of [false, true]) {
       const m = compileMatcher("x" + pattern, { caseInsensitive: ci });
       for (let b = 1; b < 0x80; b++) {
@@ -530,6 +540,11 @@ console.log("✓ engine shapes");
         const letter = /[a-z]/i.test(String.fromCharCode(b));
         const want = (listed(b) || (ci && letter && listed(b ^ 0x20))) !== cls.neg;
         assert.equal(m.match("x" + String.fromCharCode(b)), want, `${pattern} (ci ${ci}) at ${b}`);
+      }
+      for (const c of wide) {
+        const want = inClass(cls.ranges, c) !== cls.neg;
+        const at = `${pattern} (ci ${ci}) at ${c.toString(16)}`;
+        assert.equal(m.match("x" + String.fromCodePoint(c)), want, at);
       }
     }
   }

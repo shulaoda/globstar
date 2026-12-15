@@ -51,8 +51,8 @@ a/{b,c	-	err:UnterminatedBrace@2
 # A first-position `]` starts a range too (§8.5), and `!` is below `]`;
 # the plain reversed ranges are in corpus-class.txt and corpus-case.txt.
 []-!]	-	err:InvalidRange@1
-# A class is bytes: in `[é-a]` the range starts at the second byte of `é`.
-[é-a]	-	err:InvalidRange@2
+# A class takes characters: in `[é-a]` the range starts at `é`, byte 1.
+[é-a]	-	err:InvalidRange@1
 
 ## too.deep.nesting
 # 33 levels of brace nesting, one past the limit, with branches or without

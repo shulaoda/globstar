@@ -21,7 +21,7 @@ pub enum GlobError {
     /// Braces nested deeper than [`MAX_BRACE_NESTING`].
     BraceNestingTooDeep { max: usize },
     /// A class range whose end is below its start.
-    InvalidRange { at: usize, low: u8, high: u8 },
+    InvalidRange { at: usize, low: char, high: char },
     /// `Glob::union` of no patterns.
     EmptyPatternSet,
     /// A negated pattern given to `Glob::union`.
@@ -83,10 +83,12 @@ impl std::error::Error for GlobError {
     }
 }
 
-fn show(byte: u8) -> String {
-    if byte.is_ascii_graphic() {
-        (byte as char).to_string()
+fn show(c: char) -> String {
+    if c.is_ascii_graphic() || !(c.is_ascii() || c.is_control()) {
+        c.to_string()
+    } else if c.is_ascii() {
+        format!("\\x{:02x}", u32::from(c))
     } else {
-        format!("\\x{byte:02x}")
+        format!("\\u{{{:x}}}", u32::from(c))
     }
 }

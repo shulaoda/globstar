@@ -48,3 +48,12 @@ export function latin1Bytes(str) {
   for (let i = 0; i < str.length; i++) out[i] = str.charCodeAt(i);
   return out;
 }
+
+export const charLength = (b) => (b < 0x80 ? 1 : b < 0xc0 ? 0 : b < 0xe0 ? 2 : b < 0xf0 ? 3 : 4);
+
+export function codePoint(str, i, n) {
+  if (n === 1) return str.charCodeAt(i);
+  let c = str.charCodeAt(i) & (0xff >> (n + 1));
+  for (let k = 1; k < n; k++) c = (c << 6) | (str.charCodeAt(i + k) & 0x3f);
+  return c;
+}

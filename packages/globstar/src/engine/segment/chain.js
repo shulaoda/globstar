@@ -23,6 +23,7 @@ import {
   lastSepBefore,
   fold,
 } from "../bytes.js";
+import { setWide } from "./bits.js";
 import { DirMatch, PRUNED } from "../../dir-match.js";
 
 const NO_G = -1;
@@ -485,7 +486,7 @@ function pieceKeys(p, back, ci, out) {
       continue;
     }
     const set = p.classes[pos - CLASS];
-    if (set.neg || (set.bits[4] | set.bits[5] | set.bits[6] | set.bits[7]) !== 0) return false;
+    if (setWide(set)) return false;
     const members = [];
     for (let w = 0; w < 4; w++) {
       for (let word = set.bits[w]; word !== 0; word &= word - 1) {

@@ -39,14 +39,14 @@ packages/globstar-walk   — JavaScript walker published as @globstar/walk
 
 | Syntax           | Meaning                                                                                                                                                                                              |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `?`              | One byte that is not a separator.                                                                                                                                                                    |
+| `?`              | One character that is not a separator. A character is a whole UTF-8 code point, so `?` matches `é` and `汉`.                                                                                         |
 | `*`              | Zero or more bytes within one segment; never crosses a `/`.                                                                                                                                          |
 | `**`             | Any number of whole segments, zero included, when it stands alone between `/` and the pattern's ends (`a/**/b`, `**/x`). Beside other text it is a `*`. A leading `**/` also takes an absolute root. |
 | `/`              | Exactly one separator. Only the `/` beside a `**` accepts a run of them.                                                                                                                             |
-| `[abc]`, `[a-z]` | One byte from the set or the range; `[!abc]` or `[^abc]` any byte but those. A class never matches a separator.                                                                                      |
+| `[abc]`, `[a-z]` | One character from the set or the range; `[!abc]` or `[^abc]` any character but those. A class never matches a separator.                                                                            |
 | `{a,b}`          | One of the branches. A branch may hold wildcards, nest braces or be empty (`{a,}`); `{a}` with no comma is the literal text `{a}`.                                                                   |
 | `!`              | At the start of the pattern, negates the whole pattern; `!!` cancels. Anywhere else it is literal.                                                                                                   |
-| `\`              | The next byte, literally (`\*`, `\{`); `\/` is an error.                                                                                                                                             |
+| `\`              | The next character, literally (`\*`, `\{`); `\/` is an error.                                                                                                                                        |
 
 ## Options
 

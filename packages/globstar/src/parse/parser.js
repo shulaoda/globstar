@@ -14,7 +14,7 @@ import {
   seq,
 } from "./ast.js";
 import { GlobError, MAX_PATTERN_LEN, MAX_BRACE_NESTING } from "../error.js";
-import { utf8Latin1, utf8Length } from "../utf8.js";
+import { charLength, codePoint, utf8Latin1, utf8Length } from "../utf8.js";
 import { IS_WINDOWS_SEP } from "../engine/bytes.js";
 
 const BACKSLASH = 0x5c;
@@ -218,10 +218,10 @@ function parseClass(state) {
     }
     first = false;
     const rangeAt = state.pos;
-    const lo = parseClassByte(state, startPos);
+    const lo = parseClassChar(state, startPos);
     if (input.charCodeAt(state.pos) === DASH && input.charCodeAt(state.pos + 1) !== RBRACK) {
       state.pos++;
-      const hi = parseClassByte(state, startPos);
+      const hi = parseClassChar(state, startPos);
       if (hi < lo) throw new GlobError("InvalidRange", { at: rangeAt, low: lo, high: hi });
       ranges.push({ lo, hi });
     } else {
@@ -230,14 +230,16 @@ function parseClass(state) {
   }
 }
 
-function parseClassByte(state, classStart) {
+function parseClassChar(state, classStart) {
   const { input } = state;
   if (state.pos >= input.length) throw new GlobError("UnterminatedClass", { at: classStart });
-  let resolved = input.charCodeAt(state.pos++);
-  if (resolved === BACKSLASH) {
+  if (input.charCodeAt(state.pos) === BACKSLASH) {
+    state.pos++;
     if (state.pos >= input.length) throw new GlobError("TrailingBackslash");
-    resolved = input.charCodeAt(state.pos++);
   }
+  const n = charLength(input.charCodeAt(state.pos));
+  const resolved = codePoint(input, state.pos, n);
+  state.pos += n;
   if (resolved === SLASH) throw new GlobError("UnterminatedClass", { at: classStart });
   return resolved;
 }

@@ -227,7 +227,7 @@ export class GlobError extends Error {
   readonly len?: number;
   /** The limit that was passed, for "TooLong" and "BraceNestingTooDeep". */
   readonly max?: number;
-  /** Range bounds for "InvalidRange". */
+  /** Range bounds for "InvalidRange", as code points. */
   readonly low?: number;
   readonly high?: number;
   /**

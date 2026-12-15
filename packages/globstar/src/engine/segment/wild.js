@@ -1,8 +1,18 @@
 import { N_ANYCHAR, N_BRACE, N_LITERAL, N_STAR, seq, N_CLASS, lit } from "../../parse/ast.js";
 import { affixEq, ctz32, fold } from "../bytes.js";
-import { isAscii, utf8Latin1, utf8Length } from "../../utf8.js";
+import { charLength, codePoint, isAscii, utf8Latin1 } from "../../utf8.js";
 import { exact, EL_JOIN, EL_LIT, EL_PIECE, EL_WILD, INNER, ACCEPT } from "./graph.js";
-import { byteSet, setEmpty, setHas, wordsFor, bitTest, bitSet, bitsIsZero } from "./bits.js";
+import {
+  charHas,
+  charSet,
+  setEmpty,
+  setHas,
+  setWide,
+  wordsFor,
+  bitTest,
+  bitSet,
+  bitsIsZero,
+} from "./bits.js";
 
 export const WK_AFFIX = 0;
 export const WK_SUFFIXES = 1;
@@ -54,7 +64,8 @@ export function compileWild(nodes, dot, ci, pools) {
     else break;
     idx += 1;
   }
-  const suffixes = suffixProduct(nodes, idx, pools);
+  const suffixes =
+    anychars === 0 || (anychars === 1 && hasStar) ? suffixProduct(nodes, idx, pools) : null;
   if (suffixes === null) {
     const pieces = compilePieces(nodes, dot, ci);
     if (pieces !== null) return makeWild(WK_PIECES, pieces);
@@ -154,7 +165,7 @@ export function wildWeight(w) {
 export function wildConsumes(m, w, str, s, t) {
   if (w.dotProtect && t > s && str.charCodeAt(s) === 0x2e) return false;
   const ci = m.ci;
-  const len = w.anychars > 0 && !m.byteOnly ? utf8Length(str, s, t) : t - s;
+  const len = t - s;
   switch (w.kind) {
     case WK_AFFIX: {
       const need = w.minLen;
@@ -188,28 +199,23 @@ export function wildConsumes(m, w, str, s, t) {
       }
       return false;
     }
-    case WK_PIECES: {
-      let at = str;
-      let from = s;
-      let to = t;
-      if (w.matcher.countsBytes && !m.byteOnly && !isAscii(str, s, t)) {
-        at = utf8Latin1(str.slice(s, t));
-        from = 0;
-        to = at.length;
-      }
-      const n = to - from;
-      if (n < w.minLen || (!w.variable && n !== w.minLen)) return false;
-      return w.matcher.matches(at, from, to, ci);
-    }
-    default: {
-      const nfa = w.matcher;
-      if (nfa.countsBytes && !m.byteOnly && !isAscii(str, s, t)) {
-        const b = utf8Latin1(str.slice(s, t));
-        return nfa.matches(b, 0, b.length);
-      }
-      return nfa.matches(str, s, t);
-    }
+    case WK_PIECES:
+      if (len < w.minLen || (!w.variable && len !== w.minLen)) return false;
+      if (w.matcher.wide && !isAscii(str, s, t)) return matchesChars(m, w, str, s, t);
+      return w.matcher.matches(str, s, t, ci);
+    default:
+      if (w.matcher.wide && !isAscii(str, s, t)) return matchesChars(m, w, str, s, t);
+      return w.matcher.matches(str, s, t);
   }
+}
+
+function matchesChars(m, w, str, s, t) {
+  if (!m.byteOnly) {
+    str = utf8Latin1(str.slice(s, t));
+    s = 0;
+    t = str.length;
+  }
+  return w.matcher.matchesChars(str, s, t, m.ci);
 }
 
 function compilePieces(nodes, dot, ci) {
@@ -222,7 +228,7 @@ function compilePieces(nodes, dot, ci) {
   const ends = [];
   const classes = [];
   const index = new Map();
-  let countsBytes = false;
+  let wide = false;
   let star = false;
   for (const node of nodes) {
     const tag = node.tag;
@@ -230,12 +236,15 @@ function compilePieces(nodes, dot, ci) {
       const str = node.str;
       for (let i = 0; i < str.length; i++) at.push(fold(str.charCodeAt(i), ci));
     } else if (tag === N_ANYCHAR) {
-      countsBytes = true;
+      wide = true;
       at.push(ANY);
     } else if (tag === N_CLASS) {
-      if (node.neg) countsBytes = true;
-      const set = byteSet(node, ci);
-      const key = set.bits.join();
+      const set = charSet(node, ci);
+      let key = set.bits.join();
+      if (setWide(set)) {
+        wide = true;
+        key += ` ${set.neg} ${set.wide.join()}`;
+      }
       let k = index.get(key);
       if (k === undefined) {
         if (classes.length > 0xffff) return null;
@@ -256,9 +265,9 @@ function compilePieces(nodes, dot, ci) {
       ? first.str.charCodeAt(0) === 0x2e
       : first.tag === N_CLASS && !first.neg && setHas(classes[at[0] - CLASS], 0x2e);
   return {
-    matcher: new Pieces(at, ends, classes, countsBytes),
+    matcher: new Pieces(at, ends, classes, wide),
     minLen: classes.some(setEmpty) ? NEVER_LEN : at.length,
-    variable: ends.length > 1,
+    variable: ends.length > 1 || wide,
     dotProtect: !dot && !canLitDot,
     anySeg: false,
   };
@@ -266,21 +275,27 @@ function compilePieces(nodes, dot, ci) {
 
 function takes(code, c, classes, ci) {
   if (code < ANY) return fold(c, ci) === code;
-  return code === ANY || (c <= 0xff && setHas(classes[code - CLASS], c));
+  return code === ANY || setHas(classes[code - CLASS], c);
+}
+
+function takesChar(code, str, i, n, classes, ci) {
+  if (code < ANY) return fold(str.charCodeAt(i), ci) === code ? 1 : 0;
+  if (n === 0) return 0;
+  return code === ANY || charHas(classes[code - CLASS], codePoint(str, i, n)) ? n : 0;
 }
 
 class Pieces {
-  constructor(at, ends, classes, countsBytes) {
+  constructor(at, ends, classes, wide) {
     this.at = exact(at);
     this.ends = exact(ends);
     this.classes = exact(classes);
-    this.countsBytes = countsBytes;
+    this.wide = wide;
   }
 
   matches(str, s, t, ci) {
     const ends = this.ends;
     const last = ends.length - 1;
-    if (last === 0) return this.fits(0, ends[0], str, s, ci);
+    if (last === 0) return t - s === ends[0] && this.fits(0, ends[0], str, s, ci);
     const lastFrom = ends[last - 1];
     const to = t - (ends[last] - lastFrom);
     if (!this.fits(lastFrom, ends[last], str, to, ci) || !this.fits(0, ends[0], str, s, ci)) {
@@ -307,6 +322,50 @@ class Pieces {
     const m = hi - lo;
     for (let k = from; k + m <= to; k++) if (this.fits(lo, hi, str, k, ci)) return k + m;
     return -1;
+  }
+
+  matchesChars(str, s, t, ci) {
+    const ends = this.ends;
+    const last = ends.length - 1;
+    let from = this.fitFrom(0, ends[0], str, s, t, ci);
+    if (from < 0) return false;
+    if (last === 0) return from === t;
+    const to = this.fitBack(ends[last - 1], ends[last], str, s, t, ci);
+    if (to < 0) return false;
+    for (let k = 1; k < last; k++) {
+      let end = -1;
+      for (let at = from; at < to && end < 0; at++) {
+        end = this.fitFrom(ends[k - 1], ends[k], str, at, t, ci);
+      }
+      if (end < 0 || end > to) return false;
+      from = end;
+    }
+    return from <= to;
+  }
+
+  fitFrom(lo, hi, str, at, t, ci) {
+    for (let i = lo; i < hi; i++) {
+      if (at >= t) return -1;
+      const n = takesChar(this.at[i], str, at, charLength(str.charCodeAt(at)), this.classes, ci);
+      if (n === 0) return -1;
+      at += n;
+    }
+    return at;
+  }
+
+  fitBack(lo, hi, str, s, t, ci) {
+    let end = t;
+    for (let i = hi - 1; i >= lo; i--) {
+      if (end <= s) return -1;
+      const code = this.at[i];
+      let k = end - 1;
+      if (code >= ANY) while (k > s && (str.charCodeAt(k) & 0xc0) === 0x80) k--;
+      const whole = charLength(str.charCodeAt(k)) === end - k ? end - k : 0;
+      const n = takesChar(code, str, k, code < ANY ? 1 : whole, this.classes, ci);
+      if (n === 0) return -1;
+      end -= n;
+    }
+    return end;
   }
 }
 
@@ -346,9 +405,9 @@ function compileSegNfa(nodes, dot, ci) {
 function letterClass(b) {
   const lower = b | 0x20;
   if (lower < 0x61 || lower > 0x7a) return null;
-  const bits = [0, 0, 0, 0, 0, 0, 0, 0];
+  const bits = [0, 0, 0, 0];
   for (const c of [lower - 0x20, lower]) bits[c >> 5] |= 1 << (c & 31);
-  return { neg: false, bits };
+  return { neg: false, bits, wide: [] };
 }
 
 function takesLitDot(builder, initDotBlocked, test) {
@@ -443,7 +502,42 @@ class SegNfaSmall {
     this.init = closures[entry];
     this.initDotBlocked = dot ? this.init : closeSmall(builder, 1 << entry, true);
     this.acceptMask = 1 << (n - 1);
-    this.countsBytes = builder.countsBytes;
+    this.wide = builder.wide;
+  }
+
+  matchesChars(str, s0, e0) {
+    const { kinds, byteVals, nexts, clsRefs, closures } = this;
+    let active = str.charCodeAt(s0) === 0x2e ? this.initDotBlocked : this.init;
+    let l0 = 0;
+    let l1 = 0;
+    let l2 = 0;
+    for (let i = s0; i < e0; i++) {
+      const c = str.charCodeAt(i);
+      const n = charLength(c);
+      const point = n > 1 ? codePoint(str, i, n) : c;
+      let next = l0;
+      l0 = l1;
+      l1 = l2;
+      l2 = 0;
+      for (let bits = active; bits !== 0; bits &= bits - 1) {
+        const s = ctz32(bits);
+        const k = kinds[s];
+        let len;
+        if (k === S_BYTE) {
+          if (byteVals[s] !== c) continue;
+          len = 1;
+        } else if (k === S_ANY && nexts[s] === s) len = 1;
+        else if (n > 0 && (k === S_ANY || (k === S_CLASS && charHas(clsRefs[s], point)))) len = n;
+        else continue;
+        const to = closures[nexts[s]];
+        if (len === 1) next |= to;
+        else if (len === 2) l0 |= to;
+        else if (len === 3) l1 |= to;
+        else l2 |= to;
+      }
+      active = next;
+    }
+    return (active & this.acceptMask) !== 0;
   }
 
   matches(str, s0, e0) {
@@ -549,13 +643,18 @@ class SegNfaWide {
     this.init = entrySet(false);
     this.initDotBlocked = dot ? this.init : entrySet(true);
     this.accept = n - 1;
-    this.countsBytes = builder.countsBytes;
+    this.wide = builder.wide;
   }
 
   matches(str, s0, e0) {
     const protectedStart = e0 > s0 && str.charCodeAt(s0) === 0x2e;
     const active = (protectedStart ? this.initDotBlocked : this.init).slice();
     return bitTest(runWide(this, active, str, s0, e0), this.accept);
+  }
+
+  matchesChars(str, s0, e0) {
+    const active = (str.charCodeAt(s0) === 0x2e ? this.initDotBlocked : this.init).slice();
+    return bitTest(runChars(this, active, str, s0, e0), this.accept);
   }
 }
 
@@ -566,6 +665,45 @@ function runWide(nfa, active, str, s0, e0) {
     const c = str.charCodeAt(i);
     if (nfa.closures === null) stepClosing(nfa, active, next, c);
     else stepKept(nfa, active, next, c);
+    const t = active;
+    active = next;
+    next = t;
+  }
+  return active;
+}
+
+function runChars(nfa, active, str, s0, e0) {
+  const words = active.length;
+  const { kinds, nexts, closures } = nfa;
+  let next = new Int32Array(words);
+  const later = [new Int32Array(words), new Int32Array(words), new Int32Array(words)];
+  for (let i = s0; i < e0; i++) {
+    const c = str.charCodeAt(i);
+    const n = charLength(c);
+    const point = n > 1 ? codePoint(str, i, n) : c;
+    next.set(later[0]);
+    const spare = later[0];
+    later[0] = later[1];
+    later[1] = later[2];
+    later[2] = spare.fill(0);
+    for (let w = 0; w < words; w++) {
+      for (let bits = active[w]; bits !== 0; bits &= bits - 1) {
+        const s = w * 32 + ctz32(bits);
+        const k = kinds[s];
+        let len;
+        if (k === S_BYTE) {
+          if (nfa.byteVals[s] !== c) continue;
+          len = 1;
+        } else if (k === S_ANY && nexts[s] === s) len = 1;
+        else if (n > 0 && (k === S_ANY || (k === S_CLASS && charHas(nfa.clsRefs[s], point))))
+          len = n;
+        else continue;
+        const set = len === 1 ? next : later[len - 2];
+        if (closures === null) bitSet(set, nexts[s]);
+        else for (let q = 0; q < words; q++) set[q] |= closures[nexts[s] * words + q];
+      }
+    }
+    if (closures === null) closeWide(nfa, next, false);
     const t = active;
     active = next;
     next = t;
@@ -685,7 +823,7 @@ export class GlueNfa {
     this.clsRefs = builder.clsRefs.slice();
     this.words = wordsFor(builder.kinds.length);
     this.closures = wideClosures(builder, this.words);
-    this.countsBytes = builder.countsBytes;
+    this.wide = builder.wide;
     this.spanLo = spanLo;
     this.spanHi = spanHi;
     this.lengths = null;
@@ -696,13 +834,14 @@ export class GlueNfa {
   }
 
   exits(active, str, s0, e0, dot, byteOnly, exit) {
-    if (this.countsBytes && !byteOnly && !isAscii(str, s0, e0)) {
+    const chars = this.wide && !isAscii(str, s0, e0);
+    if (chars && !byteOnly) {
       str = utf8Latin1(str.slice(s0, e0));
       s0 = 0;
       e0 = str.length;
     }
     closeWide(this, active, !dot && e0 > s0 && str.charCodeAt(s0) === 0x2e);
-    active = runWide(this, active, str, s0, e0);
+    active = chars ? runChars(this, active, str, s0, e0) : runWide(this, active, str, s0, e0);
     for (let w = 0; w < active.length; w++) {
       for (let bits = active[w]; bits !== 0; bits &= bits - 1) {
         const s = w * 32 + ctz32(bits);
@@ -744,7 +883,7 @@ class SegBuilder {
     this.clsRefs = [];
     this.tails = [];
     this.ci = ci;
-    this.countsBytes = false;
+    this.wide = false;
   }
 
   alloc(kind, byteVal, next, splitB = UNSET, cls = null) {
@@ -802,13 +941,14 @@ class SegBuilder {
         return [entry, [prev]];
       }
       case N_ANYCHAR: {
-        this.countsBytes = true;
+        this.wide = true;
         const s = this.alloc(S_ANY, 0, UNSET);
         return [s, [s]];
       }
       case N_CLASS: {
-        if (node.neg) this.countsBytes = true;
-        const s = this.alloc(S_CLASS, 0, UNSET, UNSET, byteSet(node, this.ci));
+        const set = charSet(node, this.ci);
+        if (setWide(set)) this.wide = true;
+        const s = this.alloc(S_CLASS, 0, UNSET, UNSET, set);
         return [s, [s]];
       }
       case N_STAR: {

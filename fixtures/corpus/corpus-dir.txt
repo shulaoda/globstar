@@ -267,9 +267,10 @@ literalfile.txt		descend
 [!a]/c	a	pruned
 [!a]/c	.a	pruned
 [!a]/c	ab	pruned
-# `?` takes one byte, so `é` is two of them (§8.6).
-??/x	é	descend
-?/x	é	pruned
+# `?` takes one character, so `é` is one, though two bytes (§8.6).
+?/x	é	descend
+??/x	é	pruned
+[!a]/x	汉	descend
 
 ## single.segment.exact.states
 # A one-segment pattern can Match a dir but nothing deeper ever matches.

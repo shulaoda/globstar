@@ -4,8 +4,8 @@
 // `difftest` harness (the `fuzz` profile: release speed with
 // `debug_assert!` and overflow checks on); every token must agree. A
 // divergence reproduces from its seed. About 5% of the cases are long.
-// Half the single-pattern paths are an instance of the pattern, its `?`
-// runs filled byte for byte, at times with one character added or dropped.
+// Half the single-pattern paths are an instance of the pattern, each `?`
+// filled with one character, at times with one character added or dropped.
 // Three properties hold besides, checked on the JS side (Rust agrees with
 // it token for token): a union answers what its members do together,
 // every path a pattern matches lies under one of its static prefixes,
@@ -137,6 +137,10 @@ const PAT_TOKENS = [
   "[z-a]",
   "[.]",
   "[!.]",
+  "[é-中]",
+  "[!é]",
+  "[🎉a]",
+  "[!中🎉]",
   "{a,b}",
   "{a,bc,def}",
   "{a}",
@@ -617,9 +621,10 @@ function makeGen(seed) {
       odd && chance(0.02) ? pick(ODD_MEMBERS)() : pick(MEMBERS)(),
     );
   };
-  // An instance of a pattern: its wildcards filled, a run of `?` with as
-  // many bytes, a class at its first byte (a negated one at `.` or `q`), a
-  // brace at one of its branches. A lone surrogate counts as U+FFFD.
+  // An instance of a pattern: its wildcards filled, each `?` with one
+  // character, a class at its first character (a negated one at `.` or
+  // `q`), a brace at one of its branches. A lone surrogate is one character,
+  // U+FFFD.
   const fill = (pattern) =>
     pattern.replace(/\*\*\/?|\*|\?+|\[[^\]]*\]|\{[^}]*\}/g, (token) => {
       if (token === "**/")
@@ -628,17 +633,15 @@ function makeGen(seed) {
       if (token === "*") return pick(["", "q", "qx", "0", "a-1b", "x.y", ".h"]);
       if (token[0] === "?") {
         let out = "";
-        for (let left = token.length; left > 0;) {
-          const c = pick(["a", "-", "Q", ".", "é", "中", "\uD800", "🎉"]);
-          const n = ENC.encode(c).length;
-          if (n > left) continue;
-          out += c;
-          left -= n;
+        for (let i = 0; i < token.length; i++) {
+          out += pick(["a", "-", "Q", ".", "é", "中", "\uD800", "🎉"]);
         }
         return out;
       }
-      if (token[0] === "[")
-        return token[1] === "!" || token[1] === "^" ? pick([".", "q"]) : token[1];
+      if (token[0] === "[") {
+        const first = String.fromCodePoint(token.codePointAt(1));
+        return first === "!" || first === "^" ? pick([".", "q"]) : first;
+      }
       return fill(pick(token.slice(1, -1).split(",")));
     });
   // At times one character added or dropped, so that the path just misses.

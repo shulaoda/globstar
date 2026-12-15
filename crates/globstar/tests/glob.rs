@@ -255,6 +255,24 @@ fn case_counts_by_default_and_paths_are_raw_bytes() {
     assert!(Glob::new("*").unwrap().is_match(b"\xc3"));
 }
 
+// A byte outside every UTF-8 encoding is a character of its own: `?` and
+// a negated class take it, a positive class never does (GLOB_SPEC §2.1).
+#[test]
+fn a_byte_outside_utf8_is_a_character_of_its_own() {
+    let takes = |pattern: &str, path: &[u8]| Glob::new(pattern).unwrap().is_match(path);
+    // `中` is e4 b8 ad: a cut-off encoding is one character per byte.
+    assert!(takes("a??b", b"a\xe4\xb8b"));
+    assert!(!takes("a?b", b"a\xe4\xb8b"));
+    assert!(takes("?\u{4e2d}", b"\xe4\xe4\xb8\xad"));
+    assert!(takes("[!x]?", b"\xff\xe4\xb8\xad"));
+    assert!(!takes("[\u{80}-\u{10ffff}]", b"\xff"));
+    assert!(!takes("[\u{ff}]", b"\xff"));
+    assert!(takes("[!\u{ff}]", b"\xff"));
+    assert!(takes("*?", b"\x80\x80"));
+    assert!(!takes("???", b"\xc3\xa9\x80"));
+    assert!(takes("??", b"\xc3\xa9\x80"));
+}
+
 // `at` is where the range starts, not where the class opens.
 #[test]
 fn invalid_range_points_at_the_range() {
@@ -263,13 +281,15 @@ fn invalid_range_points_at_the_range() {
         err,
         globstar::GlobError::InvalidRange {
             at: 8,
-            low: b'z',
-            high: b'a'
+            low: 'z',
+            high: 'a'
         }
     );
     assert!(err.to_string().contains("at byte 8"), "{err}");
     let space = Glob::new("[~- ]").unwrap_err().to_string();
     assert!(space.contains("`~-\\x20`"), "{space}");
+    let wide = Glob::new("[\u{9fa5}-\u{4e00}]").unwrap_err().to_string();
+    assert!(wide.contains("`\u{9fa5}-\u{4e00}` at byte 1"), "{wide}");
 }
 
 #[test]
@@ -334,7 +354,7 @@ fn prefix_expansion_stays_within_the_budget() {
     assert!(p == [folder.as_bytes()], "{} prefixes", p.len());
 }
 
-// 30,000 items over 65,000 bytes.
+// 30,000 items over 65,000 bytes, and 20,000 characters over 20,000.
 #[test]
 fn a_long_class_costs_one_lookup_per_byte() {
     let glob = Glob::new(&format!("*[{}]", "b".repeat(30_000))).unwrap();
@@ -343,6 +363,13 @@ fn a_long_class_costs_one_lookup_per_byte() {
     assert!(!glob.is_match(path.as_bytes()));
     assert!(glob.is_match(format!("{path}b").as_bytes()));
     within(start, 300, "two matches");
+    let members: String = ('\u{4e00}'..).step_by(2).take(20_000).collect();
+    let glob = Glob::new(&format!("*[{members}]")).unwrap();
+    let path = "\u{4e01}".repeat(20_000);
+    let start = timed();
+    assert!(!glob.is_match(path.as_bytes()));
+    assert!(glob.is_match(format!("{path}\u{4e00}").as_bytes()));
+    within(start, 300, "two matches of characters");
 }
 
 // Under `dot=false` the second globstar's dot check reads the middle once,

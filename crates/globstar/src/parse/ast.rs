@@ -19,7 +19,7 @@ pub enum Node {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CharClass {
     pub negated: bool,
-    pub ranges: Vec<(u8, u8)>,
+    pub ranges: Vec<(char, char)>,
 }
 
 impl Node {

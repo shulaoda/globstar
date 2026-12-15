@@ -889,10 +889,13 @@ fn piece_keys(p: &Pieces, back: bool, ci: bool, out: &mut Vec<Key>) -> bool {
             Pos::Any => return false,
             Pos::Class(c) => {
                 let set = p.class(c);
+                if set.is_wide() {
+                    return false;
+                }
                 let mut members = [0u8; MAX_KEY_PRODUCT];
                 let mut n = 0;
                 for b in set.iter().filter(|b| !(ci && b.is_ascii_uppercase())) {
-                    if set.negated || !b.is_ascii() || n == MAX_KEY_PRODUCT {
+                    if n == MAX_KEY_PRODUCT {
                         return false;
                     }
                     members[n] = b;

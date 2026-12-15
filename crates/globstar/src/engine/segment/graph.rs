@@ -696,6 +696,7 @@ impl<'a> Builder<'a> {
                 min_len: NEVER,
                 variable: false,
                 dot_protect: false,
+                wide: false,
                 any_seg: false,
             });
         }

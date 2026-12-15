@@ -35,18 +35,18 @@
 
 The language in brief:
 
-| Pattern                  | Matches                                                     | Section |
-| ------------------------ | ----------------------------------------------------------- | ------- |
-| `*`                      | any run of bytes inside one segment, the empty run included | §7.3    |
-| `?`                      | one byte inside a segment                                   | §7.2    |
-| `[abc]`, `[a-z]`, `[!a]` | one byte of a set, of a range, or outside a set             | §8      |
-| `{a,b}`                  | `a` or `b`                                                  | §10     |
-| `**` as a whole segment  | any number of segments                                      | §9      |
-| `/`                      | one separator                                               | §7.4    |
-| `\x`                     | the byte `x` itself                                         | §4.2    |
-| `!` at the start         | every path the rest of the pattern does not match           | §11     |
+| Pattern                  | Matches                                                          | Section |
+| ------------------------ | ---------------------------------------------------------------- | ------- |
+| `*`                      | any run of characters inside one segment, the empty run included | §7.3    |
+| `?`                      | one character inside a segment                                   | §7.2    |
+| `[abc]`, `[a-z]`, `[!a]` | one character of a set, of a range, or outside a set             | §8      |
+| `{a,b}`                  | `a` or `b`                                                       | §10     |
+| `**` as a whole segment  | any number of segments                                           | §9      |
+| `/`                      | one separator                                                    | §7.4    |
+| `\x`                     | the character `x` itself                                         | §4.2    |
+| `!` at the start         | every path the rest of the pattern does not match                | §11     |
 
-Every other byte matches itself.
+Every other character matches itself.
 
 ### 1.1 In scope
 
@@ -77,14 +77,18 @@ This document alone defines the dialect, and it follows no other tool. Appendix 
 
 ## 2. Model
 
-### 2.1 Bytes
+### 2.1 Bytes and characters
 
-Matching is defined over bytes.
+Patterns and paths are byte strings, and matching reads them as characters.
 
 - A pattern is a Unicode string, read as its UTF-8 bytes. A JS string that holds a lone surrogate has no UTF-8 form and is not a pattern: the JS package rejects it with a `TypeError`.
 - A path is any byte string. The Rust crate takes the bytes as they are. The JS package takes a string and reads it as UTF-8, with U+FFFD in place of each lone surrogate.
-- Only ASCII bytes have a meta meaning (§4.1). Every byte outside ASCII is literal.
-- Bytes are compared one for one, and every construct takes bytes, not characters (§14.3).
+- A path is read from its first byte as a sequence of *characters*. Where the bytes at a position start with the UTF-8 encoding of a Unicode scalar value, that encoding is one character. Otherwise the byte at the position is a character of its own.
+- A pattern is valid UTF-8, so each of its characters is one Unicode scalar value.
+- Only ASCII characters have a meta meaning (§4.1). Every character outside ASCII is literal.
+- Every construct takes whole characters, never a part of one (§14.3).
+
+Every byte string reads as characters in exactly one way. A valid UTF-8 path, the only kind the JS package matches, reads as its Unicode scalar values. A byte that is a character of its own occurs only in a path that is not valid UTF-8, which only the Rust crate takes.
 
 ### 2.2 Separators
 
@@ -109,7 +113,7 @@ A path is a sequence of segments joined by single separator bytes. A segment is 
 - Position `i` of a path is a *segment start* when `i = 0` or the byte before it is a separator.
 - A segment is *dot-led* when its first byte is `.`.
 
-A pattern is read as segments in the same way, between its `/` bytes, and a `/` in a brace branch is a pattern separator like any other. `*`, `?` and a class take bytes of one segment and never a separator. Only a pattern `/` and a globstar take one (§7.4, §9).
+A pattern is read as segments in the same way, between its `/` bytes, and a `/` in a brace branch is a pattern separator like any other. `*`, `?` and a class take characters of one segment and never a separator. Only a pattern `/` and a globstar take one (§7.4, §9).
 
 ### 2.4 The language of a pattern
 
@@ -123,16 +127,16 @@ So a match covers the whole path (§14.1). `L(P)` depends on the two options of 
 
 The language is built from the parts of the pattern.
 
-- The *constructs* are the literal byte, `?`, `*` and `/` (§7), the class (§8), the globstar (§9) and the brace (§10). Each denotes a set of byte strings.
+- The *constructs* are the literal character, `?`, `*` and `/` (§7), the class (§8), the globstar (§9) and the brace (§10). Each denotes a set of strings of characters.
 - A sequence of constructs denotes the concatenation of their languages. A globstar and the `/` after it count as one part (§9.2).
 - A leading `!` denotes the complement (§11).
-- The *wildcards* are `?`, `*`, the globstar and a negated class: the constructs that take a byte without naming it.
+- The *wildcards* are `?`, `*`, the globstar and a negated class: the constructs that take a character without naming it.
 
 Two rules apply across the whole pattern. Dot protection restricts what the wildcards take at a segment start (§12). Case folding lets a letter match in either case (§13).
 
 The formal statements of this document use this notation.
 
-- Σ is the set of bytes `0..255`. Σ* is the set of finite byte strings, Σ⁺ the set of non-empty ones, and ε the empty string.
+- Σ is the set of characters (§2.1). Σ* is the set of finite strings of characters, Σ⁺ the set of non-empty ones, and ε the empty string. A path belongs to a language when its characters form one of its strings.
 - `u · v` is the concatenation of `u` and `v`.
 - `L(P) ⊆ Σ*` is the language of `P`, and `Seps ⊆ Σ` is the separator set (§2.2).
 
@@ -184,19 +188,19 @@ The meta bytes are `* ? \ [ ] { } ,` anywhere, and `!` at the start of the patte
 - `/` is the separator (§2.2). It is not a meta byte and has no literal form (§4.2).
 - `(`, `)`, `|`, `@` and `+` have no meaning, so `file(1).txt` is literal (§1.2).
 
-Inside a class the bytes have the roles of §8.3 instead. There `*`, `?`, `{`, `}` and `,` are plain members.
+Inside a class the characters have the roles of §8.3 instead. There `*`, `?`, `{`, `}` and `,` are plain members.
 
 ### 4.2 The escape `\`
 
-`\` is the escape everywhere in a pattern, inside classes and braces too. Its meaning depends on the byte after it.
+`\` is the escape everywhere in a pattern, inside classes and braces too. Its meaning depends on the character after it.
 
-| Next byte              | Result                                                                   |
-| ---------------------- | ------------------------------------------------------------------------ |
-| `/`                    | the error `EscapedSeparator`; inside a class, `UnterminatedClass` (§8.2) |
-| none: the pattern ends | the error `TrailingBackslash`                                            |
-| any other byte `X`     | the literal byte `X`                                                     |
+| Next character          | Result                                                                   |
+| ----------------------- | ------------------------------------------------------------------------ |
+| `/`                     | the error `EscapedSeparator`; inside a class, `UnterminatedClass` (§8.2) |
+| none: the pattern ends  | the error `TrailingBackslash`                                            |
+| any other character `X` | the literal character `X`                                                |
 
-`\X` is literal whether `X` is a meta byte or not: `\*` matches `*`, and `\a` is the same as `a`. `\\` is a literal `\`. On Windows that byte is a separator in a path, so there `\\` matches nothing (§7.1).
+`\X` is literal whether `X` is a meta byte or not: `\*` matches `*`, and `\a` is the same as `a`. `\\` is a literal `\`. On Windows that character is a separator in a path, so there `\\` matches nothing (§7.1).
 
 *Remark.* No file name on any platform contains a `/`, so an escaped separator could never match. Reporting it is more useful than a pattern that matches nothing.
 
@@ -237,19 +241,19 @@ A pattern longer than 65,536 bytes is the error `TooLong` (§6.1). The length is
 
 ```bnf
 Pattern   ::= "!"* Body                     ; the parity of the "!" run decides (§4.3)
-Body      ::= Sequence                      ; at least one byte (§6.1, Empty)
+Body      ::= Sequence                      ; at least one character (§6.1, Empty)
 Sequence  ::= Item*
 Item      ::= Literal | Escaped | "/" | "?" | Star | Globstar | Class | Brace
 
-Literal   ::= any byte with no meta role where it stands (§4.1)
-Escaped   ::= "\" Byte                      ; the literal Byte; Byte is not "/" (§4.2)
+Literal   ::= any character with no meta role where it stands (§4.1)
+Escaped   ::= "\" Char                      ; the literal Char; Char is not "/" (§4.2)
 Star      ::= "*"+                          ; every run of stars but a Globstar (§7.3)
 Globstar  ::= "**"                          ; exactly two stars that own a segment (§9.1)
 
 Class     ::= "[" ("!" | "^")? Member+ "]"  ; a "]" in first position is a Member (§8.5)
-Member    ::= Bound "-" Bound | Bound       ; a range, or one byte (§8.3)
-Bound     ::= ClassByte | "\" Byte          ; neither byte is "/" (§8.2)
-ClassByte ::= any byte but "\" and "/"; "]" only in first position
+Member    ::= Bound "-" Bound | Bound       ; a range, or one character (§8.3)
+Bound     ::= ClassChar | "\" Char          ; neither character is "/" (§8.2)
+ClassChar ::= any character but "\" and "/"; "]" only in first position
 
 Brace     ::= "{" Sequence ("," Sequence)+ "}"
                                             ; a branch may be empty (§10.3);
@@ -285,7 +289,7 @@ Compilation rejects exactly the inputs below. A pattern either compiles or raise
 | `TooLong`             | a pattern of 65,537 bytes | §4.5                                                           |
 | `UnterminatedClass`   | `[abc`, `[]`, `[a/b]`     | a `[` with no closing `]` before its segment ends (§8.2, §8.5) |
 | `UnterminatedBrace`   | `{a,b`                    | a `{` with no closing `}` (§4.1)                               |
-| `TrailingBackslash`   | `foo\`                    | a `\` with no byte after it (§4.2)                             |
+| `TrailingBackslash`   | `foo\`                    | a `\` with no character after it (§4.2)                        |
 | `EscapedSeparator`    | `a\/b`                    | §4.2                                                           |
 | `InvalidRange`        | `[z-a]`                   | a range whose end is below its start (§8.1)                    |
 | `BraceNestingTooDeep` | 33 nested `{`             | §6.2                                                           |
@@ -329,17 +333,17 @@ A union compiles its members in the order given, and the first error ends the co
 
 ### 7.1 Literal
 
-A literal byte matches that byte, once. Under `case_insensitive` a letter also matches its other case (§13).
+A literal character matches that character, once. Under `case_insensitive` a letter also matches its other case (§13).
 
-A literal that is a separator byte of the platform matches nothing, because only a pattern `/` (§7.4) and a globstar (§9) take a separator. The one such byte is `\` on Windows (§2.2).
+A literal that is a separator of the platform matches nothing, because only a pattern `/` (§7.4) and a globstar (§9) take a separator. The one such character is `\` on Windows (§2.2).
 
 ### 7.2 `?`
 
-`?` matches exactly one byte that is not in `Seps`. It does not match the empty string, and it takes one byte, not one character (§14.3).
+`?` matches exactly one character that is not in `Seps`, whatever its length in bytes (§14.3). It does not match the empty string.
 
 ### 7.3 `*`
 
-`*` matches zero or more bytes that are not in `Seps`.
+`*` matches zero or more characters that are not in `Seps`.
 
 - It matches the empty string: `foo*bar` matches `foobar`.
 - It never crosses a separator: `src/*` does not match `src/a/b`.
@@ -356,42 +360,42 @@ A run of separators is accepted only where a globstar takes it (§9.5).
 
 ## 8. Character Classes
 
-A class is one construct. It takes one byte, chosen from a set.
+A class is one construct. It takes one character, chosen from a set.
 
 ### 8.1 Forms
 
-| Form       | Matches                                 |
-| ---------- | --------------------------------------- |
-| `[abc]`    | `a`, `b` or `c`                         |
-| `[a-z]`    | any byte from `a` to `z`, both included |
-| `[abc0-9]` | a listed byte or a byte of the range    |
-| `[!abc]`   | any byte but `a`, `b` and `c`           |
-| `[^abc]`   | the same as `[!abc]`                    |
+| Form       | Matches                                        |
+| ---------- | ---------------------------------------------- |
+| `[abc]`    | `a`, `b` or `c`                                |
+| `[a-z]`    | any character from `a` to `z`, both included   |
+| `[abc0-9]` | a listed character or a character of the range |
+| `[!abc]`   | any character but `a`, `b` and `c`             |
+| `[^abc]`   | the same as `[!abc]`                           |
 
-A range orders bytes by value. A range whose end is below its start, such as `[z-a]`, is the error `InvalidRange` (§6.1). The check compares the bytes as written under every option (§13).
+A range orders characters by code point. A range whose end is below its start, such as `[z-a]`, is the error `InvalidRange` (§6.1). The check compares the characters as written under every option (§13).
 
 ### 8.2 A class is segment-local
 
 A class closes inside the segment that holds it. A `/` met before the closing `]` ends the segment, and the pattern is the error `UnterminatedClass`. This holds for a `/` written plainly (`[/]`, `[a/b]`, `[^/]`) and for an escaped one (`[\/]`).
 
-A class never matches a separator byte of a path, whether it is negated or not. `[^abc]` does not match `/`, and neither does a range that spans `/`, such as `[.-0]`.
+A class never matches a separator of a path, whether it is negated or not. `[^abc]` does not match `/`, and neither does a range that spans `/`, such as `[.-0]`.
 
-On Windows the same holds for `\` (§2.2): `[^abc]` does not match `\`, and `[\\]` matches nothing. On other platforms `\` is an ordinary byte, and `[\\]` matches it.
+On Windows the same holds for `\` (§2.2): `[^abc]` does not match `\`, and `[\\]` matches nothing. On other platforms `\` is an ordinary character, and `[\\]` matches it.
 
-### 8.3 Bytes inside a class
+### 8.3 Characters inside a class
 
-A class is read from left to right. Each byte in it has one of these roles.
+A class is read from left to right. Each character in it has one of these roles.
 
-| Byte           | Role                            | Where                                                               |
-| -------------- | ------------------------------- | ------------------------------------------------------------------- |
-| `]`            | closes the class                | anywhere but the first position (§8.5)                              |
-| `!`, `^`       | negates the class               | directly after `[`                                                  |
-| `-`            | joins the two bounds of a range | after one bound and before another                                  |
-| `\`            | escape                          | anywhere: the next byte is a member as written (§4.2)               |
-| `/`            | not allowed                     | anywhere (§8.2)                                                     |
-| any other byte | member                          | `*`, `?`, `{`, `}`, `,`, `(`, `)`, `@` and `+` have no meaning here |
+| Character           | Role                            | Where                                                               |
+| ------------------- | ------------------------------- | ------------------------------------------------------------------- |
+| `]`                 | closes the class                | anywhere but the first position (§8.5)                              |
+| `!`, `^`            | negates the class               | directly after `[`                                                  |
+| `-`                 | joins the two bounds of a range | after one bound and before another                                  |
+| `\`                 | escape                          | anywhere: the next character is a member as written (§4.2)          |
+| `/`                 | not allowed                     | anywhere (§8.2)                                                     |
+| any other character | member                          | `*`, `?`, `{`, `}`, `,`, `(`, `)`, `@` and `+` have no meaning here |
 
-A *bound* is one byte of the class, plain or escaped. A member of the class is one bound, or a range of two bounds joined by `-`. A `-` that does not stand between two bounds is a bound itself: first in the class, last in it, or right after a range.
+A *bound* is one character of the class, plain or escaped. A member of the class is one bound, or a range of two bounds joined by `-`. A `-` that does not stand between two bounds is a bound itself: first in the class, last in it, or right after a range.
 
 | Pattern            | Matches                | Rule                                 |
 | ------------------ | ---------------------- | ------------------------------------ |
@@ -415,15 +419,22 @@ A positive class that holds `.`, such as `[.]` or `[.a]`, matches a leading `.` 
 
 A `]` directly after `[`, `[!` or `[^` is a member, not the closer.
 
-- `[]]` matches `]`, `[!]]` matches any byte but `]`, and `[]-]` matches `]` or `-`.
+- `[]]` matches `]`, `[!]]` matches any character but `]`, and `[]-]` matches `]` or `-`.
 - A first `]` can start a range. `[]-a]` is the range from `]` to `a`, which also holds `^`, `_` and `` ` ``.
 - `[]`, `[!]` and `[^]` are `UnterminatedClass`: the `]` is a member, and no closer follows.
 
-### 8.6 A class takes one byte
+### 8.6 A class takes one character
 
-A class matches one byte, like every construct (§14.3). A non-ASCII character in a class stands for the bytes of its UTF-8 form, each a member of its own. A range with such a character at one end is a range between bytes.
+A class matches one character (§2.1), whatever its length in bytes. A character outside ASCII is a member like any other, and a range compares code points.
 
-So `[é]` lists the two bytes 0xC3 and 0xA9, and it never matches `é`, which is two bytes long. One of several characters is matched with a brace, as in `{é,è}`.
+| Pattern    | Path | Match |
+| ---------- | ---- | ----- |
+| `[é]`      | `é`  | yes   |
+| `[一-龥]`  | `汉` | yes   |
+| `[!a]`     | `汉` | yes   |
+| `[!a][!a]` | `汉` | no    |
+
+A byte of a path that is a character of its own (§2.1) is never a member, so a positive class does not take it, and a negated class does.
 
 ### 8.7 POSIX classes
 
@@ -451,7 +462,7 @@ A `**` in or beside a brace is judged the same way on each expansion of the patt
 
 ### 9.2 Language
 
-A globstar that ends the pattern matches any byte string, separators and the empty string included. A globstar followed by `/` forms one unit with that `/`. The unit matches zero or more whole segments, each with the separator after it.
+A globstar that ends the pattern matches any string, separators and the empty string included. A globstar followed by `/` forms one unit with that `/`. The unit matches zero or more whole segments, each with the separator after it.
 
 ```
 L(**)   = Σ*
@@ -627,7 +638,7 @@ So a dot-led segment of a path matches only a pattern segment that begins by nam
 
 A brace is judged on each expansion (§10.1). `{*,.}a` matches `.a` through its expansion `.a`, and `*{.a,b}` does not match `.a`.
 
-Under `dot = true` no position is protected. The wildcards take a leading `.` like any byte, also in the names `.` and `..` (§3.1).
+Under `dot = true` no position is protected. The wildcards take a leading `.` like any character, also in the names `.` and `..` (§3.1).
 
 ## 13. Case Folding
 
@@ -635,11 +646,11 @@ Under `case_insensitive` (§3.2), an ASCII letter of the pattern matches the sam
 
 - A literal letter matches both cases: `*.ts` matches `MAIN.TS`.
 - A class takes a letter when it holds the letter in either case: `[A-Z]` matches `a`. A negated class takes a letter only when it holds neither case: `[!a]` does not match `A`.
-- Every other byte matches as it does without the option.
+- Every other character matches as it does without the option.
 
-Case folding is a rule of matching, not of syntax. Parsing does not depend on the option (§3), so every validity check compares bytes as written. `[a-A]` is `InvalidRange` under `case_insensitive` too, and an error describes the pattern as written.
+Case folding is a rule of matching, not of syntax. Parsing does not depend on the option (§3), so every validity check compares characters as written. `[a-A]` is `InvalidRange` under `case_insensitive` too, and an error describes the pattern as written.
 
-Folding covers the ASCII letters only (§14.3). Bytes outside ASCII compare as they are, so `café.txt` matches `CAFé.txt` and not `CAFÉ.txt`.
+Folding covers the ASCII letters only (§14.3). Characters outside ASCII compare as they are, so `café.txt` matches `CAFé.txt` and not `CAFÉ.txt`.
 
 *Remark.* A caller who needs Unicode folding normalizes pattern and path first, for instance to NFKC and lower case.
 
@@ -656,15 +667,23 @@ The matcher recognizes the bytes of `Seps` in a path (§2.2) and leaves the path
 1. rewrite `\` to `/`: a separator byte is recognized, never replaced;
 2. merge `//` in a pattern: each `/` takes its own separator;
 3. merge `//` in a path: only a globstar takes a run;
-4. resolve `.` or `..`: they are matched as bytes;
+4. resolve `.` or `..`: they are matched as written;
 5. resolve symbolic links: that is a walker's task.
 
-### 14.3 Bytes, not characters
+### 14.3 Characters, not bytes
 
-Matching goes byte by byte (§2.1), and no construct knows of characters.
+`?` and a class take one character (§2.1), whatever its length in bytes. `*` and a globstar take whole characters too, so no construct ends inside a character.
 
-- `?` takes one byte, so a character of three bytes is matched by `???`.
-- A class takes one byte (§8.6).
+| Pattern   | Path                     | Match |
+| --------- | ------------------------ | ----- |
+| `?.txt`   | `汉.txt`                 | yes   |
+| `???.txt` | `汉.txt`                 | no    |
+| `?.txt`   | `😀.txt`                 | yes   |
+| `*??`     | `汉`                     | no    |
+| `a?b`     | the bytes `a`, 0xFF, `b` | yes   |
+| `a[!x]b`  | the bytes `a`, 0xFF, `b` | yes   |
+
+- A character is one code point, which is not always what a reader sees as one letter. `é` written as `e` and U+0301 is two characters.
 - Case folding touches ASCII letters only (§13).
 
 ### 14.4 Platforms
@@ -764,7 +783,7 @@ A negated pattern returns `DescendAndMatch` when `d` matches it and `Descend` ot
 ```
 all_below(P, d)  :=  for every s in R:  (d = "" ? s : d · "/" · s) ∈ L(P)
 R                :=  seg ( "/" seg )*        ; one or more segments
-seg              :=  one or more non-separator bytes
+seg              :=  one or more non-separator characters
 ```
 
 Whether `d` itself matches plays no part.
@@ -783,7 +802,7 @@ Under `dot = true` the flag is set when the ways in which `d` can match the star
 Each construct is judged by itself. A subtree that only several constructs cover together may therefore get no covering result:
 
 - Coverage through classes: `/p/dist/**/{a*,[!a]*}` takes every name, as one that starts with `a` or one that does not. It receives `Descend` at `/p/dist`.
-- Coverage by length across branches: `{**/?,**/??*}` takes every name, as a name of one byte or a longer one. It receives `DescendAndMatch` at `a`, while `**/{?,??*}`, which is one construct, receives `DescendAllAndMatch` there.
+- Coverage by length across branches: `{**/?,**/??*}` takes every name, as a name of one character or a longer one. It receives `DescendAndMatch` at `a`, while `**/{?,??*}`, which is one construct, receives `DescendAllAndMatch` there.
 
 A union is judged as the brace of its members, so `["**/?", "**/??*"]` receives `DescendAndMatch` at `a` too.
 
@@ -872,7 +891,7 @@ In the JS package a union may hold negated members (§16.1). With one or more of
 
 The set is sound: every path in `L(P)` is one of its members, or starts with one of them and a separator. The empty prefix `""` stands for every path.
 
-A segment of a pattern is *literal* when it holds literal bytes alone (§7.1): no `?`, `*`, class or globstar. The set is built from the expansions of `P` (§10.1) in four steps.
+A segment of a pattern is *literal* when it holds literal characters alone (§7.1): no `?`, `*`, class or globstar. The set is built from the expansions of `P` (§10.1) in four steps.
 
 1. Each expansion gives one prefix: its text before its first segment that is not literal, with each escape resolved (§4.2). An expansion whose segments are all literal is a prefix as a whole.
 2. The separators a prefix ends in are dropped.
@@ -895,7 +914,7 @@ A segment of a pattern is *literal* when it holds literal bytes alone (§7.1): n
 - A negated pattern has the one prefix `""`, since its matches may lie anywhere. So does a JS union that holds a negated member (§16.1).
 - The prefixes of a union are those of all its members' expansions, taken together through steps 3 and 4.
 - A prefix is spelled as the pattern is. It keeps the pattern's case, while a case-insensitive match may differ in case (§13). It has `/` for every separator, while on Windows a matching path may hold `\` (§14.4).
-- On Windows an escaped `\` matches nothing (§7.1). An expansion that has one among the literal bytes it begins with gives no prefix, and a pattern whose expansions all do has an empty set. One after a wildcard or a class is not looked for: `src/*\\x` gives `"src"`, which is still sound.
+- On Windows an escaped `\` matches nothing (§7.1). An expansion that has one among the literal characters it begins with gives no prefix, and a pattern whose expansions all do has an empty set. One after a wildcard or a class is not looked for: `src/*\\x` gives `"src"`, which is still sound.
 - The set is built within the bound on memory of §6.2. A pattern with too many expansions to list gives shorter prefixes instead, down to the one that ends before its first brace. A shorter prefix is still sound.
 - `split_prefix` cuts the pattern text instead, at one head and without expanding braces (§19).
 
@@ -907,7 +926,7 @@ A segment of a pattern is *literal* when it holds literal bytes alone (§7.1): n
 - On Windows a `\` of a path is a separator (§2.2), so each `\` of `s` is written `/` instead.
 - Every other byte is copied, `/` included.
 
-Each byte of `s` that is not a separator becomes a literal (§7.1), and each separator a `/` (§7.4). So for every non-empty `s`:
+Each character of `s` that is not a separator becomes a literal (§7.1), and each separator a `/` (§7.4). So for every non-empty `s`:
 
 ```
 L(escape(s)) = { s }
@@ -984,6 +1003,7 @@ The cut keeps the reading of every construct. A `**` that begins `rest` stands a
 | `[/]` inside a class (§8.2)                  | parse error                         | literal             | partly (`/` or the literal text)   | never matches                  | never matches                     | never matches                  | partly (`Match`: `/`; `Glob`: error)           |
 | First `]` is a member (§8.5)                 | yes                                 | yes                 | yes                                | yes                            | yes                               | yes                            | no (error)                                     |
 | `[!a]` same as `[^a]`                        | yes (both negate)                   | yes                 | no (only `[^a]`; yes with `posix`) | yes                            | yes                               | yes                            | yes                                            |
+| `?` and a class take                         | one character                       | one character       | one UTF-16 code unit               | one byte                       | one UTF-16 code unit              | one byte                       | one character                                  |
 | Brace ranges `{1..10}`                       | no                                  | yes                 | yes                                | no                             | yes                               | no                             | no                                             |
 | Brace nesting                                | ≤ 32                                | yes                 | yes                                | ≤ 100                          | yes                               | ≤ 10                           | yes                                            |
 | Leading-`!` negation                         | yes                                 | n/a                 | yes                                | no (literal)                   | yes (an ignore pattern)           | yes                            | no (literal)                                   |
@@ -1003,13 +1023,14 @@ Versions compared: Bash 5.2.37, picomatch 4.0.7, globset 0.4.22 (with `literal_s
 
 | Term                   | Meaning                                                                                                          |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Pattern                | The glob string, read as UTF-8 bytes (§2.1).                                                                     |
+| Pattern                | The glob string, read as UTF-8 (§2.1).                                                                           |
 | Path                   | The byte string being matched (§2.1).                                                                            |
+| Character              | In a path, the UTF-8 encoding of one Unicode scalar value, or a byte outside every such encoding (§2.1).         |
 | `Seps`                 | The set of separator bytes in a path (§2.2). `/` is always a member.                                             |
 | Segment                | A run of non-separator bytes between separators; a path is segments joined by single separators (§2.3).          |
 | Segment start          | Position 0, or a position right after a separator (§2.3).                                                        |
 | `L(P)`                 | The set of paths a pattern denotes under the options in force (§2.4).                                            |
-| Construct              | A literal byte, `?`, `*`, `/`, a class, a globstar or a brace (§2.4).                                            |
+| Construct              | A literal character, `?`, `*`, `/`, a class, a globstar or a brace (§2.4).                                       |
 | Wildcard               | `?`, `*`, the globstar and a negated class: the constructs dot protection restricts (§2.4, §12).                 |
 | Body                   | The pattern without its leading `!` run (§4.3).                                                                  |
 | Globstar               | A `**` that owns a whole segment (§9.1). Any other `**` is a star.                                               |

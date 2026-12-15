@@ -57,10 +57,10 @@ fn ast_dump(node: &Node, out: &mut String) {
                 if i != 0 {
                     out.push(',');
                 }
-                bytes(out, &[lo]);
+                bytes(out, lo.encode_utf8(&mut [0; 4]).as_bytes());
                 if hi != lo {
                     out.push('-');
-                    bytes(out, &[hi]);
+                    bytes(out, hi.encode_utf8(&mut [0; 4]).as_bytes());
                 }
             }
             out.push(')');

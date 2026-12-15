@@ -257,10 +257,10 @@ impl<'a> Parser<'a> {
             }
             first = false;
             let range_at = self.pos;
-            let low = self.parse_class_byte(start_pos)?;
+            let low = self.parse_class_char(start_pos)?;
             if self.peek() == Some(b'-') && self.input.get(self.pos + 1) != Some(&b']') {
                 self.pos += 1;
-                let high = self.parse_class_byte(start_pos)?;
+                let high = self.parse_class_char(start_pos)?;
                 if high < low {
                     return Err(GlobError::InvalidRange {
                         at: range_at,
@@ -275,22 +275,38 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_class_byte(&mut self, class_start: usize) -> Result<u8, GlobError> {
+    fn parse_class_char(&mut self, class_start: usize) -> Result<char, GlobError> {
         let b = self
             .peek()
             .ok_or(GlobError::UnterminatedClass { at: class_start })?;
-        self.pos += 1;
-        let resolved = if b == b'\\' {
-            let next = self.peek().ok_or(GlobError::TrailingBackslash)?;
+        if b == b'\\' {
             self.pos += 1;
-            next
+        }
+        let resolved = self.next_char().ok_or(if b == b'\\' {
+            GlobError::TrailingBackslash
         } else {
-            b
-        };
-        if resolved == b'/' {
+            GlobError::UnterminatedClass { at: class_start }
+        })?;
+        if resolved == '/' {
             return Err(GlobError::UnterminatedClass { at: class_start });
         }
         Ok(resolved)
+    }
+
+    /// The character at `pos`, read from the pattern's UTF-8.
+    fn next_char(&mut self) -> Option<char> {
+        let n = match *self.input.get(self.pos)? {
+            0x00..=0x7f => 1,
+            0xc0..=0xdf => 2,
+            0xe0..=0xef => 3,
+            _ => 4,
+        };
+        let c = std::str::from_utf8(self.input.get(self.pos..self.pos + n)?)
+            .ok()?
+            .chars()
+            .next()?;
+        self.pos += n;
+        Some(c)
     }
 
     fn parse_brace(&mut self, depth: usize) -> Result<Vec<Node>, GlobError> {

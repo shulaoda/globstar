@@ -160,23 +160,30 @@ impl ByteSketch {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(super) struct ByteSet {
-    pub(super) bits: [u64; 4],
+/// A class (GLOB_SPEC §8): in `bits` the ASCII characters it takes, with
+/// the negation and the separators applied; in `wide` its members past
+/// ASCII, as sorted code point ranges before the negation.
+#[derive(Debug, Clone, Default)]
+pub(super) struct CharSet {
+    bits: [u64; 2],
+    wide: Box<[(u32, u32)]>,
     pub(super) negated: bool,
 }
 
-impl ByteSet {
+impl CharSet {
     pub(super) fn of(cls: &CharClass, ci: bool) -> Self {
-        let mut set = ByteSet {
-            bits: [0; 4],
+        let mut set = CharSet {
             negated: cls.negated,
+            ..CharSet::default()
         };
+        let mut wide: Vec<(u32, u32)> = Vec::new();
         for &(lo, hi) in &cls.ranges {
-            for w in lo >> 6..=hi >> 6 {
-                let from = if w == lo >> 6 { lo & 63 } else { 0 };
-                let to = if w == hi >> 6 { hi & 63 } else { 63 };
-                set.bits[usize::from(w)] |= (u64::MAX >> (63 - (to - from))) << from;
+            let (lo, hi) = (u32::from(lo), u32::from(hi));
+            for c in lo..=hi.min(0x7f) {
+                set.add(c as u8);
+            }
+            if hi >= 0x80 {
+                wide.push((lo.max(0x80), hi));
             }
         }
         if ci {
@@ -195,6 +202,15 @@ impl ByteSet {
                 set.bits[usize::from(b >> 6)] &= !(1 << (b & 63));
             }
         }
+        wide.sort_unstable();
+        wide.dedup_by(|next, last| {
+            let joins = next.0 <= last.1 + 1;
+            if joins {
+                last.1 = last.1.max(next.1);
+            }
+            joins
+        });
+        set.wide = wide.into_boxed_slice();
         set
     }
 
@@ -202,15 +218,32 @@ impl ByteSet {
         self.bits[usize::from(b >> 6)] |= 1 << (b & 63);
     }
 
+    /// Whether it takes the byte `b`, which only an ASCII one can be.
     #[inline]
     pub(super) fn has(&self, b: u8) -> bool {
-        self.bits[usize::from(b >> 6)] >> (b & 63) & 1 != 0
+        b < 0x80 && self.bits[usize::from(b >> 6)] >> (b & 63) & 1 != 0
+    }
+
+    /// Whether it takes the character `c`: a code point, or `LONE`.
+    pub(super) fn takes(&self, c: u32) -> bool {
+        if c < 0x80 {
+            return self.has(c as u8);
+        }
+        let k = self.wide.partition_point(|&(_, hi)| hi < c);
+        self.wide.get(k).is_some_and(|&(lo, _)| lo <= c) != self.negated
+    }
+
+    /// Whether it takes a character past ASCII, which can be longer than a
+    /// byte.
+    pub(super) fn is_wide(&self) -> bool {
+        self.negated || !self.wide.is_empty()
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.bits == [0; 4]
+        self.bits == [0; 2] && !self.is_wide()
     }
 
+    /// The ASCII characters it takes.
     pub(super) fn iter(&self) -> impl Iterator<Item = u8> + '_ {
         self.bits.iter().enumerate().flat_map(|(w, &word)| {
             std::iter::successors((word != 0).then_some(word), |&left| {
@@ -224,16 +257,26 @@ impl ByteSet {
 
 #[cfg(test)]
 mod tests {
-    use super::ByteSet;
-    use crate::engine::bytes::is_sep;
+    use super::CharSet;
+    use crate::engine::bytes::{LONE, is_sep};
     use crate::parse::ast::{CharClass, Node};
 
-    fn class_takes(cls: &CharClass, b: u8) -> bool {
-        !is_sep(b) && (cls.ranges.iter().any(|&(lo, hi)| lo <= b && b <= hi) ^ cls.negated)
+    fn class_takes(cls: &CharClass, c: u32) -> bool {
+        if c < 0x80 && is_sep(c as u8) {
+            return false;
+        }
+        let member = cls
+            .ranges
+            .iter()
+            .any(|&(lo, hi)| u32::from(lo) <= c && c <= u32::from(hi));
+        member != cls.negated
     }
 
     #[test]
-    fn a_byte_set_takes_what_its_class_does() {
+    fn a_char_set_takes_what_its_class_does() {
+        let wide = [
+            0x80, 0xe8, 0xe9, 0xea, 0xff, 0x100, 0x4e00, 0x6c49, 0x9fa5, 0x1f600, LONE,
+        ];
         for pattern in [
             "[a]",
             "[!a]",
@@ -252,18 +295,18 @@ mod tests {
             "[a-cb-dz]",
             "[!\u{e9}]",
             "[\u{e9}-\u{ff}]",
+            "[a-\u{e9}]",
+            "[\u{4e00}-\u{9fa5}\u{e9}]",
+            "[!\u{6c49}\u{1f600}x]",
+            "[\u{ff}\u{e9}-\u{100}]",
         ] {
             let ast = crate::parse::parse(pattern.as_bytes()).unwrap();
             let Node::Class(cls) = &ast.body else {
                 panic!("{pattern} is not one class: {:?}", ast.body);
             };
-            let set = ByteSet::of(cls, false);
-            for b in 0..=255u8 {
-                assert_eq!(
-                    set.has(b),
-                    class_takes(cls, b),
-                    "{pattern} at byte {b:#04x}"
-                );
+            let set = CharSet::of(cls, false);
+            for c in (0..0x80).chain(wide) {
+                assert_eq!(set.takes(c), class_takes(cls, c), "{pattern} at {c:#x}");
             }
         }
     }

@@ -31,8 +31,9 @@
 //! # Ok::<(), globstar::GlobError>(())
 //! ```
 //!
-//! Patterns are `&str` (their UTF-8 bytes are what match); paths are
-//! arbitrary `&[u8]`, so non-UTF-8 file names compare byte for byte.
+//! Patterns are `&str`; paths are arbitrary `&[u8]`, so file names that
+//! are not UTF-8 match too. A `?` or a class takes one character: a UTF-8
+//! code point, or a byte outside UTF-8 on its own.
 //!
 //! The supported API is the items at the crate root and the `error`
 //! module; the `#[doc(hidden)]` modules are internal and may change
