@@ -38,8 +38,6 @@ The matcher says whether a path matches, not which pattern matched it. A pattern
 
 ## `!` in a list {#in-a-list}
 
-A `!` pattern means something different in a walker and in the matcher.
-
 **In a walker**, a `!` pattern leaves files out, as in most glob tools:
 
 ```js
@@ -49,15 +47,7 @@ import { glob } from "@globstar/walk";
 await glob(["src/**", "!**/*.test.ts"]);
 ```
 
-**In the matcher**, a list is always "any of these", and a `!` pattern on its own matches everything except what it names. So in a list it adds paths instead of taking them away:
-
-| Patterns                 | Path            | `compileMatcher` | `glob` |
-| ------------------------ | --------------- | :--------------: | :----: |
-| `src/**` `!**/*.test.ts` | `src/a.ts`      |        ✓         |   ✓    |
-| `src/**` `!**/*.test.ts` | `src/a.test.ts` |        ✓         |   ✗    |
-| `src/**` `!**/*.test.ts` | `lib/b.js`      |        ✓         |   ✗    |
-
-In JavaScript, `compileMatcher(["src/**", "!**/*.test.ts"])` matches `src/a.test.ts` because `src/**` matches it, and `lib/b.js` because `!**/*.test.ts` matches it. That is almost never what you want, so Rust refuses a negated pattern in a list: `Glob::union` returns the error `NegatedInUnion`.
+**In the matcher**, a list cannot hold a `!` pattern. `compileMatcher(["src/**", "!**/*.test.ts"])` throws the error `NegatedInUnion`, and so does `Glob::union` in Rust. A list means "any of these", and a `!` pattern on its own matches everything except what it names, so in a list it would add paths instead of taking them away. A single pattern can still start with `!`: `compileMatcher("!**/*.test.ts")` matches every path that is not a test file.
 
 To leave paths out with the matcher, compile two matchers and combine them:
 

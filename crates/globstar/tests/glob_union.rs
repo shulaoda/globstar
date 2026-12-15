@@ -321,8 +321,8 @@ fn deep_members_apart_in_one_literal_merge() {
     assert!(!union.is_match(format!("{prefix}n200/x.log").as_bytes()));
 }
 
-// Unlike the JS factory, a union is a pure OR of positive patterns. The
-// index counts every member given, a repeat too.
+// A union is a pure OR of positive patterns. The index counts every
+// member given, a repeat too.
 #[test]
 fn negated_members_are_rejected() {
     for (members, index) in [

@@ -11,7 +11,7 @@ export class GlobError extends Error {
 
   toJSON() {
     const out = { name: this.name, kind: this.kind, message: this.message };
-    for (const key of ["at", "len", "max", "low", "high", "index"]) {
+    for (const key of ["at", "len", "max", "low", "high", "index", "pattern"]) {
       if (this[key] !== undefined) out[key] = this[key];
     }
     return out;
@@ -38,6 +38,8 @@ function formatMessage(kind, info) {
       return `invalid character class range \`${show(info.low)}-${show(info.high)}\` at byte ${info.at}: the end is below the start`;
     case "EmptyPatternSet":
       return "globstar requires at least one pattern";
+    case "NegatedInUnion":
+      return `negated pattern ${JSON.stringify(info.pattern)} at index ${info.index} is not allowed in a list: drop the \`!\` and keep the excludes in a list of their own`;
     default:
       return `unknown glob error: ${kind}`;
   }

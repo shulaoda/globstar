@@ -346,9 +346,7 @@ function propertyFailure(c) {
 // on one with no letter, and under it a letter's case changes nothing
 // (§13); the root is never pruned, a child of a pruned directory neither
 // matches nor is covered, and a child of a covered one matches (§15.2); a
-// negated pattern, or any under `dot=false`, never covers (§15.4, §15.5);
-// in JS a union with a negated member answers as its members together
-// (§16.1).
+// negated pattern, or any under `dot=false`, never covers (§15.4, §15.5).
 function ruleFailure(c) {
   if (c.cmd === "s") return null;
   const opts = { dot: c.dot, caseInsensitive: c.ci };
@@ -417,15 +415,6 @@ function ruleFailure(c) {
         (rest === null ? p === s.prefix : rest.match(p.slice(s.prefix.length)));
       if (!c.ci && !WINDOWS && inBody !== (hit !== s.negated)) return `${said}: not the body${at}`;
     }
-  }
-  if (Array.isArray(target) && target.length > 1 && target.length <= 12) {
-    const members = [`!${target[0]}`, ...target.slice(1)];
-    const union = compile(members);
-    const each = members.map((x) => compile(x));
-    if (union === null || each.includes(null)) return null;
-    const p = paths.find((p) => union.match(p) !== each.some((x) => x.match(p)));
-    if (p !== undefined)
-      return `a union with a negated member is not its members on ${JSON.stringify(p)}`;
   }
   return null;
 }
@@ -726,8 +715,6 @@ function makeGen(seed) {
     return { cmd: pick(["u", "un", "ud"]), dot, ci, input: listPath(patterns), patterns };
   };
 
-  // Union members are stripped of `!`: Rust rejects a negated member and
-  // JS accepts it, so raw equality cannot compare them.
   const gen = () => {
     if (MODE === "x" || (MODE === "all" && chance(0.02))) return stress();
     const cmd =
@@ -767,7 +754,8 @@ function makeGen(seed) {
       return { cmd, dot, ci, pat, input: chance(0.5) ? nearMiss(fill(stripBang(pat))) : input };
     }
     // One bad member fails the whole list, so in four lists of five a member
-    // is drawn again until it compiles alone.
+    // is drawn again until it compiles alone. One list in twenty gets a
+    // negated member, which fails it too (GLOB_SPEC §16.1).
     const k = randint(2, 10);
     const valid = chance(0.8);
     const patterns = [];
@@ -775,6 +763,10 @@ function makeGen(seed) {
       let p = stripBang(genPattern(6 * scale));
       while (valid && !compiles(p)) p = stripBang(genPattern(6 * scale));
       patterns.push(p);
+    }
+    if (chance(0.05)) {
+      const i = randint(0, k - 1);
+      patterns[i] = "!" + patterns[i];
     }
     return { cmd, dot, ci, input, patterns };
   };

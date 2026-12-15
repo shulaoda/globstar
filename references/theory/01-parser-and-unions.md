@@ -58,7 +58,7 @@ The two options, `dot` and `case_insensitive`, are parameters of the engine and 
 
 `Glob::union_with` parses each member in turn. A member given twice is parsed once (a set of the texts, kept only for a list of more than one). A member that does not parse raises `InMember { index, error }`, with the index counting every member given; a negated member raises `NegatedInUnion`. An empty list raises `EmptyPatternSet`; one member leaves its own body; several are factored by `union.rs::factor_branches` into one body, which the engine selection of §4 then treats as a pattern.
 
-The JS `compileMatcher` accepts negated members: the positive members are factored and compiled as one engine, and each negated member becomes an engine of its own. The matcher's `match` is true when the positive engine matches or some negated engine does not; `matchDir` with negated members reports the exact match, `may_match_below` as true, and the positive engine's `matches_all_below` (GLOB_SPEC §16.2); `staticPrefixes` is the empty prefix.
+The JS `compileMatcher` does the same with a list, and its errors carry the index themselves. A string is one pattern, and only there does a leading `!` invert the answer.
 
 ### 5.2 Factoring
 

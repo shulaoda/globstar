@@ -194,7 +194,6 @@ for (const line of prefixRows.split("\n")) {
   const got = prefixesOf(patterns.length === 1 ? patterns[0] : patterns);
   assert.deepEqual(got, cols.slice(at + 1), JSON.stringify(patterns));
 }
-assert.deepEqual(prefixesOf(["src/*.ts", "!x"]), [""]);
 assert.deepEqual(prefixesOf("Src/*.ts", { caseInsensitive: true }), ["Src"]);
 assert.equal(prefixesOf("{a,b}".repeat(8) + "/x").length, 256);
 assert.deepEqual(prefixesOf("{a,b}".repeat(16) + "/x"), [""]);

@@ -33,7 +33,7 @@ isSource("src/a.ts"); // true
 ["src/a.ts", "README.md"].filter(globstar("src/**")); // ["src/a.ts"]
 ```
 
-A list matches a path when any of its patterns does. [Several patterns](../guide/multi-pattern.md) explains what a `!` pattern does in a list. Throws a [`GlobError`](#globerror) when a pattern does not compile, and a `TypeError` when a pattern is not a string.
+A list matches a path when any of its patterns does, and a `!` pattern in a list is the error `NegatedInUnion` ([`!` in a list](../guide/multi-pattern.md#in-a-list)). Throws a [`GlobError`](#globerror) when a pattern does not compile, and a `TypeError` when a pattern is not a string.
 
 ### `compileMatcher(patterns, options?)`
 
@@ -147,6 +147,7 @@ Thrown when a pattern does not compile.
 | `low`     | `number` | `InvalidRange`: the first end of the range, as a code point                                                        |
 | `high`    | `number` | `InvalidRange`: the second end                                                                                     |
 | `index`   | `number` | an error in a list: which pattern, counting from 0                                                                 |
+| `pattern` | `string` | `NegatedInUnion`: the negated pattern                                                                              |
 
 ```js
 try {

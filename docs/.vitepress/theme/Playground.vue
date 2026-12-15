@@ -97,6 +97,7 @@ const MESSAGES: Record<GlobError["kind"], (e: GlobError) => string> = {
   BraceNestingTooDeep: (e) => `Braces are nested more than ${e.max} levels deep.`,
   InvalidRange: (e) =>
     `The range \`${String.fromCharCode(e.low!)}-${String.fromCharCode(e.high!)}\` runs backwards. Put the smaller end first.`,
+  NegatedInUnion: () => "A list of patterns cannot hold a `!` pattern.",
 };
 
 function charIndex(text: string, byte: number): number {

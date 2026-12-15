@@ -22,8 +22,7 @@ export function compileMatcher(patterns, options) {
   const given = isList ? [...patterns] : [patterns];
   if (given.length === 0) throw new GlobError("EmptyPatternSet");
 
-  const positiveAsts = [];
-  const negativeAsts = [];
+  const asts = [];
   const seen = given.length > 1 ? new Set() : null;
   for (let i = 0; i < given.length; i++) {
     const pattern = given[i];
@@ -38,13 +37,10 @@ export function compileMatcher(patterns, options) {
       if (isList && e instanceof GlobError) throw inMember(e, i);
       throw e;
     }
-    if (ast.isNegated) negativeAsts.push(ast);
-    else positiveAsts.push(ast);
+    if (isList && ast.isNegated) throw new GlobError("NegatedInUnion", { index: i, pattern });
+    asts.push(ast);
   }
-
-  const positiveEngine = positiveAsts.length > 0 ? buildEngine(positiveAsts, opts) : null;
-  const negativeEngines = negativeAsts.map((ast) => buildEngine([ast], opts));
-  return makeMatcher(positiveEngine, negativeEngines);
+  return makeMatcher(buildEngine(asts, opts), !isList && asts[0].isNegated);
 }
 
 function inMember(e, index) {
@@ -96,27 +92,23 @@ function requireStringInput(input) {
   }
 }
 
-function makeMatcher(positiveEngine, negativeEngines) {
-  const hasNegatives = negativeEngines.length > 0;
-
-  const match = (input) => {
-    requireStringInput(input);
-    if (positiveEngine !== null && positiveEngine.isMatch(input)) return true;
-    for (let i = 0; i < negativeEngines.length; i++) {
-      if (!negativeEngines[i].isMatch(input)) return true;
-    }
-    return false;
-  };
+function makeMatcher(engine, negated) {
+  const match = negated
+    ? (input) => {
+        requireStringInput(input);
+        return !engine.isMatch(input);
+      }
+    : (input) => {
+        requireStringInput(input);
+        return engine.isMatch(input);
+      };
 
   const matchDir = (input) => {
     requireStringInput(input);
-    if (!hasNegatives) return positiveEngine.matchDir(input);
-    const below = positiveEngine === null ? DirMatch.Descend : positiveEngine.matchDir(input);
-    return DirMatch.from(match(input), true, DirMatch.matchesAllBelow(below));
+    return negated ? DirMatch.from(match(input), true, false) : engine.matchDir(input);
   };
 
-  const staticPrefixes = () =>
-    hasNegatives ? [new Uint8Array(0)] : positiveEngine.staticPrefixes();
+  const staticPrefixes = () => (negated ? [new Uint8Array(0)] : engine.staticPrefixes());
 
   return { match, matchDir, staticPrefixes };
 }

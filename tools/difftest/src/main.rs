@@ -241,7 +241,9 @@ fn err_token(e: &GlobError) -> String {
         _ => String::new(),
     };
     let index = match e {
-        GlobError::InMember { index, .. } => format!("#{index}"),
+        GlobError::InMember { index, .. } | GlobError::NegatedInUnion { index, .. } => {
+            format!("#{index}")
+        }
         _ => String::new(),
     };
     format!("err:{kind}{at}{index}")

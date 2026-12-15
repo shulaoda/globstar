@@ -294,7 +294,7 @@ Compilation rejects exactly the inputs below. A pattern either compiles or raise
 | `InvalidRange`        | `[z-a]`                   | a range whose end is below its start (§8.1)                    |
 | `BraceNestingTooDeep` | 33 nested `{`             | §6.2                                                           |
 | `EmptyPatternSet`     | a union of no patterns    | §16.1                                                          |
-| `NegatedInUnion`      | a union member `!b`       | the Rust crate takes no negated member in a union (§16.1)      |
+| `NegatedInUnion`      | a union member `!b`       | a union takes no negated member (§16.1)                        |
 
 A stray `]`, `}`, `(` or `)` is not an error but a literal byte (§4.1). The spellings of §5.2 are not errors either.
 
@@ -772,7 +772,7 @@ Under `dot = true` every path below matches, and the three results are `DescendA
 
 ### 15.4 Negated patterns
 
-A negated pattern returns `DescendAndMatch` when `d` matches it and `Descend` otherwise. `matches` is exact (§15.2). `may_match_below` is always `true`, and `matches_all_below` never is, so a negated pattern returns no covering result. §16.2 states what a negated member does in a union.
+A negated pattern returns `DescendAndMatch` when `d` matches it and `Descend` otherwise. `matches` is exact (§15.2). `may_match_below` is always `true`, and `matches_all_below` never is, so a negated pattern returns no covering result.
 
 *Remark.* `!P` usually means "everything except `P`", and a consumer must visit the whole tree to find it.
 
@@ -860,10 +860,7 @@ L(union) = L(P₁) ∪ L(P₂) ∪ … ∪ L(Pₙ)        ; n ≥ 1
 - A union compiles whenever each of its members does. The limits of §6.2 apply to each member alone. An error that a member raises states which member it is (§6.3).
 - A member given twice changes nothing.
 
-The crate and the package treat a negated member differently.
-
-- The Rust crate rejects it with the error `NegatedInUnion`.
-- The JS package accepts it. The member contributes its complement to the disjunction, so `["src/**", "!**/*.test.ts"]` matches `lib/a.ts`, because the second member does. A negated member never subtracts from the other members.
+A member that compiles but is negated is the error `NegatedInUnion`. In a disjunction, `!P` would add every path outside `L(P)` instead of taking `L(P)` away, so `["src/**", "!**/*.test.ts"]` would match `lib/a.ts`.
 
 Selecting by one list and ignoring by another belongs to a walker (WALKER_SPEC §4).
 
@@ -878,12 +875,6 @@ all_below(union, d)  :=  all_below of L(union)        (§15.5)
 - A union is `Pruned` only where every member is.
 - All-below is a property of the union's language, not of one member. One member that covers suffices, and members that each cover a part cover together: `a/*` takes the children of `a` and `a/*/**` everything deeper, so their union is `DescendAll` at `a` under `dot = true`.
 - The limits on precision are those of §15.5, with the union read as the brace of its members.
-
-In the JS package a union may hold negated members (§16.1). With one or more of them:
-
-- `matches` is the union's own answer for `d`;
-- `may_match_below` is always `true`, so no result is `Pruned` or `Match`;
-- `matches_all_below` is decided by the positive members alone.
 
 ## 17. Static Prefixes
 
@@ -911,7 +902,7 @@ A segment of a pattern is *literal* when it holds literal characters alone (§7.
 | `{src,src/a}/*.rs`  | `"src"`                          |
 | `{src,lib}/main.rs` | `"lib/main.rs"`, `"src/main.rs"` |
 
-- A negated pattern has the one prefix `""`, since its matches may lie anywhere. So does a JS union that holds a negated member (§16.1).
+- A negated pattern has the one prefix `""`, since its matches may lie anywhere.
 - The prefixes of a union are those of all its members' expansions, taken together through steps 3 and 4.
 - A prefix is spelled as the pattern is. It keeps the pattern's case, while a case-insensitive match may differ in case (§13). It has `/` for every separator, while on Windows a matching path may hold `\` (§14.4).
 - On Windows an escaped `\` matches nothing (§7.1). An expansion that has one among the literal characters it begins with gives no prefix, and a pattern whose expansions all do has an empty set. One after a wildcard or a class is not looked for: `src/*\\x` gives `"src"`, which is still sound.

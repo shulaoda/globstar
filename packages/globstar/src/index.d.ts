@@ -14,13 +14,10 @@ export interface GlobstarOptions {
  * Compile one or more glob patterns into a path predicate (no
  * filesystem access — pure string matching).
  *
- * Multi-pattern combines via OR (a pattern given twice counts once);
- * each pattern's own `!`-prefix
- * negation applies independently — a negated member contributes its
- * COMPLEMENT to the union, it does not subtract from the other
- * members. `["src/**", "!*.test.ts"]` therefore matches (almost)
- * everything. Include/exclude filtering is the walker layer's job
- * (`@globstar/walk` auto-splits `!`-patterns into its ignore set).
+ * Multi-pattern combines via OR (a pattern given twice counts once),
+ * so a list cannot hold a `!` pattern. Include/exclude filtering is
+ * the walker layer's job (`@globstar/walk` auto-splits `!`-patterns
+ * into its ignore set).
  *
  * ```ts
  * const m = globstar("src/**");
@@ -37,7 +34,8 @@ export interface GlobstarOptions {
  * ```
  *
  * Throws a {@link GlobError} if any pattern fails to compile (a list
- * member's error carries its `index`), and a `TypeError` if a pattern
+ * member's error carries its `index`) or a list holds a negated pattern
+ * (`"NegatedInUnion"`), and a `TypeError` if a pattern
  * is not a string or holds a lone surrogate, or the options are not a
  * plain object of known boolean flags.
  */
@@ -115,10 +113,9 @@ export interface Matcher {
    * Directory-level verdict for walker pruning (see {@link DirMatch}).
    * Ask about a directory without a trailing separator (`src`, not
    * `src/`; `""` for the root). The verdict does not cover `src/`
-   * itself: `match("src/")` does. A negated member matches every directory
-   * outside its sublanguage and always lets the walk go on, so with one
-   * the verdict is never `PRUNED` or `MATCH`; the positive members still
-   * give the all-below bit. Throws a `TypeError` on non-string input.
+   * itself: `match("src/")` does. A negated pattern matches every directory
+   * outside its sublanguage and always lets the walk go on, so its
+   * verdict is `DESCEND` or `DESCEND_AND_MATCH`. Throws a `TypeError` on non-string input.
    */
   matchDir(input: string): DirMatchValue;
   /**
@@ -142,7 +139,8 @@ export interface Matcher {
  * predicate. `@globstar/walk` is built on this.
  *
  * Throws a {@link GlobError} if any pattern fails to compile (a list
- * member's error carries its `index`), and a `TypeError` if a pattern
+ * member's error carries its `index`) or a list holds a negated pattern
+ * (`"NegatedInUnion"`), and a `TypeError` if a pattern
  * is not a string or holds a lone surrogate, or the options are not a
  * plain object of known boolean flags.
  */
@@ -220,7 +218,8 @@ export class GlobError extends Error {
     | "EscapedSeparator"
     | "BraceNestingTooDeep"
     | "InvalidRange"
-    | "EmptyPatternSet";
+    | "EmptyPatternSet"
+    | "NegatedInUnion";
   /** Byte offset of the offending construct (kind-dependent; for "InvalidRange" the range's start). */
   readonly at?: number;
   /** Pattern length for "TooLong". */
@@ -235,6 +234,8 @@ export class GlobError extends Error {
    * counting every member given. Offsets count in that member.
    */
   readonly index?: number;
+  /** The negated member, for "NegatedInUnion". */
+  readonly pattern?: string;
   constructor(kind: GlobError["kind"], info?: Record<string, unknown>);
   /** The kind, the message and the set fields, for logging. */
   toJSON(): {
@@ -247,6 +248,7 @@ export class GlobError extends Error {
     low?: number;
     high?: number;
     index?: number;
+    pattern?: string;
   };
 }
 

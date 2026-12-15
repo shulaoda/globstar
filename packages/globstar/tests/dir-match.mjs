@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
-import { compileMatcher, DirMatch } from "../src/index.js";
+import { compileMatcher, DirMatch, GlobError } from "../src/index.js";
 
-for (const [d, matches] of [
-  ["lib", true],
-  ["src", true],
-  ["lib/a.test.ts", false],
-  ["src/a.test.ts", true],
-]) {
-  const m = compileMatcher(["src/**", "!**/*.test.ts"]);
-  assert.equal(DirMatch.matches(m.matchDir(d)), matches, d);
-  assert.equal(DirMatch.matches(m.matchDir(d)), m.match(d), d);
+{
+  const m = compileMatcher("!**/*.test.ts");
+  for (const [d, matches] of [
+    ["lib", true],
+    ["src/a.test.ts", false],
+  ]) {
+    assert.equal(DirMatch.matches(m.matchDir(d)), matches, d);
+    assert.equal(DirMatch.matches(m.matchDir(d)), m.match(d), d);
+  }
+  assert.ok(DirMatch.mayMatchBelow(m.matchDir("lib")));
+  assert.ok(!DirMatch.matchesAllBelow(m.matchDir("lib")));
 }
 
 for (const v of [0, 1, 2, 3, 4, 5]) {
@@ -21,14 +23,22 @@ for (const v of [0, 1, 2, 3, 4, 5]) {
 }
 assert.equal(DirMatch.from(false, false, true), DirMatch.DescendAll);
 
-{
-  const m = compileMatcher(["src/**", "!b"]);
-  assert.ok(m.match("lib/x.ts"));
-  assert.ok(DirMatch.mayMatchBelow(m.matchDir("lib")));
-  assert.ok(!DirMatch.matchesAllBelow(m.matchDir("lib")));
+for (const [patterns, kind, index] of [
+  [["src/**", "!**/*.test.ts"], "NegatedInUnion", 1],
+  [["!a"], "NegatedInUnion", 0],
+  [["a", "a", "!!b", "!c"], "NegatedInUnion", 3],
+  [["!a", "[b"], "NegatedInUnion", 0],
+  [["[b", "!a"], "UnterminatedClass", 0],
+]) {
+  assert.throws(
+    () => compileMatcher(patterns),
+    (e) => e instanceof GlobError && e.kind === kind && e.index === index,
+    JSON.stringify(patterns),
+  );
 }
+assert.throws(() => compileMatcher(["a", "!b"]), { pattern: "!b" });
 
-console.log("✓ matchDir with a negated member, and the DirMatch helpers");
+console.log("✓ a negated pattern, the DirMatch helpers, a list with a negated member");
 
 {
   const m = compileMatcher(Array.from({ length: 60 }, (_, i) => `k${i}{/,*x/y}`));
