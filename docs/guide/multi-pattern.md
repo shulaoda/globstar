@@ -47,7 +47,11 @@ import { glob } from "@globstar/walk";
 await glob(["src/**", "!**/*.test.ts"]);
 ```
 
-**In the matcher**, a list cannot hold a `!` pattern. `compileMatcher(["src/**", "!**/*.test.ts"])` throws the error `NegatedInUnion`, and so does `Glob::union` in Rust. A list means "any of these", and a `!` pattern on its own matches everything except what it names, so in a list it would add paths instead of taking them away. A single pattern can still start with `!`: `compileMatcher("!**/*.test.ts")` matches every path that is not a test file.
+**In the matcher**, a list cannot hold a `!` pattern. `compileMatcher(["src/**", "!**/*.test.ts"])` throws `NegatedInUnion`, and so does `Glob::union` in Rust.
+
+A list matches a path when any of its patterns does. `!**/*.test.ts` matches every path that is not a test file, so in this list it would add `lib/a.ts` instead of leaving the tests out.
+
+A single pattern can still start with `!`, as in `compileMatcher("!**/*.test.ts")`.
 
 To leave paths out with the matcher, compile two matchers and combine them:
 
@@ -86,7 +90,7 @@ The walkers do exactly this, and one thing more: a folder that `exclude` matches
 `matchDir` and `staticPrefixes` work on the whole list, not pattern by pattern.
 
 - A folder **may hold matches** when any pattern may match something inside it.
-- A folder is **covered** when the patterns together match everything inside it, even when no single pattern does. globstar can miss a cover, but it never reports a false one.
+- A folder is **covered** when every path inside it matches, by one pattern or several. globstar may miss a cover, but it never reports a wrong one.
 
 | Patterns            | Folder | Verdict      | Why                                       |
 | ------------------- | ------ | ------------ | ----------------------------------------- |
