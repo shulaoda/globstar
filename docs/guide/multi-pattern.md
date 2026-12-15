@@ -103,10 +103,8 @@ The walkers do exactly this, and one thing more: a folder that `exclude` matches
 
 ```js
 compileMatcher(["src/*.ts", "docs/*.md"]).staticPrefixes(); // ["docs", "src"]
-compileMatcher(["src/*.ts", "**/*.md"]).staticPrefixes(); // [""]
+compileMatcher(["src/*.ts", "**/*.md"]).staticPrefixes(); // [""]: the top folder, which holds src too
 ```
-
-The empty start `""` is the top folder: `**/*.md` can match anywhere.
 
 [Directory matching](./directory-matching.md) explains both.
 

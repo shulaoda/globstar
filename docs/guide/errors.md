@@ -30,9 +30,11 @@ match Glob::new("src/[a-z.ts") {
 
 :::
 
-In JavaScript, the error is a `GlobError`, `kind` names the problem, and `message` explains it in words: ``unterminated character class at byte 4: no `]` before a `/` or the end of the pattern``. In Rust, `GlobError` is an enum with one variant per kind, and `InMember` for a pattern in a list. It implements `std::error::Error`, so `?` works. It is `#[non_exhaustive]`, so a `match` on it needs a `_` arm.
+In JavaScript, the error is a `GlobError`. Its `kind` names the problem, and its `message` explains it: ``unterminated character class at byte 4: no `]` before a `/` or the end of the pattern``.
 
-A pattern or path that is not a string is a `TypeError` in JavaScript, not a `GlobError`, and so is a pattern that holds a lone surrogate (half of a UTF-16 pair).
+In Rust, `GlobError` is an enum with one variant per kind, plus `InMember { index, error }` for a pattern in a list. It implements `std::error::Error`, so `?` works. It is `#[non_exhaustive]`, so a `match` on it needs a `_` arm.
+
+In JavaScript, a pattern or path that is not a string throws a `TypeError`, not a `GlobError`. So does a pattern that holds a lone surrogate (half of a UTF-16 pair).
 
 ## Error kinds
 
