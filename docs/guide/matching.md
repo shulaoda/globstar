@@ -158,9 +158,7 @@ On Windows, a `.` right after `\` is hidden too, since `\` is a separator there.
 
 ### Characters outside ASCII
 
-`?` and a class take one whole character, however many bytes it has in UTF-8, so `?.txt` matches `é.txt` and `日.txt`. A character is one Unicode code point, which is not always one letter on screen: an `é` written as `e` and a combining accent (U+0301) is two characters.
-
-A Rust path is a `&[u8]`, so names that are not valid UTF-8 work too. Each byte that is not part of a valid character counts as one character: `?` and `[!...]` match it, and a class such as `[ab]` never does. A JavaScript string can hold half of a UTF-16 pair (a lone surrogate): in a path it reads as `�` (U+FFFD), and in a pattern it is a `TypeError`.
+`?` and a class match one whole character, so `?.txt` matches `é.txt` and `日.txt`. A character is one Unicode code point. An `é` written as `e` plus a combining accent (U+0301) is two characters, though it looks like one.
 
 | Pattern     | Path      | Match? |
 | ----------- | --------- | :----: |
@@ -169,6 +167,10 @@ A Rust path is a `&[u8]`, so names that are not valid UTF-8 work too. Each byte 
 | `?.md`      | `日.md`   |   ✓    |
 | `[日月].md` | `月.md`   |   ✓    |
 | `*.md`      | `日本.md` |   ✓    |
+
+In Rust, a path is a `&[u8]` and need not be valid UTF-8. Each byte outside a valid character counts as one character. `?` and `[!...]` match it, but a class such as `[ab]` does not.
+
+In JavaScript, a lone surrogate (half of a UTF-16 pair) reads as `�` (U+FFFD) in a path and is a `TypeError` in a pattern.
 
 ### A leading `!` and the options
 
