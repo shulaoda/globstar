@@ -110,27 +110,23 @@ assert!(!d.matches_all_below());
 
 ## Patterns that pick files
 
-When a pattern picks the files you want, go into a folder while `mayMatchBelow` is true, and skip it when it is false. When `matchesAllBelow` is true, every file inside is wanted, and you can stop testing them one by one.
+When a pattern picks the files you want, use `mayMatchBelow`. Go into a folder while it is true, and skip the folder when it is false.
 
-| Pattern       | Folder         | Verdict      | What to do                         |
-| ------------- | -------------- | ------------ | ---------------------------------- |
-| `src/**/*.ts` | `src`          | `Descend`    | go in, test the files              |
-| `src/**/*.ts` | `node_modules` | `Pruned`     | skip it                            |
-| `src/*.ts`    | `src/lib`      | `Pruned`     | skip it, as `*` cannot cross `/`   |
-| `src/**`      | `src`          | `DescendAll` | go in, every file inside is wanted |
+| Pattern       | Folder         | Verdict   | What to do                       |
+| ------------- | -------------- | --------- | -------------------------------- |
+| `src/**/*.ts` | `src`          | `Descend` | go in                            |
+| `src/**/*.ts` | `node_modules` | `Pruned`  | skip it                          |
+| `src/*.ts`    | `src/lib`      | `Pruned`  | skip it, as `*` cannot cross `/` |
 
 ## Patterns that leave files out
 
-When a pattern names files to leave out, turn the questions around. Skip a folder whole when `matchesAllBelow` is true, since everything inside is left out. When `mayMatchBelow` is false, nothing inside is left out, so stop testing this pattern there.
+When a pattern names files to leave out, use `matchesAllBelow`. Skip a folder whole when it is true, since everything inside is left out. Otherwise go in and test the files.
 
-| Pattern              | Folder         | Verdict           | What to do                                        |
-| -------------------- | -------------- | ----------------- | ------------------------------------------------- |
-| `**/node_modules/**` | `node_modules` | `DescendAll`      | skip it, everything inside is left out            |
-| `**/node_modules/**` | `src`          | `Descend`         | go in, some files inside may be left out          |
-| `dist/**`            | `src`          | `Pruned`          | go in, and stop testing this pattern inside `src` |
-| `**/*.log`           | `app.log`      | `DescendAndMatch` | go in, only the folder's name matches             |
-
-The last row is why there are three facts and not one. `**/*.log` matches the folder name `app.log`, but not `app.log/notes.txt` inside it. So when you leave files out, skip a folder on `matchesAllBelow`, never on `matches`.
+| Pattern              | Folder         | Verdict           | What to do                            |
+| -------------------- | -------------- | ----------------- | ------------------------------------- |
+| `**/node_modules/**` | `node_modules` | `DescendAll`      | skip it                               |
+| `**/node_modules/**` | `src`          | `Descend`         | go in                                 |
+| `**/*.log`           | `app.log`      | `DescendAndMatch` | go in, only the folder's name matches |
 
 ```js
 const exclude = compileMatcher(["**/node_modules/**", "**/*.log"]);
@@ -142,16 +138,22 @@ exclude.matchDir("app.log").matchesAllBelow(); // false
 
 ### `dot: false` never covers a folder
 
-With `dot: false`, a folder may hold a name that starts with `.`, which no wildcard matches. So `matchesAllBelow` is never true. If you skip folders on `matchesAllBelow`, compile the patterns that leave files out with `dot: true`.
+With `dot: false`, wildcards do not match names that start with `.`. In a pattern that leaves files out, those names are kept.
 
-| Pattern              | Folder         | Options      | Verdict      |
-| -------------------- | -------------- | ------------ | ------------ |
-| `**/node_modules/**` | `node_modules` | `dot: true`  | `DescendAll` |
-| `**/node_modules/**` | `node_modules` | `dot: false` | `Descend`    |
+Take the pattern `**/node_modules/**` and a folder `node_modules` that holds two files:
+
+| File                    | `dot: true` | `dot: false` |
+| ----------------------- | ----------- | ------------ |
+| `node_modules/a.js`     | left out    | left out     |
+| `node_modules/.cache/x` | left out    | kept         |
+
+With `dot: true`, everything inside is left out, so `matchesAllBelow` is true and the folder can be skipped. With `dot: false`, `.cache/x` is kept, so `matchesAllBelow` is false, and skipping the folder would lose that file. Any folder may hold such a name, so under `dot: false`, `matchesAllBelow` is never true.
+
+So compile the patterns that leave files out with `dot: true`. The globstar walkers compile `ignore` entries and `!` patterns this way.
 
 ### Patterns that end in `/`
 
-A pattern that ends in `/`, such as `node_modules/`, matches the path `node_modules/` and not `node_modules`, so `matchDir("node_modules")` gives `Pruned`. Test such a pattern with `match("node_modules/")`. To leave out folders the way `.gitignore` does, skip a folder when `matches` or `match("node_modules/")` is true.
+A pattern that ends in `/`, like `node_modules/`, only matches a path that ends in `/` too. So `matchDir("node_modules")` gives `Pruned`. Test the folder with `match("node_modules/")` instead, and skip it when that is true.
 
 ### Patterns that start with `!`
 
