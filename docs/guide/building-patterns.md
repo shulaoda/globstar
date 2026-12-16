@@ -1,10 +1,10 @@
 # Building patterns
 
-A tool often writes patterns in code: from a folder it found on the disk, or from patterns a user wrote in another folder. Two functions help. `escape` turns any text into a pattern that matches that text, and `splitPrefix` (in Rust, `split_prefix`) cuts off the plain path at the start of a pattern, so that you can move the pattern.
+Two functions help when a program builds patterns itself. `escape` turns text into a pattern that matches exactly that text. `splitPrefix` (`split_prefix` in Rust) splits a pattern into its plain path and the rest, so that you can move it to another folder.
 
 ## Escaping a whole string {#escape}
 
-To match a name or a path you did not write, such as a folder from the system, let `escape` add the backslashes. It puts a `\` before `* ? [ ] { } , \` and before a `!` at the start, so the result matches that string and nothing else, even as an item of a brace.
+A folder name can hold characters that mean something in a pattern, such as `[` or `{`. `escape` puts a `\` before each of them, so the result matches the text and nothing else.
 
 ::: code-group
 
@@ -28,15 +28,13 @@ assert!(in_root.is_match(b"/work/my[app]/src/a.ts"));
 
 :::
 
-- On Windows, `\` is a separator in a path, so `escape` writes each one as `/`, and a native path goes in as it is: `escape("C:\\work\\my[app]")` gives `"C:/work/my\\[app\\]"`.
-- An empty string gives an empty pattern, which does not compile.
-- With `caseInsensitive: true`, the result also matches the string in other cases, as any pattern does.
+On Windows, `escape` also turns each `\` into `/`, so a native path such as `C:\work\my[app]` goes in as it is.
 
 ## Moving a pattern to another folder {#split}
 
-A tool may read patterns written from one folder and match them from another, as when each package of a repository lists its files from its own folder. Joining the two as text breaks when the pattern climbs with `..`, because the matcher reads `..` as a plain name: `packages/app/../shared/*.ts` never matches `packages/shared/a.ts`.
+In a repository, each package may list its files from its own folder. To match them from the root, put the package folder in front of each pattern. Joining the two as text fails when a pattern starts with `..`, because the matcher reads `..` as a plain name. `packages/app/../shared/*.ts` never matches `packages/shared/a.ts`.
 
-`splitPrefix` cuts off the plain path in front, so that you can join it as a path, and gives back the rest of the pattern to put after it:
+`splitPrefix` takes off the plain path at the start of a pattern. Join that part as a path, then add the rest:
 
 ::: code-group
 
@@ -81,7 +79,6 @@ assert_eq!(move_to("packages/app", "src/index.ts")?, "packages/app/src/index.ts"
 
 :::
 
-- The cut is at the first part with a wildcard, a class or a brace, so `prefix` is empty for `**/*.ts` and for `{src,lib}/*.ts`. Braces are not expanded.
-- A non-empty `prefix` with a `rest` after it ends in `/`, so the parts join back without a `/` added. `path.posix.normalize` keeps that `/`, and `path.posix.join` drops it when `prefix` is empty.
-- A `!` at the start comes back as `negated`, so a pattern that leaves files out still leaves them out once moved.
-- The walkers read `..` by text, so `src/../lib/*.ts` already works there. The matcher does not, and a tool that also matches paths needs the move.
+- The plain path ends before the first part with a wildcard, a class or a brace, so `prefix` is empty for `**/*.ts` and `{src,lib}/*.ts`.
+- A leading `!` comes back as `negated`, so a pattern that leaves files out still leaves them out after the move.
+- The walkers resolve `..` in a pattern themselves, as in `src/../lib/*.ts`. The matcher does not.

@@ -1,8 +1,8 @@
 # Directory matching
 
-`matchDir` (in Rust, `match_dir`) tells you what a pattern means for a folder: whether anything inside it can match, and whether everything inside it does. With it, your own walker or file watcher can skip whole folders without looking inside.
+`matchDir` (`match_dir` in Rust) says whether anything inside a folder can match a pattern, and whether everything inside does. A walker or a file watcher can use it to skip whole folders without reading them.
 
-The globstar walkers already do this for you. Read on if you walk a tree yourself, or filter events from a watcher.
+The globstar walkers already do this. You need it only when you walk a tree yourself or filter the events of a watcher.
 
 ## A small walker
 
@@ -61,7 +61,7 @@ assert_eq!(found, ["app/src/index.test.ts", "app/src/index.ts"]);
 
 :::
 
-Run in the folder above the `app` tree of [Finding files](./walking.md), this reads the folder it starts in, `app` and `app/src`, and nothing else: `matchDir` says that nothing in `app/dist`, `app/node_modules`, `app/src/lib` or `app/src/generated` can match `app/src/*.ts`.
+Run above the `app` tree of [Finding files](./walking.md), it reads only the folder it starts in, `app` and `app/src`. It never opens `app/dist`, `app/node_modules` or `app/src/lib`, since nothing in them can match `app/src/*.ts`.
 
 ## Three facts about a folder
 
@@ -116,21 +116,21 @@ When a pattern picks the files you want, go into a folder while `mayMatchBelow` 
 | ------------- | -------------- | ------------ | ---------------------------------- |
 | `src/**/*.ts` | `src`          | `Descend`    | go in, test the files              |
 | `src/**/*.ts` | `node_modules` | `Pruned`     | skip it                            |
-| `src/*.ts`    | `src/lib`      | `Pruned`     | skip it: `*` cannot cross the `/`  |
-| `src/**`      | `src`          | `DescendAll` | go in: every file inside is wanted |
+| `src/*.ts`    | `src/lib`      | `Pruned`     | skip it, as `*` cannot cross `/`   |
+| `src/**`      | `src`          | `DescendAll` | go in, every file inside is wanted |
 
 ## Patterns that leave files out
 
-When a pattern names files to leave out, turn the questions around. Skip a folder whole when `matchesAllBelow` is true: everything inside is left out. When `mayMatchBelow` is false, nothing inside is left out, so stop testing this pattern there.
+When a pattern names files to leave out, turn the questions around. Skip a folder whole when `matchesAllBelow` is true, since everything inside is left out. When `mayMatchBelow` is false, nothing inside is left out, so stop testing this pattern there.
 
-| Pattern              | Folder         | Verdict           | What to do                                           |
-| -------------------- | -------------- | ----------------- | ---------------------------------------------------- |
-| `**/node_modules/**` | `node_modules` | `DescendAll`      | skip it: everything inside is left out               |
-| `**/node_modules/**` | `src`          | `Descend`         | go in: some files inside may be left out             |
-| `dist/**`            | `src`          | `Pruned`          | go in, and stop testing this pattern inside `src`    |
-| `**/*.log`           | `app.log`      | `DescendAndMatch` | go in: the folder's name matches, its files need not |
+| Pattern              | Folder         | Verdict           | What to do                                        |
+| -------------------- | -------------- | ----------------- | ------------------------------------------------- |
+| `**/node_modules/**` | `node_modules` | `DescendAll`      | skip it, everything inside is left out            |
+| `**/node_modules/**` | `src`          | `Descend`         | go in, some files inside may be left out          |
+| `dist/**`            | `src`          | `Pruned`          | go in, and stop testing this pattern inside `src` |
+| `**/*.log`           | `app.log`      | `DescendAndMatch` | go in, only the folder's name matches             |
 
-The last row is why there are three facts and not one. A pattern meant for files can match a folder's name, and that says nothing about the files inside: `app.log/notes.txt` does not end in `.log`. When you leave files out, skip a folder only on `matchesAllBelow`, never on `matches`.
+The last row is why there are three facts and not one. `**/*.log` matches the folder name `app.log`, but not `app.log/notes.txt` inside it. So when you leave files out, skip a folder on `matchesAllBelow`, never on `matches`.
 
 ```js
 const exclude = compileMatcher(["**/node_modules/**", "**/*.log"]);
@@ -142,47 +142,28 @@ DirMatch.matchesAllBelow(exclude.matchDir("app.log")); // false
 
 ### `dot: false` never covers a folder
 
-With `dot: false`, a folder can always hold a name that starts with `.`, which no wildcard matches. So `matchesAllBelow` is never true then. If you skip folders on `matchesAllBelow`, compile the patterns that leave files out with `dot: true`.
+With `dot: false`, a folder may hold a name that starts with `.`, which no wildcard matches. So `matchesAllBelow` is never true. If you skip folders on `matchesAllBelow`, compile the patterns that leave files out with `dot: true`.
 
 | Pattern              | Folder         | Options      | Verdict      |
 | -------------------- | -------------- | ------------ | ------------ |
 | `**/node_modules/**` | `node_modules` | `dot: true`  | `DescendAll` |
 | `**/node_modules/**` | `node_modules` | `dot: false` | `Descend`    |
-| `dist/**`            | `dist`         | `dot: false` | `Descend`    |
 
-The globstar walkers use the `dot` you give them, and they also skip a folder that an exclude matches with or without its `/` (`dist`, `dist/`, `dist/*`, `dist/**`), under either setting.
+### Patterns that end in `/`
 
-### A folder and its trailing `/`
-
-A folder can be written `src` or `src/`. `matchDir("src")` answers for the path `src` and for the paths inside it. It does not answer for `src/`, which is neither: ask `match("src/")` for that.
-
-| Pattern  | Folder | Verdict   | `match("src/")` |
-| -------- | ------ | --------- | :-------------: |
-| `src`    | `src`  | `Match`   |        ✗        |
-| `src/`   | `src`  | `Pruned`  |        ✓        |
-| `src/*/` | `src`  | `Descend` |        ✗        |
-| `src/*`  | `src`  | `Descend` |        ✓        |
-
-A pattern that ends in `/` is meant for folders. To pick folders with one, take a folder when `match("src/")` is true. To leave folders out with one, the way `.gitignore` reads `node_modules/`, skip a folder when `matches` or `match("src/")` is true. The globstar walkers read their excludes this way.
+A pattern that ends in `/`, such as `node_modules/`, matches the path `node_modules/` and not `node_modules`, so `matchDir("node_modules")` gives `Pruned`. Test such a pattern with `match("node_modules/")`. To leave out folders the way `.gitignore` does, skip a folder when `matches` or `match("node_modules/")` is true.
 
 ### Patterns that start with `!`
 
-A `!` pattern matches everything its body does not. What its body matches inside a folder cannot be told from the folder alone, so the verdict is always `Descend` or `DescendAndMatch`, never one that covers the folder.
+A `!` pattern matches what its body does not, and that cannot be known from the folder alone. So its verdict is always `Descend` or `DescendAndMatch`, and it never lets you skip a folder.
 
-| Pattern    | Folder | Verdict           |
-| ---------- | ------ | ----------------- |
-| `!**/*.ts` | `src`  | `DescendAndMatch` |
-| `!**/*.ts` | `a.ts` | `Descend`         |
+### Writing the folder path
 
-### How to write the folder path
+Pass a folder path without a trailing `/`, as a directory listing gives it. Ask `matchDir("src")`, not `matchDir("src/")`, and use `""` for the top folder of a walk.
 
-Ask with the path as a directory listing gives it, without a trailing `/`: `matchDir("src")`, not `matchDir("src/")`, and `matchDir("C:")` for a Windows drive. The path is not cleaned up, so `matchDir("src/")` asks about a folder whose children are `src//…`. The empty string `""` is the top folder of a walk.
+### Where to start a walk
 
-There is no form for the root `/` itself. `matchDir("")` is about relative paths, and `matchDir("/")` is about paths that start with `//`. At the root, go in, and do not skip it on a covering verdict.
-
-### Where to start
-
-`staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there instead of at the top. It is cut at the last whole name, a brace gives a start for each choice (one inside another is dropped), and `""` is the top folder:
+`staticPrefixes()` gives the fixed path each pattern starts with, so a walk can begin there instead of at the top. `""` means the top folder.
 
 ```js
 compileMatcher("src/**/*.ts").staticPrefixes(); // ["src"]
@@ -190,4 +171,4 @@ compileMatcher("{src,test}/*.ts").staticPrefixes(); // ["src", "test"]
 compileMatcher("**/*.ts").staticPrefixes(); // [""]
 ```
 
-The starts are spelled as the pattern spells them: with `/`, and in the pattern's case. With `caseInsensitive: true`, `SRC/*.ts` matches `src/a.ts`, but its start is `SRC`, which a case-sensitive disk will not find. To walk from the top, begin such a pattern with a class (`[Ss]rc/*.ts`).
+A start keeps the pattern's spelling. With `caseInsensitive: true`, `SRC/*.ts` starts at `SRC`, which a case-sensitive disk may not have.

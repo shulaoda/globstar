@@ -99,23 +99,22 @@ try {
 
 ## Limits
 
-| Limit         | Value        | Error                 | Constant            |
-| ------------- | ------------ | --------------------- | ------------------- |
-| Pattern size  | 65,536 bytes | `TooLong`             | `MAX_PATTERN_LEN`   |
-| Brace nesting | 32 levels    | `BraceNestingTooDeep` | `MAX_BRACE_NESTING` |
-
-The constants are exported from `@globstar/core`, and from `globstar::error` in Rust.
+| Limit         | Value        | Error                 |
+| ------------- | ------------ | --------------------- |
+| Pattern size  | 65,536 bytes | `TooLong`             |
+| Brace nesting | 32 levels    | `BraceNestingTooDeep` |
 
 Nothing else is limited. Every pattern within these two limits compiles, and the time and memory it takes grow in step with its length, however many braces it has. Patterns in a list do not share the limits.
 
-- The size counts UTF-8 bytes: 32,768 `é` (65,536 bytes) compile, but one more does not. The walkers count a pattern as you wrote it, before they drop a leading `!` or `./`.
-- Nesting counts braces inside braces, including a `{` with no comma. Braces side by side do not nest.
+- The size counts bytes of UTF-8, not characters, so an `é` counts as 2.
+- The walkers check the size of a pattern as you wrote it, before they drop a leading `!` or `./`.
+- Nesting counts braces inside braces. `{a,{b,c}}` has 2 levels, and `{a,b}{c,d}` has 1. A `{` counts even when the brace is plain text, as in `{a}`.
 
 ## Walker errors
 
 The walkers raise a `WalkError` of one of two kinds.
 
-**`InvalidPattern`** comes before any folder is read. A pattern or an `ignore` entry that does not compile gives one, with the `GlobError` as its `cause` (in Rust, `source`). The walkers also refuse some patterns that compile. These have no `cause`:
+**`InvalidPattern`** comes before anything is read. A pattern that does not compile gives one, with the `GlobError` as its cause. So do these patterns, which the walkers refuse:
 
 | Pattern             | Reason                                    |
 | ------------------- | ----------------------------------------- |
@@ -124,6 +123,6 @@ The walkers raise a `WalkError` of one of two kinds.
 | `*/../a.ts`         | `..` must follow a name without wildcards |
 | `ignore: ["!dist"]` | ignore entries cannot start with `!`      |
 
-**`Io`** means something on the disk could not be read: a `cwd` that is missing or not a folder, a folder you may not open, or a link whose target cannot be checked. `path` names it, and `cause` (in Rust, `source`) is the system's error.
+**`Io`** means something on the disk could not be read, such as a missing `cwd` or a folder you may not open. `path` names it. What the walk does next is in [Finding files](./walking.md#javascript-and-rust).
 
-In JavaScript, a pattern or an `ignore` entry that is not a string, or that holds a lone surrogate (half of a UTF-16 pair), is a `TypeError`, and so is an unknown option or a value of the wrong type. What happens to the walk after a read error is in [Finding files](./walking.md#javascript-and-rust).
+In JavaScript, a pattern that is not a string, an unknown option or an option of the wrong type throws a `TypeError` instead.
