@@ -1,19 +1,19 @@
 # Compared with other tools
 
-Moving patterns from another tool? This page lists where globstar answers differently from Bash, picomatch, globset (Rust), fast-glob (the npm walker and the Rust crate, which differ) and doublestar (Go). Each section has a table across the tools, then globstar's own answers. The last section compares the walkers with the npm walkers you may be moving from.
+Moving patterns from another tool? This page lists where globstar answers differently from picomatch, globset (Rust), fast-glob (the npm walker and the Rust crate, which differ) and doublestar (Go), with Bash as the reference most glob dialects started from. Each section has a table across the tools, then globstar's own answers. The last section compares the walkers with the npm walkers you may be moving from.
 
 ::: tip What the other columns mean
-Every cell for another tool comes from the same runs as [GLOB_SPEC Appendix A](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md): Bash 5.2.37, picomatch 4.0.7, globset 0.4.22 with `literal_separator(true)`, fast-glob 3.3.3 from npm (as a walker), the fast-glob crate 1.1.2 and doublestar v4.10.3. Windows cells come from a simulated platform, and tools change between versions. The globstar column is checked against `@globstar/core`, and each section shows the examples. The comparison does not include minimatch or gitignore. For every case the libraries' own test suites assert, and where globstar answers differently, see [`fixtures/ecosystem/`](https://github.com/shulaoda/globstar/blob/main/fixtures/ecosystem/README.md).
+Every cell for another tool comes from the same runs as [GLOB_SPEC Appendix A](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md): Bash 5.2.37 with `shopt -s globstar`, picomatch 4.0.7, globset 0.4.22 with `literal_separator(true)`, fast-glob 3.3.3 from npm (as a walker), the fast-glob crate 1.1.2 and doublestar v4.10.3. Windows cells come from a simulated platform, and tools change between versions. The globstar column is checked against `@globstar/core`, and each section shows the examples. The comparison does not include minimatch or gitignore. For every case the libraries' own test suites assert, and where globstar answers differently, see [`fixtures/ecosystem/`](https://github.com/shulaoda/globstar/blob/main/fixtures/ecosystem/README.md).
 :::
 
-`partial` is conditional, and the cell says how. `n/a` means the row does not apply to that tool. ¹ Measured on Unix only.
+`partial` is conditional, and the cell says how. `n/a` means the row does not apply to that tool.
 
 ## Options
 
-| Behavior         | globstar                            | Bash               | picomatch       | globset                    | fast-glob (npm)             | fast-glob (crate)   | doublestar                                     |
-| ---------------- | ----------------------------------- | ------------------ | --------------- | -------------------------- | --------------------------- | ------------------- | ---------------------------------------------- |
-| `dot` default    | `true` (matcher) / `false` (walker) | `false`            | `false`         | `true` (no concept)        | `false`                     | `true` (no concept) | `true` (`Glob`: `WithNoHidden()`)              |
-| Case-insensitive | ASCII only, default `false`         | `shopt nocaseglob` | `nocase` option | `case_insensitive` builder | `caseSensitiveMatch: false` | no                  | `WithCaseInsensitive()` (`Glob` only), Unicode |
+| Behavior         | globstar                            | Bash                  | picomatch       | globset                    | fast-glob (npm)             | fast-glob (crate)   | doublestar                                     |
+| ---------------- | ----------------------------------- | --------------------- | --------------- | -------------------------- | --------------------------- | ------------------- | ---------------------------------------------- |
+| `dot` default    | `true` (matcher) / `false` (walker) | `false`               | `false`         | `true` (no concept)        | `false`                     | `true` (no concept) | `true` (`Glob`: `WithNoHidden()`)              |
+| Case-insensitive | ASCII only, default `false`         | `shopt -s nocaseglob` | `nocase` option | `case_insensitive` builder | `caseSensitiveMatch: false` | no                  | `WithCaseInsensitive()` (`Glob` only), Unicode |
 
 In globstar:
 
@@ -30,11 +30,9 @@ The matcher defaults to `dot: true`, and the walkers default to `dot: false`. Ca
 
 | Behavior                               | globstar        | Bash                 | picomatch                     | globset                        | fast-glob (npm)                    | fast-glob (crate) | doublestar               |
 | -------------------------------------- | --------------- | -------------------- | ----------------------------- | ------------------------------ | ---------------------------------- | ----------------- | ------------------------ |
-| `**` must own a segment                | enforced        | yes                  | yes                           | yes (with `literal_separator`) | yes                                | yes               | yes                      |
 | `a/**` matches `a`                     | no              | partial (lists `a/`) | yes (no with `strictSlashes`) | no                             | partial (walker: no, matcher: yes) | no                | yes                      |
 | `**` in braces judged on the expansion | yes             | yes (expands first)  | no (branch-local `.*`)        | no                             | yes (expands first)                | no                | partial (not `**{/a,b}`) |
 | `**` in a single-branch brace `{**}`   | degrades to `*` | degrades to `*`      | keeps globstar                | a group where `**` acts as `*` | keeps globstar                     | a group (= `**`)  | a group (= `**`)         |
-| `**/X` matches the absolute `/a/X`     | yes             | n/a                  | yes                           | yes                            | n/a (walker)                       | yes               | yes                      |
 
 In globstar:
 
@@ -73,7 +71,7 @@ In globstar:
 | `[é].txt`     | `é.txt`  | ✓                          |
 | `?.txt`       | `😀.txt` | ✓                          |
 
-A class can never hold `/`, so `[/]` fails to compile instead of silently matching nothing. A `]` right after `[`, `[!` or `[^` is a member, not the end. `?` and a class take one whole character, as in Bash: picomatch takes one UTF-16 unit, so its `?` does not match `😀`, and globset and the fast-glob crate take one byte. See [Character classes](./character-classes.md).
+A class can never hold `/`, so `[/]` fails to compile instead of silently matching nothing. A `]` right after `[`, `[!` or `[^` is a member, not the end. `?` and a class take one whole character, as in Bash. picomatch takes one UTF-16 unit, so its `?` does not match `😀`. globset and the fast-glob crate take one byte. See [Character classes](./character-classes.md).
 
 ## Braces
 
@@ -94,14 +92,14 @@ There are no ranges. `{1..3}` has no comma, so it is a one-branch brace and stay
 
 ## Other syntax
 
-| Behavior                 | globstar     | Bash          | picomatch                  | globset                      | fast-glob (npm)         | fast-glob (crate)              | doublestar                  |
-| ------------------------ | ------------ | ------------- | -------------------------- | ---------------------------- | ----------------------- | ------------------------------ | --------------------------- |
-| Extglobs                 | no (literal) | yes (`shopt`) | yes                        | no                           | yes                     | no                             | no                          |
-| Leading-`!` negation     | yes          | n/a           | yes                        | no (literal)                 | yes (an ignore pattern) | yes                            | no (literal)                |
-| `/` required in patterns | yes          | n/a           | yes                        | partial (`backslash_escape`) | yes                     | yes                            | partial (`PathMatch`)       |
-| `\` is always the escape | yes          | yes           | yes                        | partial (`backslash_escape`) | yes                     | yes ¹                          | partial (`PathMatch`)       |
-| Stray `]`, `}`, `)`      | literal      | literal       | literal                    | `}` is an error              | literal                 | literal                        | partial (`}`: `Glob` error) |
-| Unclosed constructs      | parse error  | literal       | partial (`strictBrackets`) | error                        | partial (no error)      | no match (`validate()` errors) | error                       |
+| Behavior                 | globstar     | Bash                     | picomatch                  | globset                      | fast-glob (npm)         | fast-glob (crate)              | doublestar                  |
+| ------------------------ | ------------ | ------------------------ | -------------------------- | ---------------------------- | ----------------------- | ------------------------------ | --------------------------- |
+| Extglobs                 | no (literal) | yes (`shopt -s extglob`) | yes                        | no                           | yes                     | no                             | no                          |
+| Leading-`!` negation     | yes          | n/a                      | yes                        | no (literal)                 | yes (an ignore pattern) | yes                            | no (literal)                |
+| `/` required in patterns | yes          | n/a                      | yes                        | partial (`backslash_escape`) | yes                     | yes                            | partial (`PathMatch`)       |
+| `\` is always the escape | yes          | yes                      | yes                        | partial (`backslash_escape`) | yes                     | yes                            | partial (`PathMatch`)       |
+| Stray `]`, `}`, `)`      | literal      | literal                  | literal                    | `}` is an error              | literal                 | literal                        | partial (`}`: `Glob` error) |
+| Unclosed constructs      | parse error  | literal                  | partial (`strictBrackets`) | error                        | partial (no error)      | no match (`validate()` errors) | error                       |
 
 In globstar:
 
@@ -122,19 +120,19 @@ Extglob syntax such as `@(a|b)` is plain text. In a pattern, `/` is the only sep
 
 ## Paths and directories
 
-| Behavior                                 | globstar             | Bash | picomatch                  | globset  | fast-glob (npm) | fast-glob (crate) | doublestar             |
-| ---------------------------------------- | -------------------- | ---- | -------------------------- | -------- | --------------- | ----------------- | ---------------------- |
-| `\` in a path is a separator             | platform-conditional | no   | partial (`windows` option) | platform | n/a (walker)    | platform ¹        | platform (`PathMatch`) |
-| `match_dir` API                          | yes (first-class)    | n/a  | no                         | no       | no              | no                | no                     |
-| `*` and `**` match `.` and `..` (dot on) | yes                  | no   | no                         | yes      | no              | yes               | yes                    |
+| Behavior                                 | globstar          | Bash | picomatch                  | globset  | fast-glob (npm) | fast-glob (crate)                    | doublestar             |
+| ---------------------------------------- | ----------------- | ---- | -------------------------- | -------- | --------------- | ------------------------------------ | ---------------------- |
+| `\` in a path is a separator             | platform          | no   | partial (`windows` option) | platform | n/a (walker)    | platform (`std::path::is_separator`) | platform (`PathMatch`) |
+| `match_dir` API                          | yes (first-class) | n/a  | no                         | no       | no              | no                                   | no                     |
+| `*` and `**` match `.` and `..` (dot on) | yes               | no   | no                         | yes      | no              | yes                                  | yes                    |
 
 In globstar:
 
 | Call                                               | Result                                      |
 | -------------------------------------------------- | ------------------------------------------- |
-| `compileMatcher('src/*.ts').match('src\\main.ts')` | `false` on macOS / Linux, `true` on Windows |
-| `compileMatcher('src/**/*.ts').matchDir('src')`    | kind `Descend`                              |
-| `compileMatcher('src/**/*.ts').matchDir('tests')`  | kind `Pruned`                               |
+| `compileMatcher("src/*.ts").match("src\\main.ts")` | `false` on macOS / Linux, `true` on Windows |
+| `compileMatcher("src/**/*.ts").matchDir("src")`    | kind `Descend`                              |
+| `compileMatcher("src/**/*.ts").matchDir("tests")`  | kind `Pruned`                               |
 
 With `dot: true`, the matcher's default, `*` and `**` also match the names `.` and `..`, so `public/**` matches `public/../secret.txt`. picomatch never matches them. Normalize a path from outside before you match it. The walkers never see such names.
 
@@ -142,7 +140,7 @@ A `\` in a path counts as a separator only on Windows. `matchDir` tells a walker
 
 ## Finding files
 
-The walkers compared with fast-glob 3.3.3, tinyglobby 0.2.17, node-glob 15.0.3 and the `fs.glob` of Node 26.0.0, each with its defaults, measured on macOS. The same option has these names:
+The walkers are compared here with fast-glob 3.3.3, tinyglobby 0.2.17, node-glob 15.0.3 and the `fs.glob` of Node 26.0.0, each with its defaults, measured on macOS. The same option has these names:
 
 | What                      | globstar                     | fast-glob                   | tinyglobby                  | node-glob                    | `fs.glob`           |
 | ------------------------- | ---------------------------- | --------------------------- | --------------------------- | ---------------------------- | ------------------- |
@@ -155,25 +153,18 @@ The walkers compared with fast-glob 3.3.3, tinyglobby 0.2.17, node-glob 15.0.3 a
 | Folders in the result     | never                        | `onlyFiles: false`          | `onlyFiles: false`          | always, unless `nodir: true` | always              |
 | Depth limit               | none                         | `deep`                      | `deep`                      | `maxDepth`                   | none                |
 
-With their defaults they also return different paths. The folder holds `src/a.ts`, `src/b.test.ts`, `dist/a.js`, `dist/sub/b.js` and a link `link` to `src`:
+With their defaults they also return different paths. The folder holds `src/a.ts`, `src/b.test.ts`, `dist/a.js`, `dist/sub/b.js`, `.github/ci.yml` and a link `link` to `src`:
 
-| Case                                                   | globstar    | fast-glob      | tinyglobby          | node-glob | `fs.glob` |
-| ------------------------------------------------------ | ----------- | -------------- | ------------------- | --------- | --------- |
-| `*` returns the folders                                | no          | no             | no                  | yes       | yes       |
-| `dist` returns                                         | nothing     | nothing        | the files in `dist` | `dist`    | `dist`    |
-| `!**/*.test.ts` in the list leaves out `src/b.test.ts` | yes         | yes            | yes                 | no        | no        |
-| Leaving out `dist/*` also leaves out `dist/sub/b.js`   | yes         | no             | yes                 | no        | yes       |
-| `src/A*.ts` finds `src/a.ts`                           | no          | no             | no                  | yes       | yes       |
-| `**/*.ts` goes into `link`                             | yes         | yes            | yes                 | no        | no        |
-| A folder it may not read                               | `Io` error  | `EACCES` error | skipped             | skipped   | skipped   |
-| An unknown option                                      | `TypeError` | ignored        | ignored             | ignored   | ignored   |
+| Case                                                                         | globstar    | fast-glob      | tinyglobby          | node-glob | `fs.glob` |
+| ---------------------------------------------------------------------------- | ----------- | -------------- | ------------------- | --------- | --------- |
+| `*` returns the folders                                                      | no          | no             | no                  | yes       | yes       |
+| `dist` returns                                                               | nothing     | nothing        | the files in `dist` | `dist`    | `dist`    |
+| `!**/*.test.ts` in the list leaves out `src/b.test.ts`                       | yes         | yes            | yes                 | no        | no        |
+| Leaving out `dist/*` also leaves out `dist/sub/b.js`                         | yes         | no             | yes                 | no        | yes       |
+| Leaving out `**/*.yml` also leaves out `.github/ci.yml` from `.github/*.yml` | yes         | yes            | no                  | yes       | no        |
+| `src/A*.ts` finds `src/a.ts`                                                 | no          | no             | no                  | yes       | yes       |
+| `**/*.ts` goes into `link`                                                   | yes         | yes            | yes                 | no        | no        |
+| A folder it may not read                                                     | `Io` error  | `EACCES` error | skipped             | skipped   | skipped   |
+| An unknown option                                                            | `TypeError` | ignored        | ignored             | ignored   | ignored   |
 
 node-glob and `fs.glob` ignore case on macOS and Windows, and `nocase: false` turns this off in node-glob. With `suppressErrors: true`, fast-glob skips a folder it may not read. globstar has no such option, and its errors are in [Finding files](./walking.md#errors). The rule for leaving a folder out is in [WALKER_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/WALKER_SPEC.md) Appendix A, with more walkers.
-
-## Summary
-
-globstar treats directory matching as a first-class operation, and it is strict about syntax errors: an unclosed class or brace is always an error, never silently turned into literal text.
-
----
-
-The measured details are in [GLOB_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md) Appendix A, and for the walkers in [WALKER_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/WALKER_SPEC.md) Appendix A.
