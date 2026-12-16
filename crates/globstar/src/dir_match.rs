@@ -20,7 +20,7 @@ pub enum DirMatch {
 }
 
 impl DirMatch {
-    pub fn new(matches: bool, may_below: bool, all_below: bool) -> Self {
+    pub(crate) fn new(matches: bool, may_below: bool, all_below: bool) -> Self {
         match (matches, may_below || all_below, all_below) {
             (true, false, _) => Self::Match,
             (false, false, _) => Self::Pruned,

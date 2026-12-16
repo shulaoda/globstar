@@ -164,7 +164,6 @@ impl DirMatch {
     pub fn matches(self) -> bool;
     pub fn may_match_below(self) -> bool;
     pub fn matches_all_below(self) -> bool;
-    pub fn new(matches: bool, may_below: bool, all_below: bool) -> Self;
 }
 ```
 
@@ -177,12 +176,11 @@ impl DirMatch {
 | `DescendAll`         |     ✗     |         ✓         |          ✓          |
 | `DescendAllAndMatch` |     ✓     |         ✓         |          ✓          |
 
-| Method                               | What it says                                                                        |
-| ------------------------------------ | ----------------------------------------------------------------------------------- |
-| `matches()`                          | The folder's own path matches.                                                      |
-| `may_match_below()`                  | Something inside may match. `false` is certain.                                     |
-| `matches_all_below()`                | Everything inside matches. `true` is certain. With `dot: false` it is never `true`. |
-| `new(matches, may_below, all_below)` | The value with these three facts.                                                   |
+| Method                | What it says                                                                        |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `matches()`           | The folder's own path matches.                                                      |
+| `may_match_below()`   | Something inside may match. `false` is certain.                                     |
+| `matches_all_below()` | Everything inside matches. `true` is certain. With `dot: false` it is never `true`. |
 
 Read the facts, not the names: a pattern that picks files and a pattern that leaves files out read them differently.
 
