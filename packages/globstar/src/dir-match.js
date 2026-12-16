@@ -1,33 +1,38 @@
-export const MATCH = 0;
-export const PRUNED = 1;
-export const DESCEND = 2;
-export const DESCEND_AND_MATCH = 3;
-export const DESCEND_ALL = 4;
-export const DESCEND_ALL_AND_MATCH = 5;
+export class DirMatch {
+  #matches;
+  #mayBelow;
+  #allBelow;
 
-export const DirMatch = Object.freeze({
-  Match: MATCH,
-  Pruned: PRUNED,
-  Descend: DESCEND,
-  DescendAndMatch: DESCEND_AND_MATCH,
-  DescendAll: DESCEND_ALL,
-  DescendAllAndMatch: DESCEND_ALL_AND_MATCH,
+  constructor(kind, matches, mayBelow, allBelow) {
+    this.kind = kind;
+    this.#matches = matches;
+    this.#mayBelow = mayBelow;
+    this.#allBelow = allBelow;
+    Object.freeze(this);
+  }
 
-  from(matches, mayBelow, allBelow) {
-    if (allBelow) return matches ? DESCEND_ALL_AND_MATCH : DESCEND_ALL;
-    if (mayBelow) return matches ? DESCEND_AND_MATCH : DESCEND;
-    return matches ? MATCH : PRUNED;
-  },
+  matches() {
+    return this.#matches;
+  }
 
-  matches(d) {
-    return d === MATCH || d === DESCEND_AND_MATCH || d === DESCEND_ALL_AND_MATCH;
-  },
+  mayMatchBelow() {
+    return this.#mayBelow;
+  }
 
-  mayMatchBelow(d) {
-    return d >= DESCEND;
-  },
+  matchesAllBelow() {
+    return this.#allBelow;
+  }
+}
 
-  matchesAllBelow(d) {
-    return d === DESCEND_ALL || d === DESCEND_ALL_AND_MATCH;
-  },
-});
+export const MATCH = new DirMatch("Match", true, false, false);
+export const PRUNED = new DirMatch("Pruned", false, false, false);
+export const DESCEND = new DirMatch("Descend", false, true, false);
+const DESCEND_AND_MATCH = new DirMatch("DescendAndMatch", true, true, false);
+const DESCEND_ALL = new DirMatch("DescendAll", false, true, true);
+const DESCEND_ALL_AND_MATCH = new DirMatch("DescendAllAndMatch", true, true, true);
+
+export function dirMatch(matches, mayBelow, allBelow) {
+  if (allBelow) return matches ? DESCEND_ALL_AND_MATCH : DESCEND_ALL;
+  if (mayBelow) return matches ? DESCEND_AND_MATCH : DESCEND;
+  return matches ? MATCH : PRUNED;
+}

@@ -24,7 +24,7 @@ import {
   fold,
 } from "../bytes.js";
 import { setWide } from "./bits.js";
-import { DirMatch, PRUNED } from "../../dir-match.js";
+import { PRUNED, dirMatch } from "../../dir-match.js";
 
 const NO_G = -1;
 
@@ -316,7 +316,7 @@ export function chainDir(m, str) {
   const tailAny = n - tailLen >= chain.anyFrom;
   if (str.length === 0) {
     const all = m.dot && g === 0 && tailLen <= 1 && tailAny;
-    return DirMatch.from(m._isMatch(str), true, all);
+    return dirMatch(m._isMatch(str), true, all);
   }
   let midStart = 0;
   for (let i = 0; i < g; i++) {
@@ -328,7 +328,7 @@ export function chainDir(m, str) {
       const k = i + 1;
       const all = m.dot && g < n && k === g && tailLen <= 1 && tailAny;
       const below = k + 1 < n || (k < n && elemAt(elems, ids, k).litStr !== "");
-      return DirMatch.from(k === n, below && k >= openFrom, all);
+      return dirMatch(k === n, below && k >= openFrom, all);
     }
     midStart = end + 1;
   }
@@ -364,7 +364,7 @@ export function chainDir(m, str) {
       end = start - 1;
     }
   }
-  return DirMatch.from(matched, mayBelow, all);
+  return dirMatch(matched, mayBelow, all);
 }
 
 export const MAX_CHAINS = 64;

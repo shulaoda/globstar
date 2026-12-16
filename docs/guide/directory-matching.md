@@ -10,7 +10,7 @@ The globstar walkers already do this. You need it only when you walk a tree your
 
 ```js [JavaScript]
 import { readdirSync } from "node:fs";
-import { compileMatcher, DirMatch } from "@globstar/core";
+import { compileMatcher } from "@globstar/core";
 
 function find(pattern) {
   const matcher = compileMatcher(pattern, { dot: false });
@@ -20,7 +20,7 @@ function find(pattern) {
       const path = dir ? `${dir}/${entry.name}` : entry.name;
       if (!entry.isDirectory()) {
         if (matcher.match(path)) found.push(path);
-      } else if (DirMatch.mayMatchBelow(matcher.matchDir(path))) {
+      } else if (matcher.matchDir(path).mayMatchBelow()) {
         visit(path); // something inside may match: go in
       }
     }
@@ -73,7 +73,7 @@ For a folder `d`, `matchDir` answers three questions:
 | `mayMatchBelow`   | Can some path inside `d` match?   | `false` is certain, but `true` means "perhaps"     |
 | `matchesAllBelow` | Does every path inside `d` match? | `true` is certain, but `false` means "perhaps not" |
 
-"All" implies "may", so there are six possible answers. Each one has a name:
+"All" implies "may", so there are six possible answers. Each one has a name, its `kind`:
 
 | Verdict              | matches | may match below | matches all below | Example                               |
 | -------------------- | :-----: | :-------------: | :---------------: | ------------------------------------- |
@@ -84,17 +84,17 @@ For a folder `d`, `matchDir` answers three questions:
 | `DescendAll`         |    ✗    |        ✓        |         ✓         | `dist/**` and the folder `dist`       |
 | `DescendAllAndMatch` |    ✓    |        ✓        |         ✓         | `**` and the folder `a`               |
 
-Read the facts with the helpers rather than comparing names:
+The result has a method for each fact:
 
 ::: code-group
 
 ```js [JavaScript]
-import { compileMatcher, DirMatch } from "@globstar/core";
+import { compileMatcher } from "@globstar/core";
 
 const d = compileMatcher("src/**/*.ts").matchDir("src");
-DirMatch.matches(d); // false
-DirMatch.mayMatchBelow(d); // true
-DirMatch.matchesAllBelow(d); // false
+d.matches(); // false
+d.mayMatchBelow(); // true
+d.matchesAllBelow(); // false
 ```
 
 ```rust [Rust]
@@ -134,8 +134,8 @@ The last row is why there are three facts and not one. `**/*.log` matches the fo
 
 ```js
 const exclude = compileMatcher(["**/node_modules/**", "**/*.log"]);
-DirMatch.matchesAllBelow(exclude.matchDir("node_modules")); // true
-DirMatch.matchesAllBelow(exclude.matchDir("app.log")); // false
+exclude.matchDir("node_modules").matchesAllBelow(); // true
+exclude.matchDir("app.log").matchesAllBelow(); // false
 ```
 
 ## Edge cases

@@ -204,23 +204,23 @@ async function runJsVerify() {
   const multi = lanes(rowsOf("corpus/corpus-multi.txt", true), patternsOf);
 
   // The dir corpora default to `dot=false`, the walker convention; negated
-  // rows run too (GLOB_SPEC §15.4). Indexed by the JS `DirMatch` value.
-  const DIR_TOKEN = [
-    "match",
-    "pruned",
-    "descend",
-    "descend-match",
-    "descend-all",
-    "descend-all-match",
-  ];
-  const parseDir = (s) => (DIR_TOKEN.includes(s) ? s : undefined);
+  // rows run too (GLOB_SPEC §15.4). The corpus token of each `DirMatch` kind.
+  const DIR_TOKEN = {
+    Match: "match",
+    Pruned: "pruned",
+    Descend: "descend",
+    DescendAndMatch: "descend-match",
+    DescendAll: "descend-all",
+    DescendAllAndMatch: "descend-all-match",
+  };
+  const parseDir = (s) => (Object.values(DIR_TOKEN).includes(s) ? s : undefined);
   const dirLane = (rows, patternOf) => {
     const stats = makeStats();
     for (const row of rows) {
       const pattern = patternOf(row);
       const got = attempt(
         pattern,
-        () => DIR_TOKEN[compileMatcher(pattern, opts(row)).matchDir(row.path)],
+        () => DIR_TOKEN[compileMatcher(pattern, opts(row)).matchDir(row.path).kind],
       );
       record(stats, judge(got, wantOf(row, parseDir)), () => describe(row, pattern, "globstar"));
     }

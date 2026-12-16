@@ -133,8 +133,8 @@ In globstar:
 | Call                                               | Result                                      |
 | -------------------------------------------------- | ------------------------------------------- |
 | `compileMatcher('src/*.ts').match('src\\main.ts')` | `false` on macOS / Linux, `true` on Windows |
-| `compileMatcher('src/**/*.ts').matchDir('src')`    | `DirMatch.Descend`                          |
-| `compileMatcher('src/**/*.ts').matchDir('tests')`  | `DirMatch.Pruned`                           |
+| `compileMatcher('src/**/*.ts').matchDir('src')`    | kind `Descend`                              |
+| `compileMatcher('src/**/*.ts').matchDir('tests')`  | kind `Pruned`                               |
 
 With `dot: true`, the matcher's default, `*` and `**` also match the names `.` and `..`, so `public/**` matches `public/../secret.txt`. picomatch never matches them. Normalize a path from outside before you match it. The walkers never see such names.
 

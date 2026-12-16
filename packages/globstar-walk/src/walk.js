@@ -1,7 +1,7 @@
 import { isUtf8 } from "node:buffer";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { compileMatcher, DirMatch, GlobError, MAX_PATTERN_LEN } from "@globstar/core";
+import { compileMatcher, GlobError, MAX_PATTERN_LEN } from "@globstar/core";
 import { WalkError } from "./error.js";
 import { normalizeOptions, normalizePattern, splitBangs, typeName } from "./options.js";
 
@@ -223,7 +223,7 @@ function processDirents(ctx, dirents, frame, results, descend) {
     if (dirent.isSymbolicLink() && (followSymlinks || named?.match(childRel))) {
       if (
         !matcher.match(childRel) &&
-        (!DirMatch.mayMatchBelow(matcher.matchDir(childRel)) ||
+        (!matcher.matchDir(childRel).mayMatchBelow() ||
           (ignore !== null && ignore.match(childRel + "/")))
       ) {
         continue;
@@ -243,7 +243,7 @@ function processDirents(ctx, dirents, frame, results, descend) {
       continue;
     }
     if (ignore !== null && ignore.match(childRel + "/")) continue;
-    if (!DirMatch.mayMatchBelow(matcher.matchDir(childRel))) continue;
+    if (!matcher.matchDir(childRel).mayMatchBelow()) continue;
     const childAbs = absHead + name;
     let childLinks = links;
     if (target !== null) {

@@ -4,7 +4,7 @@ import { SegmentMatcher } from "./engine/segment/index.js";
 import { nodeToLiteral } from "./parse/ast.js";
 import { factorBranches } from "./union.js";
 import { GlobError } from "./error.js";
-import { DirMatch } from "./dir-match.js";
+import { dirMatch } from "./dir-match.js";
 
 const MATCHER_DEFAULTS = { dot: true, caseInsensitive: false, __engine: undefined };
 
@@ -105,7 +105,7 @@ function makeMatcher(engine, negated) {
 
   const matchDir = (input) => {
     requireStringInput(input);
-    return negated ? DirMatch.from(match(input), true, false) : engine.matchDir(input);
+    return negated ? dirMatch(match(input), true, false) : engine.matchDir(input);
   };
 
   const staticPrefixes = () => (negated ? [""] : engine.staticPrefixes());

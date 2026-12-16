@@ -170,7 +170,7 @@ const LABELS: Record<Verdict, [string, string]> = {
 function folder(path: string): Verdict {
   const { selector, excluder } = compiled.value;
   if (excluder?.match(path) || excluder?.match(`${path}/`)) return "excluded";
-  return DirMatch.mayMatchBelow(selector!.matchDir(path)) ? "" : "skipped";
+  return selector!.matchDir(path).mayMatchBelow() ? "" : "skipped";
 }
 
 // A walk returns a file that matches and that no exclude matches.

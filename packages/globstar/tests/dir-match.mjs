@@ -7,21 +7,26 @@ import { compileMatcher, DirMatch, GlobError } from "../src/index.js";
     ["lib", true],
     ["src/a.test.ts", false],
   ]) {
-    assert.equal(DirMatch.matches(m.matchDir(d)), matches, d);
-    assert.equal(DirMatch.matches(m.matchDir(d)), m.match(d), d);
+    assert.equal(m.matchDir(d).matches(), matches, d);
+    assert.equal(m.matchDir(d).matches(), m.match(d), d);
   }
-  assert.ok(DirMatch.mayMatchBelow(m.matchDir("lib")));
-  assert.ok(!DirMatch.matchesAllBelow(m.matchDir("lib")));
+  assert.ok(m.matchDir("lib").mayMatchBelow());
+  assert.ok(!m.matchDir("lib").matchesAllBelow());
 }
 
-for (const v of [0, 1, 2, 3, 4, 5]) {
-  assert.equal(
-    DirMatch.from(DirMatch.matches(v), DirMatch.mayMatchBelow(v), DirMatch.matchesAllBelow(v)),
-    v,
-  );
-  assert.ok(!DirMatch.matchesAllBelow(v) || DirMatch.mayMatchBelow(v));
+for (const [pattern, dir, kind, facts] of [
+  ["src/**/*.ts", "lib", "Pruned", [false, false, false]],
+  ["src", "src", "Match", [true, false, false]],
+  ["src/**/*.ts", "src", "Descend", [false, true, false]],
+  ["src{,/**/*.ts}", "src", "DescendAndMatch", [true, true, false]],
+  ["dist/**", "dist", "DescendAll", [false, true, true]],
+  ["**", "a", "DescendAllAndMatch", [true, true, true]],
+]) {
+  const d = compileMatcher(pattern).matchDir(dir);
+  assert.ok(d instanceof DirMatch && Object.isFrozen(d), pattern);
+  assert.equal(d.kind, kind, pattern);
+  assert.deepEqual([d.matches(), d.mayMatchBelow(), d.matchesAllBelow()], facts, pattern);
 }
-assert.equal(DirMatch.from(false, false, true), DirMatch.DescendAll);
 
 for (const [patterns, kind, index] of [
   [["src/**", "!**/*.test.ts"], "NegatedInUnion", 1],
@@ -38,12 +43,12 @@ for (const [patterns, kind, index] of [
 }
 assert.throws(() => compileMatcher(["a", "!b"]), { pattern: "!b" });
 
-console.log("✓ a negated pattern, the DirMatch helpers, a list with a negated member");
+console.log("✓ a negated pattern, the six DirMatch kinds, a list with a negated member");
 
 {
   const m = compileMatcher(Array.from({ length: 60 }, (_, i) => `k${i}{/,*x/y}`));
-  assert.equal(m.matchDir("k5"), DirMatch.Pruned);
-  assert.equal(m.matchDir("k5ax"), DirMatch.Descend);
+  assert.equal(m.matchDir("k5").kind, "Pruned");
+  assert.equal(m.matchDir("k5ax").kind, "Descend");
 }
 
 console.log("✓ a sparse union prunes a folder whose slash alone matches");
@@ -54,9 +59,9 @@ if (process.platform === "win32") {
   ]);
   assert.deepEqual(compileMatcher("src\\\\sub/*.ts").staticPrefixes(), []);
   assert.deepEqual(compileMatcher("a\\\\b").staticPrefixes(), []);
-  assert.equal(compileMatcher("a/b\\\\c/*.ts").matchDir("a"), DirMatch.Pruned);
-  assert.equal(compileMatcher("src/**/*.ts").matchDir("src\\a"), DirMatch.Descend);
-  assert.equal(compileMatcher("a/b").matchDir("a\\b"), DirMatch.Match);
-  assert.equal(compileMatcher("a/**", { dot: false }).matchDir("a\\"), DirMatch.DescendAndMatch);
+  assert.equal(compileMatcher("a/b\\\\c/*.ts").matchDir("a").kind, "Pruned");
+  assert.equal(compileMatcher("src/**/*.ts").matchDir("src\\a").kind, "Descend");
+  assert.equal(compileMatcher("a/b").matchDir("a\\b").kind, "Match");
+  assert.equal(compileMatcher("a/**", { dot: false }).matchDir("a\\").kind, "DescendAndMatch");
   console.log("✓ an escaped backslash is dead on Windows, and a folder's path may hold `\\`");
 }

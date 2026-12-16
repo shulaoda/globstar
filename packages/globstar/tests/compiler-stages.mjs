@@ -372,7 +372,7 @@ try {
 console.log("✓ matcher options are checked");
 
 {
-  const { GlobError, DirMatch, MAX_PATTERN_LEN, MAX_BRACE_NESTING, globstar } =
+  const { GlobError, MAX_PATTERN_LEN, MAX_BRACE_NESTING, globstar } =
     await import("../src/index.js");
   const thrown = (f) => {
     try {
@@ -436,7 +436,6 @@ console.log("✓ matcher options are checked");
     name: "TypeError",
     message: "pattern must be a string, got object",
   });
-  assert.ok(Object.isFrozen(DirMatch));
   assert.deepEqual([MAX_PATTERN_LEN, MAX_BRACE_NESTING], [65536, 32]);
   assert.deepEqual([globstar("*.js")("a.js"), globstar(["*.js"])("a.ts")], [true, false]);
   assert.equal(thrown(() => compileMatcher([])).kind, "EmptyPatternSet");

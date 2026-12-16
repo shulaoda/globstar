@@ -48,57 +48,39 @@ export function globstar(
  * Result of {@link Matcher.matchDir} — what the pattern set says about a
  * directory `d`, asked by its path without a trailing `/`: whether `d`
  * matches, and whether some or every path `d/…` below it does, with `…`
- * not empty. `d/`, the
- * directory's other spelling, is not answered here: ask
- * {@link Matcher.match} with it (GLOB_SPEC §15.1). The names read from
- * the pattern's side; a walker reads the three facts (`matches`,
- * `mayMatchBelow`, `matchesAllBelow`) according to the role the pattern
- * plays. Mirrors the Rust crate's `DirMatch`.
+ * not empty. `d/`, the directory's other spelling, is not answered here:
+ * ask {@link Matcher.match} with it (GLOB_SPEC §15.1). A walker reads the
+ * three facts according to the role the pattern plays. Mirrors the Rust
+ * crate's `DirMatch`.
  */
-export type DirMatchValue = 0 | 1 | 2 | 3 | 4 | 5;
-
-/** `d` matches; nothing below it can. */
-export declare const MATCH: 0;
-/** Neither `d` nor anything below it matches. */
-export declare const PRUNED: 1;
-/** `d` does not match; something below it may. */
-export declare const DESCEND: 2;
-/** `d` matches, and something below it may. */
-export declare const DESCEND_AND_MATCH: 3;
-/** `d` does not match; everything below it does. */
-export declare const DESCEND_ALL: 4;
-/** `d` matches, and so does everything below it. */
-export declare const DESCEND_ALL_AND_MATCH: 5;
-
-export declare const DirMatch: {
-  readonly Match: 0;
-  readonly Pruned: 1;
-  readonly Descend: 2;
-  readonly DescendAndMatch: 3;
-  readonly DescendAll: 4;
-  readonly DescendAllAndMatch: 5;
-  /** The verdict with these facts; `allBelow` implies `mayBelow`. */
-  from(matches: boolean, mayBelow: boolean, allBelow: boolean): DirMatchValue;
+export declare class DirMatch {
+  private constructor();
+  /** The verdict's name, the variant of the Rust enum. */
+  readonly kind:
+    | "Match"
+    | "Pruned"
+    | "Descend"
+    | "DescendAndMatch"
+    | "DescendAll"
+    | "DescendAllAndMatch";
   /** Does the directory's own path match? Its `/` form is `match(dir + "/")`. */
-  matches(d: DirMatchValue): boolean;
+  matches(): boolean;
   /**
    * May some path below the directory match? `false` is a guarantee
    * that none does: a walker selecting files can skip the directory,
    * and one excluding files needs no more tests below it.
    */
-  mayMatchBelow(d: DirMatchValue): boolean;
+  mayMatchBelow(): boolean;
   /**
-   * `DescendAll` or `DescendAllAndMatch` — every path below the
-   * directory matches: `match(dir === "" ? s : dir + "/" + s)` holds for
-   * every `s` of one or more non-empty segments. `true` is a guarantee; `false` means
-   * "not all, or not provable". Always `false` under `dot: false`, where
-   * no wildcard matches the dot-led names below.
-   *
-   * A walker excluding files may skip the directory whole only when
-   * this holds.
+   * Does every path below the directory match? `match(dir === "" ? s :
+   * dir + "/" + s)` holds for every `s` of one or more non-empty
+   * segments. `true` is a guarantee; `false` means "not all, or not
+   * provable". Always `false` under `dot: false`, where no wildcard
+   * matches the dot-led names below. A walker excluding files may skip
+   * the directory whole only when this holds. Implies `mayMatchBelow`.
    */
-  matchesAllBelow(d: DirMatchValue): boolean;
-};
+  matchesAllBelow(): boolean;
+}
 
 /** Compiled pattern set returned by {@link compileMatcher}. */
 export interface Matcher {
@@ -115,9 +97,9 @@ export interface Matcher {
    * `src/`; `""` for the root). The verdict does not cover `src/`
    * itself: `match("src/")` does. A negated pattern matches every directory
    * outside its sublanguage and always lets the walk go on, so its
-   * verdict is `DESCEND` or `DESCEND_AND_MATCH`. Throws a `TypeError` on non-string input.
+   * verdict is `Descend` or `DescendAndMatch`. Throws a `TypeError` on non-string input.
    */
-  matchDir(input: string): DirMatchValue;
+  matchDir(input: string): DirMatch;
   /**
    * Literal path prefixes a walker can seed traversal from: for each
    * expansion of the pattern's braces, its literal head up to its last

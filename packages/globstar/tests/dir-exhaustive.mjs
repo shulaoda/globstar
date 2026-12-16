@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { compileMatcher } from "../src/glob.js";
-import { DirMatch } from "../src/dir-match.js";
 
 const SEGMENTS = [
   "a",
@@ -78,17 +77,17 @@ function check(pats, paths, dot, ci, set = universe) {
 
       const dm = def.matchDir(dir);
 
-      assert.equal(DirMatch.matches(dm), matched[i], `match flag != match: ${ctx} dm=${dm}`);
+      assert.equal(dm.matches(), matched[i], `match flag != match: ${ctx} dm=${dm.kind}`);
 
       const anyBelow = below[i].some((j) => matched[j]);
       if (anyBelow) {
-        assert.ok(DirMatch.mayMatchBelow(dm), `walker would lose a match: ${ctx} dm=${dm}`);
+        assert.ok(dm.mayMatchBelow(), `walker would lose a match: ${ctx} dm=${dm.kind}`);
       }
 
       assert.equal(
-        DirMatch.matchesAllBelow(dm),
+        dm.matchesAllBelow(),
         allBelow(def, dir, set),
-        `all-below flag != every descendant matches: ${ctx} dm=${dm}`,
+        `all-below flag != every descendant matches: ${ctx} dm=${dm.kind}`,
       );
       cases++;
     }

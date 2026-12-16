@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import v8 from "node:v8";
 import vm from "node:vm";
 import { Worker } from "node:worker_threads";
-import { compileMatcher, DirMatch } from "../src/index.js";
+import { compileMatcher } from "../src/index.js";
 
 const REFERENCE_UNIT_MS = 53;
 const machineSlowness = (() => {
@@ -83,16 +83,14 @@ for (const [name, ms, hit] of await onWorker(
 console.log("✓ long heads before many branches stay small");
 
 {
-  const [inside, beside, file] = await onWorker(
+  const kinds = await onWorker(
     `
     const deep = compileMatcher(["b", "m0/" + "a/".repeat(31_990) + "a"]);
-    return [deep.matchDir("m0/a"), deep.matchDir("m0/b"), deep.matchDir("b")];
+    return ["m0/a", "m0/b", "b"].map((dir) => deep.matchDir(dir).kind);
   `,
     { maxOldGenerationSizeMb: 64 },
   );
-  assert.ok(DirMatch.mayMatchBelow(inside) && !DirMatch.matches(inside));
-  assert.ok(!DirMatch.mayMatchBelow(beside) && !DirMatch.matches(beside));
-  assert.ok(DirMatch.matches(file) && !DirMatch.mayMatchBelow(file));
+  assert.deepEqual(kinds, ["Descend", "Pruned", "Match"]);
 }
 
 console.log("✓ a deep literal path keeps no list of its directories");
@@ -135,13 +133,13 @@ console.log("✓ a deep literal path keeps no list of its directories");
       );
       const dir = union.matchDir(path);
       assert.equal(
-        DirMatch.matches(dir),
-        any((g) => DirMatch.matches(g.matchDir(path))),
+        dir.matches(),
+        any((g) => g.matchDir(path).matches()),
         `${n}: ${path}`,
       );
       assert.equal(
-        DirMatch.mayMatchBelow(dir),
-        any((g) => DirMatch.mayMatchBelow(g.matchDir(path))),
+        dir.mayMatchBelow(),
+        any((g) => g.matchDir(path).mayMatchBelow()),
         `${n}: ${path}`,
       );
     }
@@ -312,7 +310,7 @@ await evenSteps("graph NFA", (k) => `**/a${"/**/a".repeat(k)}`, 1, 14);
   const cut = `{x/,y/*,zz}${"a".repeat(9_000)}/d/${"{,?}".repeat(13_000)}*{/**,*}`;
   const m = compileMatcher(cut);
   const dir = `x/${"a".repeat(9_000)}/d`;
-  for (let i = 0; i < 100; i++) assert.ok(DirMatch.matchesAllBelow(m.matchDir(dir)));
+  for (let i = 0; i < 100; i++) assert.ok(m.matchDir(dir).matchesAllBelow());
   const ms = performance.now() - start;
   within(ms, 2000, `one-pass lengths`);
 }
@@ -444,7 +442,7 @@ for (const unit of ["{**,a}/", "{**,*}/", "{a,}**/", "**{,a}/"]) {
   const start = performance.now();
   const m = compileMatcher(unit.repeat(8192) + "x");
   assert.ok(m.match(path), unit);
-  assert.ok(DirMatch.matches(m.matchDir(path)), unit);
+  assert.ok(m.matchDir(path).matches(), unit);
   const ms = performance.now() - start;
   within(ms, 500, `${unit} x8192`);
 }
@@ -461,7 +459,7 @@ for (const unit of ["{**,a}/", "{**,*}/", "{a,}**/", "**{,a}/"]) {
     within(ms, 200, `${unit} x800 to compile`);
     start = performance.now();
     assert.ok(m.match(path), unit);
-    assert.ok(DirMatch.mayMatchBelow(m.matchDir(path.slice(0, path.lastIndexOf("/")))), unit);
+    assert.ok(m.matchDir(path.slice(0, path.lastIndexOf("/"))).mayMatchBelow(), unit);
     ms = performance.now() - start;
     within(ms, 500, `${unit} x800 on a long path`);
   }
@@ -551,7 +549,7 @@ for (const [name, ms, ok] of await onWorker(
   const long = chain.matchDir(deep);
   const ms = performance.now() - start;
   within(ms, 1000, `matchDir`);
-  for (const dm of [shallow, long]) assert.ok(DirMatch.matches(dm) && DirMatch.mayMatchBelow(dm));
+  for (const dm of [shallow, long]) assert.ok(dm.matches() && dm.mayMatchBelow());
 }
 
 {

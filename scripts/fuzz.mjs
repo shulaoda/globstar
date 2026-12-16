@@ -46,7 +46,6 @@ import { fileURLToPath } from "node:url";
 import { compileMatcher } from "../packages/globstar/src/glob.js";
 import { GlobError } from "../packages/globstar/src/error.js";
 import { escape, splitPrefix } from "../packages/globstar/src/parse/parser.js";
-import { DirMatch } from "../packages/globstar/src/dir-match.js";
 import { compileRef } from "./reference.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -248,15 +247,15 @@ function escapeBytes(bytes) {
 const patternWire = (s) => escapeBytes(ENC.encode(s));
 const pathWire = patternWire;
 
-// Indexed by the JS `DirMatch` value.
-const DIR_TOKEN = [
-  "match",
-  "pruned",
-  "descend",
-  "descend-match",
-  "descend-all",
-  "descend-all-match",
-];
+// The corpus token of each `DirMatch` kind.
+const DIR_TOKEN = {
+  Match: "match",
+  Pruned: "pruned",
+  Descend: "descend",
+  DescendAndMatch: "descend-match",
+  DescendAll: "descend-all",
+  DescendAllAndMatch: "descend-all-match",
+};
 
 // Paths of one or more non-empty segments (GLOB_SPEC §15.5): a covered
 // directory matches each of them below it.
@@ -281,7 +280,7 @@ function jsResult(c) {
       return "px:" + px.join(",");
     }
     const m = compileMatcher(UNION.has(c.cmd) ? c.patterns : c.pat, opts);
-    if (DIR.has(c.cmd)) return DIR_TOKEN[m.matchDir(c.input)];
+    if (DIR.has(c.cmd)) return DIR_TOKEN[m.matchDir(c.input).kind];
     return m.match(c.input) ? "match" : "no-match";
   } catch (e) {
     if (!(e instanceof GlobError)) return "err:UNKNOWN(" + (e && e.message) + ")";
@@ -329,14 +328,14 @@ function propertyFailure(c) {
   if (DIR.has(c.cmd)) {
     const dir = c.input;
     const v = union.matchDir(dir);
-    const said = `matchDir ${DIR_TOKEN[v]} on ${JSON.stringify(dir)}`;
-    if (DirMatch.matches(v) !== hit(dir)) return `${said}, whose match is ${hit(dir)}`;
+    const said = `matchDir ${DIR_TOKEN[v.kind]} on ${JSON.stringify(dir)}`;
+    if (v.matches() !== hit(dir)) return `${said}, whose match is ${hit(dir)}`;
     const under = dir === "" ? "" : dir + "/";
-    if (!DirMatch.mayMatchBelow(v)) {
+    if (!v.mayMatchBelow()) {
       const path = c.sample.find((p) => p.length > under.length && p.startsWith(under) && hit(p));
       if (path !== undefined) return `${said}, yet ${JSON.stringify(path)} matches`;
     }
-    if (DirMatch.matchesAllBelow(v)) {
+    if (v.matchesAllBelow()) {
       const tail = TAILS.find((t) => !hit(under + t));
       if (tail !== undefined) return `${said}, yet ${JSON.stringify(under + tail)} does not match`;
     }
@@ -368,7 +367,7 @@ function ruleFailure(c) {
   const negated = typeof target === "string" && /^(!!)*!(?!!)/.test(target);
   const body = negated ? compile(target.replace(/^!+/, "")) : null;
   const root = m.matchDir("");
-  if (!DirMatch.mayMatchBelow(root)) return `the root is ${DIR_TOKEN[root]}`;
+  if (!root.mayMatchBelow()) return `the root is ${DIR_TOKEN[root.kind]}`;
   const flip = (p) =>
     p.replace(/[A-Za-z]/g, (ch) => (ch < "a" ? ch.toLowerCase() : ch.toUpperCase()));
   const paths = [c.input, ...(c.sample ?? [])];
@@ -391,13 +390,13 @@ function ruleFailure(c) {
     if (!/[A-Za-z]/.test(p) && otherCi.match(p) !== hit) return `case changes the answer${at}`;
     if (c.ci && m.match(flip(p)) !== hit) return `a flipped case changes the answer${at}`;
     const v = m.matchDir(p);
-    if (DirMatch.matchesAllBelow(v) && (negated || !c.dot)) return `${DIR_TOKEN[v]}${at}`;
+    if (v.matchesAllBelow() && (negated || !c.dot)) return `${DIR_TOKEN[v.kind]}${at}`;
     const under = p === "" ? "" : p + "/";
     for (const x of ["q", ".h", "a/b"]) {
       const w = m.matchDir(under + x);
-      const said = `${DIR_TOKEN[v]}${at}, yet ${JSON.stringify(under + x)} is ${DIR_TOKEN[w]}`;
-      if (DirMatch.matchesAllBelow(v) && !DirMatch.matches(w)) return said;
-      if (!DirMatch.mayMatchBelow(v) && (DirMatch.matches(w) || DirMatch.matchesAllBelow(w))) {
+      const said = `${DIR_TOKEN[v.kind]}${at}, yet ${JSON.stringify(under + x)} is ${DIR_TOKEN[w.kind]}`;
+      if (v.matchesAllBelow() && !w.matches()) return said;
+      if (!v.mayMatchBelow() && (w.matches() || w.matchesAllBelow())) {
         return said;
       }
     }

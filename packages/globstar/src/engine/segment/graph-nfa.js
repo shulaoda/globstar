@@ -14,7 +14,7 @@ import {
 import { asciiLower, cmpFolded, ctz32, litEq, nextSep } from "../bytes.js";
 import { bitSet } from "./bits.js";
 import { wildConsumes } from "./wild.js";
-import { DirMatch } from "../../dir-match.js";
+import { dirMatch } from "../../dir-match.js";
 
 export const NFA_SMALL = 0;
 const NFA_SPARSE = 1;
@@ -178,7 +178,7 @@ export function nfaDir(m, str) {
     mayBelow = root || (active & nfa.below) !== 0;
     all = m.dot && mayBelow && coversBelow(m, active);
   }
-  return DirMatch.from(matches, mayBelow, all);
+  return dirMatch(matches, mayBelow, all);
 }
 
 function nfaRun(m, str) {

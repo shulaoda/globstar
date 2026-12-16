@@ -16,7 +16,6 @@ import {
   GlobError,
   type GlobstarOptions,
   type Matcher,
-  type DirMatchValue,
   type Split,
 } from "@globstar/core";
 ```
@@ -56,24 +55,24 @@ function compileMatcher(
 
 interface Matcher {
   match(path: string): boolean;
-  matchDir(path: string): DirMatchValue;
+  matchDir(path: string): DirMatch;
   staticPrefixes(): string[];
 }
 ```
 
-| Method             | Returns                                                                                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `match(path)`      | Whether the whole path matches. The same test `globstar()` returns.                                                                                                 |
-| `matchDir(path)`   | What the patterns mean for a folder, as a [`DirMatch`](#dirmatch) value. The path has no trailing `/`. See [Directory matching](../../guide/directory-matching.md). |
-| `staticPrefixes()` | The fixed start of each pattern, where a walk can begin. `""` is the top folder.                                                                                    |
+| Method             | Returns                                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `match(path)`      | Whether the whole path matches. The same test `globstar()` returns.                                                                                           |
+| `matchDir(path)`   | What the patterns mean for a folder, as a [`DirMatch`](#dirmatch). The path has no trailing `/`. See [Directory matching](../../guide/directory-matching.md). |
+| `staticPrefixes()` | The fixed start of each pattern, where a walk can begin. `""` is the top folder.                                                                              |
 
 It throws as `globstar()` does, and `match` and `matchDir` throw a `TypeError` when the path is not a string.
 
 ```js
 const matcher = compileMatcher(["src/**/*.ts", "docs/*.md"]);
 matcher.match("src/lib/a.ts"); // true
-DirMatch.mayMatchBelow(matcher.matchDir("src")); // true: go in
-DirMatch.mayMatchBelow(matcher.matchDir("dist")); // false: skip it
+matcher.matchDir("src").mayMatchBelow(); // true: go in
+matcher.matchDir("dist").mayMatchBelow(); // false: skip it
 matcher.staticPrefixes(); // ["docs", "src"]
 ```
 
@@ -145,27 +144,30 @@ See [Moving a pattern to another folder](../../guide/building-patterns.md#split)
 
 ## `DirMatch`
 
-`matchDir` returns a number from 0 to 5. Each number stands for three facts about a folder, and `DirMatch` names the numbers and reads the facts.
+What `matchDir` says about a folder: three facts, and a name for the six ways they combine.
 
 ```ts
-type DirMatchValue = 0 | 1 | 2 | 3 | 4 | 5;
-
-const DirMatch: {
-  Match: 0;
-  Pruned: 1;
-  Descend: 2;
-  DescendAndMatch: 3;
-  DescendAll: 4;
-  DescendAllAndMatch: 5;
-
-  matches(d: DirMatchValue): boolean;
-  mayMatchBelow(d: DirMatchValue): boolean;
-  matchesAllBelow(d: DirMatchValue): boolean;
-  from(matches: boolean, mayBelow: boolean, allBelow: boolean): DirMatchValue;
-};
+class DirMatch {
+  readonly kind:
+    | "Match"
+    | "Pruned"
+    | "Descend"
+    | "DescendAndMatch"
+    | "DescendAll"
+    | "DescendAllAndMatch";
+  matches(): boolean;
+  mayMatchBelow(): boolean;
+  matchesAllBelow(): boolean;
+}
 ```
 
-| Value                | `matches` | `mayMatchBelow` | `matchesAllBelow` |
+| Method              | What it says                                                                        |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `matches()`         | The folder's own path matches.                                                      |
+| `mayMatchBelow()`   | Something inside may match. `false` is certain.                                     |
+| `matchesAllBelow()` | Everything inside matches. `true` is certain. With `dot: false` it is never `true`. |
+
+| `kind`               | `matches` | `mayMatchBelow` | `matchesAllBelow` |
 | -------------------- | :-------: | :-------------: | :---------------: |
 | `Match`              |     ✓     |        ✗        |         ✗         |
 | `Pruned`             |     ✗     |        ✗        |         ✗         |
@@ -174,19 +176,14 @@ const DirMatch: {
 | `DescendAll`         |     ✗     |        ✓        |         ✓         |
 | `DescendAllAndMatch` |     ✓     |        ✓        |         ✓         |
 
-| Helper                              | What it says                                                                        |
-| ----------------------------------- | ----------------------------------------------------------------------------------- |
-| `matches(d)`                        | The folder's own path matches.                                                      |
-| `mayMatchBelow(d)`                  | Something inside may match. `false` is certain.                                     |
-| `matchesAllBelow(d)`                | Everything inside matches. `true` is certain. With `dot: false` it is never `true`. |
-| `from(matches, mayBelow, allBelow)` | The value with these three facts.                                                   |
+A `DirMatch` comes from `matchDir` only. Compare two by their `kind`.
 
 ```js
 const exclude = compileMatcher(["**/node_modules/**", "**/*.log"]);
-DirMatch.matchesAllBelow(exclude.matchDir("node_modules")); // true: skip it
+const d = exclude.matchDir("node_modules");
+d.matchesAllBelow(); // true: skip it
+d.kind; // "DescendAll"
 ```
-
-The numbers are also exported as `MATCH`, `PRUNED`, `DESCEND`, `DESCEND_AND_MATCH`, `DESCEND_ALL` and `DESCEND_ALL_AND_MATCH`.
 
 ## `GlobError`
 

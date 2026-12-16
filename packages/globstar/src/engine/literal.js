@@ -1,5 +1,5 @@
 import { IS_WINDOWS_SEP, endsWithPattern, hasEscapedSep, patByteEq } from "./bytes.js";
-import { DirMatch } from "../dir-match.js";
+import { DESCEND, MATCH, PRUNED } from "../dir-match.js";
 import { fromUtf8Latin1, utf8Latin1 } from "../utf8.js";
 
 export class LiteralMatcher {
@@ -26,14 +26,14 @@ export class LiteralMatcher {
     const dir = this.ascii ? dirPath : utf8Latin1(dirPath);
     const lit = this.litStr;
     const n = prefixLen(lit, dir, this.caseInsensitive);
-    if (n === dir.length && n === lit.length) return DirMatch.Match;
+    if (n === dir.length && n === lit.length) return MATCH;
     if (
       dir.length === 0 ||
       (n === dir.length && n + 1 < lit.length && lit.charCodeAt(n) === 0x2f)
     ) {
-      return DirMatch.Descend;
+      return DESCEND;
     }
-    return DirMatch.Pruned;
+    return PRUNED;
   }
 
   staticPrefixes() {
