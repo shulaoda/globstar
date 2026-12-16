@@ -106,7 +106,9 @@ compileMatcher(["src/*.ts", "docs/*.md"]).staticPrefixes(); // ["docs", "src"]
 compileMatcher(["src/*.ts", "**/*.md"]).staticPrefixes(); // [""]: the top folder, which holds src too
 ```
 
-[Directory matching](./directory-matching.md) explains both.
+A start keeps the pattern's spelling. With `caseInsensitive: true`, `SRC/*.ts` starts at `SRC`, which a case-sensitive disk may not have.
+
+[Directory matching](./directory-matching.md) explains `matchDir`.
 
 ## Errors
 

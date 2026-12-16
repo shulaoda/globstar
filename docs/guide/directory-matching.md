@@ -167,15 +167,3 @@ A `!` pattern matches what its body does not. Its verdict always says to go in, 
 ### Writing the folder path
 
 Pass a folder path without a trailing `/`, as a directory listing gives it. Ask `matchDir("src")`, not `matchDir("src/")`, and use `""` for the top folder of a walk.
-
-### Where to start a walk
-
-`staticPrefixes()` gives the fixed path each pattern starts with, so a walk can begin there instead of at the top. `""` means the top folder.
-
-```js
-compileMatcher("src/**/*.ts").staticPrefixes(); // ["src"]
-compileMatcher("{src,test}/*.ts").staticPrefixes(); // ["src", "test"]
-compileMatcher("**/*.ts").staticPrefixes(); // [""]
-```
-
-A start keeps the pattern's spelling. With `caseInsensitive: true`, `SRC/*.ts` starts at `SRC`, which a case-sensitive disk may not have.
