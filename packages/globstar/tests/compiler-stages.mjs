@@ -422,6 +422,15 @@ console.log("✓ matcher options are checked");
   const json = JSON.parse(JSON.stringify(range));
   assert.equal(json.message, range.message);
   assert.deepEqual([json.kind, json.at, json.low, json.high], ["InvalidRange", 8, 0x7a, 0x61]);
+  // An offset indexes the string, whatever the UTF-8 length before it.
+  for (const [pattern, at] of [
+    ["é/[a", 2],
+    ["😀/{a", 3],
+    ["中文/a\\/b", 4],
+    ["é[z-a]", 2],
+  ]) {
+    assert.equal(thrown(() => compileMatcher(pattern)).at, at, pattern);
+  }
   assert.equal(compileMatcher(new Set(["*.ts", "*.js"])).match("a.js"), true);
   assert.throws(() => compileMatcher(new String("src/**")), {
     name: "TypeError",

@@ -285,7 +285,10 @@ function jsResult(c) {
     return m.match(c.input) ? "match" : "no-match";
   } catch (e) {
     if (!(e instanceof GlobError)) return "err:UNKNOWN(" + (e && e.message) + ")";
-    return `err:${e.kind}${e.at === undefined ? "" : `@${e.at}`}${e.index === undefined ? "" : `#${e.index}`}`;
+    // A JS offset indexes the string, and the Rust one counts UTF-8 bytes.
+    const text = c.patterns ? c.patterns[e.index ?? 0] : c.pat;
+    const at = e.at === undefined ? "" : `@${Buffer.byteLength(text.slice(0, e.at))}`;
+    return `err:${e.kind}${at}${e.index === undefined ? "" : `#${e.index}`}`;
   }
 }
 

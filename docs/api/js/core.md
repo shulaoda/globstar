@@ -206,7 +206,7 @@ class GlobError extends Error {
     | "InvalidRange"
     | "EmptyPatternSet"
     | "NegatedInUnion";
-  at?: number; // the byte where the problem starts
+  at?: number; // where the problem starts, as a string index
   len?: number; // TooLong: the pattern's length in bytes
   max?: number; // TooLong and BraceNestingTooDeep: the limit
   low?: number; // InvalidRange: the first end of the range, as a code point

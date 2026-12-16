@@ -391,7 +391,7 @@ await check("invalid member of a pattern list is named", async () => {
       e instanceof WalkError &&
       e.kind === "InvalidPattern" &&
       e.pattern === "lib/[abc" &&
-      e.reason.includes("unterminated character class at byte 4") &&
+      e.reason.includes("unterminated character class at position 4") &&
       e.cause?.kind === "UnterminatedClass",
   );
   await throwsBoth(
@@ -701,7 +701,7 @@ await check("an error names the pattern as written", async () => {
     (e) =>
       e instanceof WalkError &&
       e.pattern === "!src/[z-a]" &&
-      e.reason.includes("byte 5") &&
+      e.reason.includes("position 5") &&
       e.reason.includes("'src/[z-a]'"),
   );
   await throwsBoth(

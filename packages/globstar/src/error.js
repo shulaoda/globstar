@@ -25,17 +25,17 @@ function formatMessage(kind, info) {
     case "TooLong":
       return `pattern too long: ${info.len} > ${info.max}`;
     case "UnterminatedClass":
-      return `unterminated character class at byte ${info.at}: no \`]\` before a \`/\` or the end of the pattern`;
+      return `unterminated character class at position ${info.at}: no \`]\` before a \`/\` or the end of the pattern`;
     case "UnterminatedBrace":
-      return `unterminated brace expansion at byte ${info.at}`;
+      return `unterminated brace expansion at position ${info.at}`;
     case "TrailingBackslash":
       return "pattern ends with lone backslash";
     case "EscapedSeparator":
-      return `escaped separator \`\\/\` at byte ${info.at}`;
+      return `escaped separator \`\\/\` at position ${info.at}`;
     case "BraceNestingTooDeep":
       return `brace nesting exceeds limit ${info.max}`;
     case "InvalidRange":
-      return `invalid character class range \`${show(info.low)}-${show(info.high)}\` at byte ${info.at}: the end is below the start`;
+      return `invalid character class range \`${show(info.low)}-${show(info.high)}\` at position ${info.at}: the end is below the start`;
     case "EmptyPatternSet":
       return "globstar requires at least one pattern";
     case "NegatedInUnion":

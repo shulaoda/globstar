@@ -261,7 +261,7 @@ A positive pattern that ends in `/` matches directories only, so it selects no f
 
 When the positive set is empty, the walk returns nothing and reads no directory. This is the case for an empty list, and for one whose patterns all went to the ignore set or were dropped. The ignore set is still compiled and `cwd` still validated, so their errors are raised.
 
-When a member does not compile, the walk raises `InvalidPattern` (§9.2). The error names the member as the caller wrote it: `!src/[z-a]`, not the body `src/[z-a]`. When preprocessing changed the member, the reason ends with the text that was compiled, as in `(read as 'src/[z-a]')`. The matcher's byte offsets count in that text.
+When a member does not compile, the walk raises `InvalidPattern` (§9.2). The error names the member as the caller wrote it: `!src/[z-a]`, not the body `src/[z-a]`. When preprocessing changed the member, the reason ends with the text that was compiled, as in `(read as 'src/[z-a]')`. The matcher's offsets count in that text.
 
 ## 5. Symbolic Links
 

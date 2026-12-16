@@ -159,13 +159,15 @@ async function runJsVerify() {
   const { compileMatcher } = await import("../packages/globstar/src/glob.js");
   const { GlobError } = await import("../packages/globstar/src/error.js");
 
-  // Anything thrown but a GlobError is a bug and stops the run.
-  function attempt(f) {
+  // Anything thrown but a GlobError is a bug and stops the run. The corpus
+  // counts offsets in UTF-8 bytes, and a JS offset indexes the string.
+  function attempt(pattern, f) {
     try {
       return { value: f() };
     } catch (e) {
-      if (e instanceof GlobError) return { err: e.kind, at: e.at };
-      throw e;
+      if (!(e instanceof GlobError)) throw e;
+      const text = Array.isArray(pattern) ? pattern[e.index] : pattern;
+      return { err: e.kind, at: e.at && Buffer.byteLength(text.slice(0, e.at)) };
     }
   }
   function judge(got, want) {
@@ -187,7 +189,7 @@ async function runJsVerify() {
       const pattern = patternOf(row);
       const want = wantOf(row, parseMatch);
       for (const engine of ["globstar", "nfa"]) {
-        const got = attempt(() =>
+        const got = attempt(pattern, () =>
           compileMatcher(pattern, opts(row, engine === "nfa" ? "nfa" : undefined)).match(row.path),
         );
         record(stats[engine], judge(got, want), () => describe(row, pattern, engine));
@@ -216,7 +218,10 @@ async function runJsVerify() {
     const stats = makeStats();
     for (const row of rows) {
       const pattern = patternOf(row);
-      const got = attempt(() => DIR_TOKEN[compileMatcher(pattern, opts(row)).matchDir(row.path)]);
+      const got = attempt(
+        pattern,
+        () => DIR_TOKEN[compileMatcher(pattern, opts(row)).matchDir(row.path)],
+      );
       record(stats, judge(got, wantOf(row, parseDir)), () => describe(row, pattern, "globstar"));
     }
     return stats;

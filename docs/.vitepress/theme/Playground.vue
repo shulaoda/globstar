@@ -100,17 +100,6 @@ const MESSAGES: Record<GlobError["kind"], (e: GlobError) => string> = {
   NegatedInUnion: () => "A list of patterns cannot hold a `!` pattern.",
 };
 
-function charIndex(text: string, byte: number): number {
-  let bytes = 0;
-  let index = 0;
-  for (const ch of text) {
-    if (bytes >= byte) return index;
-    bytes += new TextEncoder().encode(ch).length;
-    index += ch.length;
-  }
-  return index;
-}
-
 const REFUSED = {
   LeadingSlash: "A pattern cannot start with `/`. Patterns are relative to the folder.",
   AboveBase: "This `..` goes above the folder.",
@@ -160,7 +149,7 @@ const compiled = computed(() => {
   } catch (e) {
     if (!(e instanceof GlobError)) throw e;
     const { line, body } = group[e.index ?? 0];
-    const at = e.at === undefined ? body.length - 1 : charIndex(body, e.at);
+    const at = e.at ?? body.length - 1;
     const problem: Problem = { line, text: body, at, message: MESSAGES[e.kind](e) };
     return { selector: null, excluder: null, lines: 0, problem };
   }

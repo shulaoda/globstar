@@ -14,7 +14,7 @@ import {
   seq,
 } from "./ast.js";
 import { GlobError, MAX_PATTERN_LEN, MAX_BRACE_NESTING } from "../error.js";
-import { charLength, codePoint, utf8Latin1, utf8Length } from "../utf8.js";
+import { charLength, codePoint, utf16Index, utf8Latin1, utf8Length } from "../utf8.js";
 import { IS_WINDOWS_SEP } from "../engine/bytes.js";
 
 const BACKSLASH = 0x5c;
@@ -110,7 +110,7 @@ function parseSequence(state, depth) {
         state.pos++;
         if (state.pos >= input.length) throw new GlobError("TrailingBackslash");
         if (input.charCodeAt(state.pos) === SLASH) {
-          throw new GlobError("EscapedSeparator", { at: state.pos - 1 });
+          throw new GlobError("EscapedSeparator", { at: utf16Index(input, state.pos - 1) });
         }
         text += input[state.pos];
         state.pos++;
@@ -222,7 +222,8 @@ function parseClass(state) {
     if (input.charCodeAt(state.pos) === DASH && input.charCodeAt(state.pos + 1) !== RBRACK) {
       state.pos++;
       const hi = parseClassChar(state, startPos);
-      if (hi < lo) throw new GlobError("InvalidRange", { at: rangeAt, low: lo, high: hi });
+      if (hi < lo)
+        throw new GlobError("InvalidRange", { at: utf16Index(input, rangeAt), low: lo, high: hi });
       ranges.push({ lo, hi });
     } else {
       ranges.push({ lo, hi: lo });
@@ -232,7 +233,9 @@ function parseClass(state) {
 
 function parseClassChar(state, classStart) {
   const { input } = state;
-  if (state.pos >= input.length) throw new GlobError("UnterminatedClass", { at: classStart });
+  if (state.pos >= input.length) {
+    throw new GlobError("UnterminatedClass", { at: utf16Index(input, classStart) });
+  }
   if (input.charCodeAt(state.pos) === BACKSLASH) {
     state.pos++;
     if (state.pos >= input.length) throw new GlobError("TrailingBackslash");
@@ -240,7 +243,9 @@ function parseClassChar(state, classStart) {
   const n = charLength(input.charCodeAt(state.pos));
   const resolved = codePoint(input, state.pos, n);
   state.pos += n;
-  if (resolved === SLASH) throw new GlobError("UnterminatedClass", { at: classStart });
+  if (resolved === SLASH) {
+    throw new GlobError("UnterminatedClass", { at: utf16Index(input, classStart) });
+  }
   return resolved;
 }
 
@@ -263,6 +268,6 @@ function parseBrace(state, depth) {
       state.pos++;
       return branches;
     }
-    throw new GlobError("UnterminatedBrace", { at: startPos });
+    throw new GlobError("UnterminatedBrace", { at: utf16Index(input, startPos) });
   }
 }

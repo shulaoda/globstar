@@ -50,6 +50,8 @@ export function fromUtf8Latin1(str) {
     : DECODER.decode(Uint8Array.from(str, (c) => c.charCodeAt(0)));
 }
 
+export const utf16Index = (str, at) => fromUtf8Latin1(str.slice(0, at)).length;
+
 export const charLength = (b) => (b < 0x80 ? 1 : b < 0xc0 ? 0 : b < 0xe0 ? 2 : b < 0xf0 ? 3 : 4);
 
 export function codePoint(str, i, n) {

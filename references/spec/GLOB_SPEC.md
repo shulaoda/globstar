@@ -319,7 +319,7 @@ An error names its kind as in §6.1. Some kinds carry data as well:
 | `TooLong`                                | the length of the pattern and the limit                       |
 | `BraceNestingTooDeep`                    | the limit                                                     |
 
-An offset counts bytes of the UTF-8 pattern from its first byte, the leading `!` run included.
+An offset counts bytes of the UTF-8 pattern from its first byte, the leading `!` run included. The JS package counts UTF-16 code units of the pattern string instead, so that an offset indexes the string it was given. For `é/[a` the offset is 3 in the Rust crate and 2 in the JS package.
 
 A pattern with more than one fault raises one error:
 

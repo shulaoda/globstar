@@ -30,7 +30,7 @@ match Glob::new("src/[a-z.ts") {
 
 :::
 
-In JavaScript, the error is a `GlobError`. Its `kind` names the problem, and its `message` explains it: ``unterminated character class at byte 4: no `]` before a `/` or the end of the pattern``.
+In JavaScript, the error is a `GlobError`. Its `kind` names the problem, and its `message` explains it: ``unterminated character class at position 4: no `]` before a `/` or the end of the pattern``.
 
 In Rust, `GlobError` is an enum with one variant per kind, plus `InMember { index, error }` for a pattern in a list. It implements `std::error::Error`, so `?` works. It is `#[non_exhaustive]`, so a `match` on it needs a `_` arm.
 
@@ -51,7 +51,7 @@ In JavaScript, a pattern or path that is not a string throws a `TypeError`, not 
 | `EmptyPatternSet`     | a list of patterns is empty                                   | `compileMatcher([])`         | –                   |
 | `NegatedInUnion`      | a list holds a negated pattern (an odd number of leading `!`) | `compileMatcher(["!*.log"])` | `index`, `pattern`  |
 
-- `at` counts **bytes** of UTF-8, not JavaScript string positions. For `é/[a` it is `3`, because `é` is two bytes.
+- `at` is where the problem starts. In JavaScript it is a string index, so `pattern.slice(at)` starts at the fault. In Rust it counts bytes of UTF-8, so `&pattern[at..]` does. For `é/[a` it is `2` in JavaScript and `3` in Rust, because `é` is one UTF-16 unit and two bytes.
 - `low` and `high` are the two ends of the range: code points in JavaScript, so `[z-a]` gives `low: 122` and `high: 97`, and `char`s in Rust (`'z'` and `'a'`).
 - `len` is the pattern's length in bytes, and `max` is the limit it went past.
 

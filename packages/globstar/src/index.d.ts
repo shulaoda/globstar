@@ -220,9 +220,12 @@ export class GlobError extends Error {
     | "InvalidRange"
     | "EmptyPatternSet"
     | "NegatedInUnion";
-  /** Byte offset of the offending construct (kind-dependent; for "InvalidRange" the range's start). */
+  /**
+   * Where the offending construct starts, as a string index (UTF-16 code
+   * units, as `slice` counts), for "InvalidRange" the range's start.
+   */
   readonly at?: number;
-  /** Pattern length for "TooLong". */
+  /** Pattern length in UTF-8 bytes, for "TooLong". */
   readonly len?: number;
   /** The limit that was passed, for "TooLong" and "BraceNestingTooDeep". */
   readonly max?: number;
