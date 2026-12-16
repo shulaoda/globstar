@@ -112,7 +112,7 @@ function prepare(patterns, optsInput) {
   }
 
   const matcher = compileUnion(positives, matcherOpts);
-  const ignore = compileUnion(negatives, matcherOpts);
+  const ignore = compileUnion(negatives, { ...matcherOpts, dot: true });
   let named = null;
   if (!opts.followSymlinks) {
     const paths = [];

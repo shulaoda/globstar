@@ -124,7 +124,7 @@ impl Walk {
         }
 
         let matcher = compile_union(&positives, compile_opts)?;
-        let ignore = compile_union(&negatives, compile_opts)?;
+        let ignore = compile_union(&negatives, compile_opts.dot(true))?;
         let named = if opts.follow_symlinks {
             None
         } else {

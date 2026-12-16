@@ -5,7 +5,11 @@
 export interface GlobOptions {
   /** The folder to walk, resolved as `path.resolve` does. Default `"."`. */
   cwd?: string | undefined;
-  /** Whether wildcards match a leading `.`. Default `false`. */
+  /**
+   * Whether wildcards match a leading `.`. Default `false`. In patterns
+   * that leave files out, `!` patterns and `ignore`, wildcards match such
+   * names under either value.
+   */
   dot?: boolean | undefined;
   /**
    * ASCII case-insensitive matching. Default `false`. A literal head is

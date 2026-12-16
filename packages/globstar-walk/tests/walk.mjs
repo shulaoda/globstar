@@ -943,6 +943,27 @@ await check("an ignore that ends in /** prunes the folder under either dot", asy
   }
 });
 
+await check("an ignore pattern matches dot-led names under either dot", async () => {
+  const root = tmpTree("ignoredot", [".github/ci.yml", "src/b.yml", ".env", "a.js"]);
+  const named = [".github/*.yml", "src/*.yml", ".env", "a.js"];
+  for (const dot of [true, false]) {
+    for (const [patterns, ignore, want] of [
+      [named, ["**/*.yml"], [".env", "a.js"]],
+      [[...named, "!**/*.yml"], [], [".env", "a.js"]],
+      [named, ["*.env"], [".github/ci.yml", "a.js", "src/b.yml"]],
+      [named, ["src/*"], [".env", ".github/ci.yml", "a.js"]],
+    ]) {
+      await expectBoth(
+        root,
+        patterns,
+        { dot, ignore },
+        want,
+        JSON.stringify({ patterns, ignore, dot }),
+      );
+    }
+  }
+});
+
 await check("FIFOs and sockets are no files", async () => {
   if (process.platform === "win32" || !symlinksOk) return "no FIFOs or sockets here";
   const root = tmpTree("special", ["a.txt"]);

@@ -118,7 +118,7 @@ In the package, one call runs every step. In the crate, building the walk runs s
 | `ignore`          | `ignore`           | string or array of strings | `[]`    | patterns for the entries to leave out (§3.2)              |
 | `absolute`        | none               | boolean                    | `false` | absolute paths in the result (§8.2)                       |
 
-- `dot` and `caseInsensitive` go to every matcher the walk compiles, `ignore` included.
+- `caseInsensitive` goes to every matcher the walk compiles, `ignore` included. `dot` goes to `positive` only, and `ignore` is compiled with `dot` on (§4.4).
 - The walker's default for `dot` is `false`, and the matcher's is `true` (GLOB_SPEC §3). Under `false`, `**/*` does not read `.git`. It is the one default that differs between the two.
 - `caseInsensitive` reaches the matchers only. §7.3 states how the literal head of a pattern meets the filesystem's own case rules.
 - A bare string as `ignore` is a list of one entry.
@@ -164,7 +164,8 @@ The rest follows from these rules:
 - An ignore pattern is tried on every entry, of any type. `dist` ignores a file or a directory of that name. `**/*.log` ignores a directory named `old.log` as well.
 - An ignore pattern that ends in `/` matches directories only, since only the form with the `/` can match it. `node_modules/` ignores the directory `node_modules` with everything below it, and never a file of that name. One that ends in `/.` counts as well, since §4.3 reads `d/.` as `d/`.
 - `*` and `**` match the empty string, so `dist/*` and `dist/**` match `dist/`, as `dist/` does. Each ignores the directory `dist` with everything in it, and none ignores a file named `dist`. `dist/?*` does not match `dist/`: it leaves the directory, which is still read, and ignores the entries in it that it matches.
-- What lies below an ignored directory is gone whatever its name. Under `dot: false`, `ignore: ["dist/**"]` takes `dist/.cache/x` as well, although the pattern does not match that path.
+- What lies below an ignored directory is gone whatever its name. `ignore: ["dist"]` takes `dist/.cache/x` as well, although the pattern does not match that path.
+- The wildcards of an ignore pattern match dot-led names under either `dot` (§4.4). Under `dot: false`, `ignore: ["**/*.yml"]` takes `.github/ci.yml`, which the pattern `.github/*.yml` names.
 - Like every pattern, an ignore pattern is anchored at `cwd`. `dist` is the `dist` in `cwd`, and `**/dist` is one at any depth.
 - The path is the one the walk reaches the entry by (§2.3). `**/dist` ignores a link named `dist` wherever it points, and `out/dist/a.js` below a link `out`. It does not ignore `d2/a.js` below a link `d2` to a directory named `dist`. One file can thus be ignored on one path and returned on another.
 - Being ignored depends on the path alone, not on where the traversal starts (§7).
@@ -252,10 +253,12 @@ Patterns are scoped to `cwd`. A form that would point elsewhere, or nowhere cert
 
 ### 4.4 Compilation
 
-The two sets are compiled, each as one union (GLOB_SPEC §16), under the walk's `dot` and `caseInsensitive`:
+The two sets are compiled, each as one union (GLOB_SPEC §16), under the walk's `caseInsensitive`:
 
-- `positive` is the positive set.
-- `ignore` is the ignore set: the patterns that the split sent to it, in input order, then the entries of the `ignore` option. There is no `ignore` matcher when the set is empty.
+- `positive` is the positive set, under the walk's `dot`.
+- `ignore` is the ignore set, with `dot` on: the patterns that the split sent to it, in input order, then the entries of the `ignore` option. There is no `ignore` matcher when the set is empty.
+
+*Remark.* `dot: false` keeps the wildcards that pick files away from dot-led names. A pattern that leaves files out has no such reason. Compiled under `dot: false`, `**/*.yml` would keep `.github/ci.yml` whenever another pattern names it.
 
 A positive pattern that ends in `/` matches directories only, so it selects no file (§8.1). The walk still reads the directories below which it may match: `**/build/` reads the tree and returns nothing.
 
@@ -595,12 +598,12 @@ Versions compared, with their default options: fast-glob 3.3.3, tinyglobby 0.2.1
 | `dist` leaves out `dist/.cache/x` from `dist/.cache/*`     | yes              | yes                                                    | yes       | no         | no        | no        | no        |
 | `dist/` leaves out the files in `dist`                     | yes              | yes ¹                                                  | yes       | yes        | no        | no        | no        |
 | `dist` leaves out `src/dist/c.js`                          | no               | yes                                                    | no        | no         | no        | no        | no        |
-| `*` leaves out `.env` from `.*`                            | no               | yes                                                    | no        | no         | yes       | yes       | yes       |
+| `*` leaves out `.env` from `.*`                            | yes              | yes                                                    | no        | no         | yes       | yes       | yes       |
 | `!x` as an `ignore` entry                                  | `InvalidPattern` | brings `x` back unless a directory above it is ignored | no effect | no effect  | no effect | no effect | no effect |
 
 ¹ At any depth, as for `dist`.
 
-`fs.glob` gives the result of §3.2 in every row but the last. git and globwalk 0.9.1, which reads its patterns as `.gitignore` lines, differ in the rows on depth, on `.env` and on `!`. A `.gitignore` line without a `/` matches at any depth, and the same entry is written for globstar with `**/` in front. tinyglobby misses a dot-led name below an ignored directory. fast-glob leaves out what is below a directory for some entries only (`dist`, not `dist/*`), and only below the directory its walk starts from. node-glob and wax match each path alone and never leave out what is below a directory. fast-glob, node-glob and wax let an entry match a dot-led name under `dot: false`. git 2.54.0, Node 26.0.0, and the versions above.
+`fs.glob` gives the result of §3.2 in every row but the last two. git and globwalk 0.9.1, which reads its patterns as `.gitignore` lines, differ in the rows on depth and on `!`. A `.gitignore` line without a `/` matches at any depth, and the same entry is written for globstar with `**/` in front. tinyglobby misses a dot-led name below an ignored directory. fast-glob leaves out what is below a directory for some entries only (`dist`, not `dist/*`), and only below the directory its walk starts from. node-glob and wax match each path alone and never leave out what is below a directory. tinyglobby and `fs.glob` do not let an entry match a dot-led name under `dot: false` (§4.4). git 2.54.0, Node 26.0.0, and the versions above.
 
 ## Appendix B: Glossary
 

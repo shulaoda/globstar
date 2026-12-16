@@ -1725,6 +1725,34 @@ fn an_ignore_that_ends_in_a_globstar_prunes_the_folder() {
     }
 }
 
+// The ignore set is compiled with `dot` on (WALKER_SPEC §4.4): its wildcards
+// match a dot-led name that a positive pattern names, under either `dot`.
+#[test]
+fn an_ignore_pattern_matches_dot_led_names() {
+    let t = TmpTree::new(
+        "ignoredot",
+        &[".github/ci.yml", "src/b.yml", ".env", "a.js"],
+    );
+    let named = [".github/*.yml", "src/*.yml", ".env", "a.js"];
+    let mut with_bang = named.to_vec();
+    with_bang.push("!**/*.yml");
+    let cases: [(&[&str], &[&str], &[&str]); 4] = [
+        (&named, &["**/*.yml"], &[".env", "a.js"]),
+        (&with_bang, &[], &[".env", "a.js"]),
+        (&named, &["*.env"], &[".github/ci.yml", "a.js", "src/b.yml"]),
+        (&named, &["src/*"], &[".env", ".github/ci.yml", "a.js"]),
+    ];
+    for dot in [true, false] {
+        for (patterns, ignore, want) in cases {
+            let mut opts = WalkOptions::new(t.root());
+            opts.dot = dot;
+            opts.ignore = ignore.iter().map(|s| s.to_string()).collect();
+            let got = t.walk_with(patterns, opts);
+            assert_eq!(got, set(want), "{patterns:?} ignore {ignore:?} dot={dot}");
+        }
+    }
+}
+
 // A folder the ignore set covers is pruned before it is read, from a seed
 // as from the root.
 #[cfg(unix)]

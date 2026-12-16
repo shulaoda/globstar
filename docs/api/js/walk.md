@@ -54,14 +54,14 @@ interface GlobOptions {
 }
 ```
 
-| Option            | Default | What it does                                                                           |
-| ----------------- | ------- | -------------------------------------------------------------------------------------- |
-| `cwd`             | `"."`   | The folder to walk. Patterns are relative to it.                                       |
-| `dot`             | `false` | Lets wildcards match names that start with `.`.                                        |
-| `caseInsensitive` | `false` | Makes the ASCII letters match in either case.                                          |
-| `followSymlinks`  | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one. |
-| `absolute`        | `false` | Returns absolute paths instead of paths relative to `cwd`.                             |
-| `ignore`          | `[]`    | More patterns to leave out, the same as `!` patterns. An entry cannot start with `!`.  |
+| Option            | Default | What it does                                                                                                        |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| `cwd`             | `"."`   | The folder to walk. Patterns are relative to it.                                                                    |
+| `dot`             | `false` | Lets wildcards match names that start with `.`. In patterns that leave files out, they match such names either way. |
+| `caseInsensitive` | `false` | Makes the ASCII letters match in either case.                                                                       |
+| `followSymlinks`  | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                              |
+| `absolute`        | `false` | Returns absolute paths instead of paths relative to `cwd`.                                                          |
+| `ignore`          | `[]`    | More patterns to leave out, the same as `!` patterns. An entry cannot start with `!`.                               |
 
 Options are checked as in [the matcher](./core.md#globstaroptions). An option set to `undefined` keeps its default, and an unknown option or a value of the wrong type is a `TypeError`.
 

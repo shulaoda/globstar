@@ -298,8 +298,8 @@ function split(raw) {
 }
 
 function rules(c) {
-  const opts = { dot: c.dot, caseInsensitive: c.ci };
-  const compile = (list) => (list.length ? compileMatcher(list, opts) : null);
+  const compile = (list, dot) =>
+    list.length ? compileMatcher(list, { dot, caseInsensitive: c.ci }) : null;
   const pos = [];
   const ign = [];
   for (const raw of c.patterns) {
@@ -311,8 +311,9 @@ function rules(c) {
     if (n !== null) ign.push(n);
   }
   return {
-    positive: compile(pos),
-    ignore: compile(ign),
+    positive: compile(pos, c.dot),
+    // §4.4: the ignore set is compiled with `dot` on.
+    ignore: compile(ign, true),
   };
 }
 

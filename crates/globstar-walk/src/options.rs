@@ -18,7 +18,8 @@ pub struct WalkOptions {
 
     /// Whether `*`, `?` and `**` match names that start with `.`, like
     /// `.git`. A name written out in a pattern, like `.github/*`, matches
-    /// either way.
+    /// either way. In patterns that leave files out, `!` patterns and
+    /// `ignore`, wildcards match such names under either value.
     ///
     /// Default: `false`
     pub dot: bool,

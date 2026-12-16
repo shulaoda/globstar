@@ -132,19 +132,18 @@ const compiled = computed(() => {
     }
     (split.bangs % 2 ? exclude : select).push({ line, body: split.body });
   }
-  const options = { dot: dot.value, caseInsensitive: caseInsensitive.value };
-  const build = (members: Member[]) =>
+  const build = (members: Member[], dotted: boolean) =>
     members.length === 0
       ? null
       : compileMatcher(
           members.map((m) => m.body),
-          options,
+          { dot: dotted, caseInsensitive: caseInsensitive.value },
         );
   let group = select;
   try {
-    const selector = build(select);
+    const selector = build(select, dot.value);
     group = exclude;
-    const excluder = build(exclude);
+    const excluder = build(exclude, true);
     return { selector, excluder, lines: select.length + exclude.length, problem: null };
   } catch (e) {
     if (!(e instanceof GlobError)) throw e;

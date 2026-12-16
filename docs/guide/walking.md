@@ -140,6 +140,8 @@ Like a shell, the walkers skip names that start with `.` unless you ask for them
 | `.*`      |             | `.env`                |
 | `**/.env` |             | `.env`                |
 
+`dot` applies only to the patterns that pick files. In a `!` pattern or an `ignore` entry, wildcards match names that start with `.` either way, so `.github/*.yml` with `!**/*.yml` returns nothing.
+
 ## How a walk skips work
 
 - **It starts where the pattern starts.** `src/**/*.ts` reads only `src` and the folders inside it. `{src,test}/**` starts in both folders.
