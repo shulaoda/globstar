@@ -95,9 +95,8 @@ export interface Matcher {
    * Directory-level verdict for walker pruning (see {@link DirMatch}).
    * Ask about a directory without a trailing separator (`src`, not
    * `src/`; `""` for the root). The verdict does not cover `src/`
-   * itself: `match("src/")` does. A negated pattern matches every directory
-   * outside its sublanguage and always lets the walk go on, so its
-   * verdict is `Descend` or `DescendAndMatch`. Throws a `TypeError` on non-string input.
+   * itself: `match("src/")` does. A negated pattern always lets the walk go on,
+   * and covers a directory where its body prunes it. Throws a `TypeError` on non-string input.
    */
   matchDir(input: string): DirMatch;
   /**

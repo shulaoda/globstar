@@ -201,13 +201,14 @@ impl Glob {
     }
 
     pub fn match_dir(&self, dir_path: &[u8]) -> DirMatch {
-        if self.negated {
-            return DirMatch::new(self.is_match(dir_path), true, false);
-        }
-        match &self.engine {
+        let d = match &self.engine {
             Engine::Literal(m) => m.match_dir(dir_path),
             Engine::Segment(m) => m.match_dir(dir_path),
+        };
+        if !self.negated {
+            return d;
         }
+        DirMatch::new(!d.matches(), true, !d.may_match_below())
     }
 }
 

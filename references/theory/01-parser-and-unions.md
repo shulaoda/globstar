@@ -35,7 +35,7 @@ A `**/**`, where both are globstars in every expansion, is folded into one as it
 
 ### 2.2 Negation
 
-The leading `!` is read at the level of the predicate: `match(!P, w) = ¬match(P, w)`. The language of `P` is unchanged, and no automaton for the complement is built. (The bash extglob `!(p)` would require one, and its construction passes through a deterministic automaton of up to `2^{|p|}` states; the dialect therefore has no negation below the whole pattern.) `Glob::is_match` computes the body's answer and inverts it; `match_dir` of a negated pattern reports the exact `matches` and leaves both flags about "below" conservative (GLOB_SPEC §15.4).
+The leading `!` is read at the level of the predicate: `match(!P, w) = ¬match(P, w)`. The language of `P` is unchanged, and no automaton for the complement is built. (The bash extglob `!(p)` would require one, and its construction passes through a deterministic automaton of up to `2^{|p|}` states; the dialect therefore has no negation below the whole pattern.) `Glob::is_match` computes the body's answer and inverts it; `match_dir` of a negated pattern turns the body's answer around: the exact `matches`, `may_match_below` always, and `matches_all_below` where the body prunes (GLOB_SPEC §15.4).
 
 ## 3. Three empty things
 

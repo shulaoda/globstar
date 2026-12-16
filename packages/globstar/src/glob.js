@@ -105,7 +105,8 @@ function makeMatcher(engine, negated) {
 
   const matchDir = (input) => {
     requireStringInput(input);
-    return negated ? dirMatch(match(input), true, false) : engine.matchDir(input);
+    const d = engine.matchDir(input);
+    return negated ? dirMatch(!d.matches(), true, !d.mayMatchBelow()) : d;
   };
 
   const staticPrefixes = () => (negated ? [""] : engine.staticPrefixes());

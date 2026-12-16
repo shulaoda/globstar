@@ -348,7 +348,7 @@ function propertyFailure(c) {
 // on one with no letter, and under it a letter's case changes nothing
 // (§13); the root is never pruned, a child of a pruned directory neither
 // matches nor is covered, and a child of a covered one matches (§15.2); a
-// negated pattern, or any under `dot=false`, never covers (§15.4, §15.5).
+// pattern without `!` never covers under `dot=false` (§15.5).
 function ruleFailure(c) {
   if (c.cmd === "s") return null;
   const opts = { dot: c.dot, caseInsensitive: c.ci };
@@ -390,7 +390,7 @@ function ruleFailure(c) {
     if (!/[A-Za-z]/.test(p) && otherCi.match(p) !== hit) return `case changes the answer${at}`;
     if (c.ci && m.match(flip(p)) !== hit) return `a flipped case changes the answer${at}`;
     const v = m.matchDir(p);
-    if (v.matchesAllBelow() && (negated || !c.dot)) return `${DIR_TOKEN[v.kind]}${at}`;
+    if (v.matchesAllBelow() && !negated && !c.dot) return `${DIR_TOKEN[v.kind]}${at}`;
     const under = p === "" ? "" : p + "/";
     for (const x of ["q", ".h", "a/b"]) {
       const w = m.matchDir(under + x);

@@ -772,9 +772,25 @@ Under `dot = true` every path below matches, and the three results are `DescendA
 
 ### 15.4 Negated patterns
 
-A negated pattern returns `DescendAndMatch` when `d` matches it and `Descend` otherwise. `matches` is exact (§15.2). `may_match_below` is always `true`, and `matches_all_below` never is, so a negated pattern returns no covering result.
+A negated pattern `!P` answers from the answer of `P` at `d`:
 
-*Remark.* `!P` usually means "everything except `P`", and a consumer must visit the whole tree to find it.
+- `matches` is the opposite of the one of `P`, and exact (§15.2).
+- `may_match_below` is always `true`.
+- `matches_all_below` is the opposite of `may_match_below` of `P`. Where no path of `below(d)` matches `P`, every path below `d` matches `!P`.
+
+The other flag cannot be turned around the same way. `matches_all_below` of `P` speaks only of the paths with non-empty segments (§15.5), and `may_match_below` of `!P` of every string in `below(d)`. `src/{?*,?*/**}` is `DescendAll` at `src`, yet `src//x` does not match it, so `!src/{?*,?*/**}` matches a string below `src`.
+
+The rows use `dot = true`:
+
+| Pattern           | Directory | Result               | Reason                                                            |
+| ----------------- | --------- | -------------------- | ----------------------------------------------------------------- |
+| `!**/*.ts`        | `src`     | `DescendAndMatch`    | `src/a.js` matches, `src/a.ts` does not                           |
+| `!dist/**`        | `src`     | `DescendAllAndMatch` | every path below `src` matches                                    |
+| `!a`              | `a`       | `DescendAll`         | `a` does not match, every path below does                         |
+| `!src/{?*,?*/**}` | `src`     | `DescendAndMatch`    | `src//x` matches                                                  |
+| `!src/**`         | `src`     | `DescendAndMatch`    | nothing below matches, which the answer of `src/**` does not show |
+
+Under `dot = false` the results are the same. `!dist/**` still covers `src`, since the dot-led names that `dist/**` leaves out are names that `!dist/**` matches.
 
 ### 15.5 All-below
 
@@ -792,7 +808,7 @@ Whether `d` itself matches plays no part.
 
 **Guarantee.** The flag is set only when `all_below(P, d)` holds (§15.2). A consumer that skips a directory only on `matches_all_below` therefore never hides a path the pattern does not match. Where the property is not proven within a fixed amount of work, the flag stays unset.
 
-**Precision.** Under `dot = false` the flag is never set: `**` does not match `d/.cache`, so no subtree is covered.
+**Precision.** Under `dot = false` a pattern without a leading `!` never sets the flag: `**` does not match `d/.cache`, so no subtree is covered.
 
 Under `dot = true` the flag is set when the ways in which `d` can match the start of the pattern, taken together, accept every path below through wildcards alone. `{a/*,a/*/**}` is `DescendAll` at `a`: one branch takes the paths of one segment, the other the longer ones. The wildcards count as follows:
 

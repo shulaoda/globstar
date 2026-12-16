@@ -104,12 +104,13 @@ src/*	src/visible	match
 src/*	src/.hidden	match	dot=true
 
 ## negation.prefix.cannot.prune
-# Anything below may match; `matches` is exact (§15.4): none of these
-# dirs is in `foo/**` or `src/**`, so each matches the negation.
-!foo/**	anywhere	descend-match
+# Anything below may match, and where the body prunes, everything does
+# (§15.4). `matches` is exact: none of these dirs is in `foo/**` or
+# `src/**`, so each matches the negation.
+!foo/**	anywhere	descend-all-match
 !foo/**	foo	descend-match
 !src/**	src	descend-match
-!src/**	lib	descend-match
+!src/**	lib	descend-all-match
 !src/**	src/a	descend
 
 ## leading_globstar_with_match_dir
@@ -212,13 +213,14 @@ x/{**,a}/**	xy	pruned	dot=true
 {**/a}	{x/a}	match	dot=true
 {**/a}	{a}	descend	dot=true
 
-## negated-pattern-match_dir-conservatively-descends (§15.4)
-# Never a covering verdict; `matches` is the negation's own answer.
-!src/**	docs	descend-match	dot=true
+## negated-pattern-match_dir (§15.4)
+# Covering where the body prunes, never pruned; `matches` is the
+# negation's own answer.
+!src/**	docs	descend-all-match	dot=true
 !src/**	src	descend-match	dot=true
 !src/**	src/x	descend	dot=true
-!a	a	descend	dot=true
-!a	b	descend-match	dot=true
+!a	a	descend-all	dot=true
+!a	b	descend-all-match	dot=true
 
 ## dot matrix — a dotfile directory at a segment start prunes under
 ## dot=false but matches, subtree included, under dot=true (the `**`/`*`
@@ -463,8 +465,8 @@ src/**		descend	dot=true
 # wildcards alone, so it answers the safe `descend`.
 /p/dist/**/{a*,[!a]*}	/p/dist	descend	dot=true
 
-## all-below.negated.pattern.stays.conservative
-!/p/src/**	/p/dist	descend-match	dot=true
+## all-below.negated.pattern.covers.where.the.body.prunes
+!/p/src/**	/p/dist	descend-all-match	dot=true
 
 ## all-below.long.tail
 # Three wildcard segments after `**`: `a/x/y` is below `a/x` and does

@@ -147,7 +147,7 @@ Take the pattern `**/node_modules/**` and a folder `node_modules` that holds two
 | `node_modules/a.js`     | left out    | left out     |
 | `node_modules/.cache/x` | left out    | kept         |
 
-With `dot: true`, everything inside is left out, so `matchesAllBelow` is true and the folder can be skipped. With `dot: false`, `.cache/x` is kept, so `matchesAllBelow` is false, and skipping the folder would lose that file. Any folder may hold such a name, so under `dot: false`, `matchesAllBelow` is never true.
+With `dot: true`, everything inside is left out, so `matchesAllBelow` is true and the folder can be skipped. With `dot: false`, `.cache/x` is kept, so `matchesAllBelow` is false, and skipping the folder would lose that file. Any folder may hold such a name, so under `dot: false`, `matchesAllBelow` is never true for a pattern without `!`.
 
 So compile the patterns that leave files out with `dot: true`. The globstar walkers compile `ignore` entries and `!` patterns this way.
 
@@ -157,7 +157,12 @@ A pattern that ends in `/`, like `node_modules/`, only matches a path that ends 
 
 ### Patterns that start with `!`
 
-A `!` pattern matches what its body does not, and that cannot be known from the folder alone. So its verdict is always `Descend` or `DescendAndMatch`, and it never lets you skip a folder.
+A `!` pattern matches what its body does not. Its verdict always says to go in, so it never lets you skip a folder. When nothing inside a folder can match the body, everything inside matches the `!` pattern, and the verdict is `DescendAll` or `DescendAllAndMatch`.
+
+| Pattern    | Folder | Verdict              |
+| ---------- | ------ | -------------------- |
+| `!**/*.ts` | `src`  | `DescendAndMatch`    |
+| `!dist/**` | `src`  | `DescendAllAndMatch` |
 
 ### Writing the folder path
 

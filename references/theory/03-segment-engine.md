@@ -355,7 +355,7 @@ The chain path and the one-word NFA allocate nothing per call. Past that, Rust a
 
 ### 15.3 Negated patterns
 
-A negated pattern returns `DescendAndMatch` when the directory matches and `Descend` otherwise (GLOB_SPEC §15.4): its language is the complement of another, and the deeper paths, unseen, cannot be excluded from that complement. The JS matcher accepts negated union members (note 01, §5.1); with one present, `exact` is the union's own answer, `prefix` is true, and the positive members alone decide `all_below`, so no directory is pruned. The walkers route `!`-prefixed patterns into their ignore sets (note 04, §2), so their matchers hold positive patterns only.
+A negated pattern answers from the body's verdict (GLOB_SPEC §15.4): `matches` and `all_below` are the opposites of the body's `matches` and `prefix`, and `prefix` is always true. The body's `all_below` cannot give the negation's `prefix`, since it speaks of non-empty segments only. A union refuses a negated member (GLOB_SPEC §16.1), and the walkers route `!`-prefixed patterns into their ignore sets (note 04, §2), so their matchers hold positive patterns only.
 
 ### 15.4 All-below
 
