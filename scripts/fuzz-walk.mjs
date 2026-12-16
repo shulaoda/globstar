@@ -262,10 +262,12 @@ function linkReader(c) {
     return null;
   }
   named.delete("");
-  return {
-    key: JSON.stringify([c.ci, ...[...named].sort((a, b) => (a < b ? -1 : +(a > b)))]),
-    reads: (rel) => named.has(lower(rel)),
-  };
+  const key = JSON.stringify([c.ci, ...[...named].sort((a, b) => (a < b ? -1 : +(a > b)))]);
+  // §7.3: on a case-insensitive disk a seed opens a named path spelled in
+  // another case, and reads through a link there that a listing would not.
+  const folded = new Set([...named].map(fold));
+  const spell = caseInsensitiveFs && { key: "spell" + key, reads: (rel) => folded.has(fold(rel)) };
+  return { key, reads: (rel) => named.has(lower(rel)), spell };
 }
 
 // WALKER_SPEC §4.3: no empty or `.` segment, a `..` takes back the name
@@ -513,16 +515,18 @@ async function fuzzTree(k) {
   // The tree as each walk sees it, by how it treats links; the followed
   // view always, for the spellings that §7.3 lets a seed return.
   const readers = [{ key: "follow", reads: () => true }, ...cases.map(linkReader)];
-  const views = () => {
+  const views = (list) => {
     const out = new Map();
-    for (const r of readers) if (r && !out.has(r.key)) out.set(r.key, snapshot(root, r.reads));
+    for (const r of list) if (r && !out.has(r.key)) out.set(r.key, snapshot(root, r.reads));
     return out;
   };
-  const open = views();
+  // A spelling view only widens what a walk may return, so the open tree
+  // is enough for it.
+  const open = views([...readers, ...readers.map((r) => r?.spell)]);
   const lockAbs = t.lock ? path.join(root, t.lock.rel) : null;
   if (lockAbs) fs.chmodSync(lockAbs, t.lock.mode);
   try {
-    const locked = views();
+    const locked = views(readers);
     if ([...open.values(), ...locked.values()].some((v) => !v)) {
       stats.skipped++;
       return;
@@ -595,8 +599,12 @@ async function fuzzTree(k) {
         .filter((n) => n.unreadable)
         .map((n) => n.rel);
       // Every spelling the tree holds: the followed view, and this walk's
-      // own, where a link that leads nowhere is still a file.
-      const spelled = [...open.get("follow"), ...all].map((n) => n.rel);
+      // own, where a link that leads nowhere is still a file, also as a
+      // seed in another case reads it.
+      const spell = readers[i + 1].spell;
+      const spelled = [...open.get("follow"), ...all, ...(spell ? open.get(spell.key) : [])].map(
+        (n) => n.rel,
+      );
       const seen = new Set(spelled);
       const seenFolded = new Set(spelled.map(fold));
       // §7.3 and §9.4: past the locked folder a seed may find what a walk
