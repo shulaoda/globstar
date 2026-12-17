@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "globstar"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "criterion",
  "fast-glob",
@@ -284,7 +284,7 @@ dependencies = [
 
 [[package]]
 name = "globstar-walk"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "criterion",
  "globstar",
