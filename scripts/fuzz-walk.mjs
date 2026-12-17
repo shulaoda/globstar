@@ -8,9 +8,9 @@
 // `caseInsensitive` and `followSymlinks`.
 //
 // A reference written from WALKER_SPEC answers each walk: it lists the whole
-// tree with plain fs calls, no seeding and no pruning, takes out each entry
-// an ignore entry matches with everything below it, and keeps what
-// `is_match` takes on the path. Checked: no path twice; nothing the
+// tree with plain fs calls, no seeding and no pruning, and keeps each file
+// that the patterns match on its path and no ignore entry does. Checked:
+// no path twice; nothing the
 // reference leaves out, nothing it keeps missing, except where the spec
 // lets a seed and a walk differ (§7.3, §9.4); an error only at or below
 // the locked folder or at a link into it, and one whenever a kept file lies
@@ -283,9 +283,9 @@ function linkReader(c) {
 }
 
 // WALKER_SPEC §4.3: no empty or `.` segment, a `..` takes back the name
-// before it, a last `.` or `..` read as a trailing `/`; null when nothing
-// is left, or for a `..` the walker refuses. A `!` brought to the front is
-// escaped, since only the leading `!`s count (§4.2).
+// before it, a trailing `/` read as `/**`; null when nothing is left, or
+// for a `..` the walker refuses. A `!` brought to the front is escaped,
+// since only the leading `!`s count (§4.2).
 function normalize(raw) {
   const segs = [];
   for (const x of raw.split("/")) {
@@ -296,8 +296,9 @@ function normalize(raw) {
       segs.push(x);
     }
   }
-  if (segs.length === 0) return raw === "" ? "" : null;
-  const body = segs.join("/") + (/\/\.{0,2}$/.test(raw) ? "/" : "");
+  const folder = raw.endsWith("/");
+  if (segs.length === 0) return raw === "" ? "" : folder ? "**" : null;
+  const body = segs.join("/") + (folder ? "/**" : "");
   return body.startsWith("!") ? "\\" + body : body;
 }
 
@@ -329,29 +330,32 @@ function rules(c) {
   };
 }
 
-// WALKER_SPEC §3.2: the tree as if each ignored entry, with everything
-// below it, were not there; a folder is asked about with a `/` as well.
-// A snapshot lists a folder before what is in it.
-function prune(r, nodes) {
+// WALKER_SPEC §3.2: the files the patterns match and no ignore entry does.
+function select(r, nodes) {
+  const files = new Set();
+  for (const n of nodes) {
+    if (n.kind === "file" && r.positive?.match(n.rel) && !r.ignore?.match(n.rel)) files.add(n.rel);
+  }
+  return files;
+}
+
+// WALKER_SPEC §5.3, §6.1: the entries the walk may open. A folder that has
+// everything below it ignored is not read, and a link there is not looked
+// at when it is ignored as a file too. A snapshot lists a folder before
+// what is in it.
+function opened(r, nodes) {
   if (!r.ignore) return nodes;
   const gone = new Set();
   return nodes.filter((n) => {
     const parent = n.rel.slice(0, Math.max(0, n.rel.lastIndexOf("/")));
     const out =
       gone.has(parent) ||
-      r.ignore.match(n.rel) ||
-      (n.kind === "dir" && r.ignore.match(n.rel + "/"));
+      (n.kind !== "file" &&
+        r.ignore.matchDir(n.rel).matchesAllBelow() &&
+        (n.kind === "dir" || r.ignore.match(n.rel)));
     if (out) gone.add(n.rel);
     return !out;
   });
-}
-
-function select(r, nodes) {
-  const files = new Set();
-  for (const n of prune(r, nodes)) {
-    if (n.kind === "file" && r.positive?.match(n.rel)) files.add(n.rel);
-  }
-  return files;
 }
 
 function genCase(t) {
@@ -608,7 +612,7 @@ async function fuzzTree(k) {
         p.split("/").map((_, i, s) => s.slice(0, i + 1).join("/")),
       );
       const tops = [...routes(nodes), ...steps.filter((p) => p && reachesLock(p))];
-      const unreadable = prune(rule, nodes)
+      const unreadable = opened(rule, nodes)
         .filter((n) => n.unreadable)
         .map((n) => n.rel);
       // Every spelling the tree holds: the followed view, and this walk's

@@ -39,8 +39,9 @@ pub struct WalkOptions {
     /// Default: `true`
     pub follow_symlinks: bool,
 
-    /// Patterns for entries to leave out, written like the main patterns.
-    /// A folder that matches is skipped together with everything inside it.
+    /// Patterns for files to leave out, written like the main patterns: a
+    /// file one matches is not returned. A folder is skipped unread when
+    /// everything inside it is left out, as with `dist/**` or `dist/`.
     ///
     /// Default: empty
     pub ignore: Vec<String>,

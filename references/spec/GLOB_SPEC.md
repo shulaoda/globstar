@@ -729,8 +729,8 @@ The names of the results read from the side of the pattern. Each use reads the t
 
 - Selecting files: descend into `d` while `may_match_below` holds.
 - Selecting directories: the same, and take `d` when `d` matches, or when `d · "/"` matches a pattern written with a trailing `/`.
-- Excluding files: skip `d` whole once `matches_all_below` holds. Once `may_match_below` is false, no test below `d` is needed.
-- Ignoring paths, where an ignored directory hides what is inside it: as for excluding files, and skip `d` whole when `d` or `d · "/"` matches (WALKER_SPEC §3.2).
+- Excluding files: skip `d` whole once `matches_all_below` holds. Once `may_match_below` is false, no test below `d` is needed. The walker reads its ignore set this way (WALKER_SPEC §3.2).
+- Ignoring paths, where an ignored directory hides what is inside it, as in a `.gitignore`: as for excluding files, and skip `d` whole when `d` or `d · "/"` matches.
 
 ### 15.2 Semantics
 

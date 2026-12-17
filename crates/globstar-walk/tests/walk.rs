@@ -394,12 +394,13 @@ fn dir_entry_metadata_succeeds_for_regular_file() {
     assert_eq!(md.len(), b"hi there".len() as u64);
 }
 
-// WALKER_SPEC §8.1: files only. A pattern that ends in `/` selects none,
-// in a brace branch too, and a link to a folder is walked like the folder.
+// WALKER_SPEC §8.1: files only. A pattern that matches a folder by its name
+// selects none, nor does a brace branch that ends in `/` (§4.3), and a link to
+// a folder is walked like the folder.
 #[test]
 fn walker_yields_files_only() {
     let t = TmpTree::new("files_only", &["README", "src/a.ts", "dist/b.js"]);
-    let folders = ["*", "src", "*/", "{src/,dist/}", "**/"];
+    let folders = ["*", "src", "{src/,dist/}"];
     assert_eq!(t.walk(&folders), set(&["README"]));
     if symlink(t.root().join("src"), t.root().join("link")) {
         let want = set(&["README", "src/a.ts", "dist/b.js", "link/a.ts"]);
@@ -576,7 +577,8 @@ fn walker_reads_dot_dot_by_text() {
     let walk = |patterns: &[&str]| collect_rel(Walk::from_patterns(patterns, &cwd).unwrap(), &cwd);
     assert_eq!(walk(&["d/../*.txt"]), set(&["ok.txt"]));
     assert_eq!(walk(&["d/e/../../ok.txt"]), set(&["ok.txt"]));
-    assert_eq!(walk(&["**", "!d/e/..", "!ok.txt/e/.."]), set(&["ok.txt"]));
+    assert_eq!(walk(&["**", "!d/e/..", "!ok.txt/e/.."]), set(&["d/in.txt"]));
+    assert_eq!(walk(&["**", "!d/e/../"]), set(&["ok.txt"]));
     assert_eq!(walk(&["*.txt", "d/.."]), set(&["ok.txt"]));
     assert_eq!(walk(&["**/*.txt", "!d/x/../in.txt"]), set(&["ok.txt"]));
     assert_eq!(walk(&["{d/x/../in,ok}.txt"]), set(&["d/in.txt", "ok.txt"]));
@@ -696,10 +698,14 @@ fn walker_ignore_applies_to_seeded_prefixes() {
         "auto-split negative escaped seeding: {got:?}"
     );
 
-    let got = t.walk_with(&["src/generated/*.ts"], opts(&["**/generated"]));
+    let got = t.walk_with(&["src/generated/*.ts"], opts(&["**/generated/"]));
     assert!(got.is_empty(), "seeded dir escaped ignore: {got:?}");
 
-    let got = t.walk_with(&["src/generated/api.ts"], opts(&["src"]));
+    // A name alone leaves out a file of that name, not the folder (§3.2).
+    let got = t.walk_with(&["src/generated/*.ts"], opts(&["**/generated"]));
+    assert_eq!(got, set(&["src/generated/api.ts"]));
+
+    let got = t.walk_with(&["src/generated/api.ts"], opts(&["src/**"]));
     assert!(
         got.is_empty(),
         "seed under ignored ancestor escaped: {got:?}"
@@ -1106,13 +1112,13 @@ fn walker_seed_through_a_symlink_knows_its_cycle() {
     assert_eq!(walk("a/link/**/*.txt"), set(&["a/link/x.txt"]));
 }
 
-// `d/.` is the folder `d` (WALKER_SPEC §4.3): a pattern selects no file,
-// an ignore entry prunes the folder (§3.2).
+// `d/.` is `d` (WALKER_SPEC §4.3): a last `.` is removed like any other,
+// and only a written `/` stands for the files below a folder.
 #[test]
-fn walker_trailing_dot_names_the_folder() {
+fn walker_drops_a_trailing_dot() {
     let t = TmpTree::new("trailing_dot", &["x.txt", "d/y.txt", "d/e/z.txt"]);
-    assert_eq!(t.walk(&["*/."]), set(&[]));
-    assert_eq!(t.walk(&["**/."]), set(&[]));
+    assert_eq!(t.walk(&["*/."]), set(&["x.txt"]));
+    assert_eq!(t.walk(&["**/."]), set(&["x.txt", "d/y.txt", "d/e/z.txt"]));
     let ignoring = |entry: &str| {
         let opts = WalkOptions {
             ignore: vec![entry.to_string()],
@@ -1120,8 +1126,9 @@ fn walker_trailing_dot_names_the_folder() {
         };
         t.walk_with(&["**"], opts)
     };
-    assert_eq!(ignoring("*/."), set(&["x.txt"]));
-    assert_eq!(ignoring("d/e/."), set(&["x.txt", "d/y.txt"]));
+    assert_eq!(ignoring("*/."), set(&["d/y.txt", "d/e/z.txt"]));
+    assert_eq!(ignoring("d/e/."), set(&["x.txt", "d/y.txt", "d/e/z.txt"]));
+    assert_eq!(ignoring("d/./"), set(&["x.txt"]));
 }
 
 // As Node's `path.resolve`: `jump/..` is the folder holding `jump`, not
@@ -1262,7 +1269,8 @@ fn walker_counts_only_the_leading_bangs() {
     assert_eq!(t.walk(&["**", "!./x"]), set(&["y", "d/z"]));
     assert_eq!(t.walk(&["**", "!./d/**"]), set(&["x", "y"]));
     assert_eq!(t.walk(&["!!x"]), set(&["x"]));
-    assert_eq!(t.walk(&["x", "!.", "!./", "!!./."]), set(&["x"]));
+    assert_eq!(t.walk(&["x", "!.", "!!./."]), set(&["x"]));
+    assert!(t.walk(&["**", "!./"]).is_empty());
 }
 
 // WALKER_SPEC §4.2: only the leading `!`s count, so a `!` that a removed
@@ -1651,9 +1659,61 @@ fn fifos_and_sockets_are_no_files() {
     }
 }
 
-// WALKER_SPEC §3.2.
+// WALKER_SPEC §3.2: an ignore pattern leaves out the files it matches. A
+// folder whose name it matches is still read: only `/**` or a last `/`
+// leaves out what is inside.
 #[test]
-fn a_pattern_that_ends_in_a_slash_matches_folders_only() {
+fn an_ignore_pattern_leaves_out_files_only() {
+    let all = [
+        "dist/out.js",
+        "dist/sub/x.js",
+        "lib/dist",
+        "src/test-utils.ts",
+        "src/tests/a.ts",
+        "src/tests/test-x.ts",
+        "pkg/a.ts/inner.js",
+        "a.ts",
+    ];
+    let t = TmpTree::new("ignore_files", &all);
+    let ignoring = |entry: &str, patterns: &[&str]| {
+        let opts = WalkOptions {
+            ignore: vec![entry.to_string()],
+            ..WalkOptions::new(t.root())
+        };
+        t.walk_with(patterns, opts)
+    };
+    let cases: [(&str, &[&str]); 6] = [
+        ("**/dist", &["lib/dist"]),
+        ("dist/*", &["dist/out.js"]),
+        ("dist/**", &["dist/out.js", "dist/sub/x.js"]),
+        ("dist/", &["dist/out.js", "dist/sub/x.js"]),
+        ("**/test*", &["src/test-utils.ts", "src/tests/test-x.ts"]),
+        ("**/a.ts", &["a.ts", "src/tests/a.ts"]),
+    ];
+    for (entry, gone) in cases {
+        let kept: Vec<&str> = all.into_iter().filter(|p| !gone.contains(p)).collect();
+        assert_eq!(ignoring(entry, &["**"]), set(&kept), "ignore {entry}");
+    }
+    assert_eq!(ignoring("dist", &["dist/out.js"]), set(&["dist/out.js"]));
+    // A link that is not read through is a file to `ignore`.
+    if symlink(t.root().join("dist"), t.root().join("ln")) {
+        let walk = |entry: &str| {
+            let opts = WalkOptions {
+                follow_symlinks: false,
+                ignore: vec![entry.to_string()],
+                ..WalkOptions::new(t.root())
+            };
+            t.walk_with(&["*"], opts)
+        };
+        assert_eq!(walk("ln/**"), set(&["a.ts", "ln"]));
+        assert_eq!(walk("ln"), set(&["a.ts"]));
+    }
+}
+
+// WALKER_SPEC §4.3: a pattern that ends in `/` stands for every file below
+// the folder, in the positive set and the ignore set alike.
+#[test]
+fn a_pattern_that_ends_in_a_slash_stands_for_the_files_below() {
     let t = TmpTree::new(
         "folders",
         &[
@@ -1669,7 +1729,7 @@ fn a_pattern_that_ends_in_a_slash_matches_folders_only() {
         opts.ignore = ignore.iter().map(|s| s.to_string()).collect();
         t.walk_with(patterns, opts)
     };
-    let cases: [(&[&str], &[&str], &[&str]); 6] = [
+    let cases: [(&[&str], &[&str], &[&str]); 9] = [
         (
             &["**/*.js"],
             &["node_modules/"],
@@ -1687,7 +1747,10 @@ fn a_pattern_that_ends_in_a_slash_matches_folders_only() {
             &["node_modules/p/i.js", "src/a.js", "src/node_modules/q.js"],
         ),
         (&["node_modules/p/*.js"], &["node_modules/"], &[]),
-        (&["src/"], &[], &[]),
+        (&["src/"], &[], &["src/a.js", "src/node_modules/q.js"]),
+        (&["src/"], &["**/node_modules/"], &["src/a.js"]),
+        (&["*/"], &["node_modules/", "src/"], &["dist/x.js"]),
+        (&["./"], &["**/*.js"], &["build"]),
     ];
     for (patterns, ignore, want) in cases {
         assert_eq!(

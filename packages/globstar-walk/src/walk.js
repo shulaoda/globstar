@@ -217,14 +217,12 @@ function processDirents(ctx, dirents, frame, results, descend) {
     const name = dirent.name;
     const childRel = relHead + name;
 
-    if (ignore !== null && ignore.match(childRel)) continue;
-
     let target = null;
     if (dirent.isSymbolicLink() && (followSymlinks || named?.match(childRel))) {
       if (
-        !matcher.match(childRel) &&
+        (!matcher.match(childRel) || (ignore !== null && ignore.match(childRel))) &&
         (!matcher.matchDir(childRel).mayMatchBelow() ||
-          (ignore !== null && ignore.match(childRel + "/")))
+          (ignore !== null && ignore.matchDir(childRel).matchesAllBelow()))
       ) {
         continue;
       }
@@ -239,10 +237,12 @@ function processDirents(ctx, dirents, frame, results, descend) {
     if (!typed.isDirectory() && !typed.isFile() && !typed.isSymbolicLink()) continue;
 
     if (!typed.isDirectory()) {
-      if (matcher.match(childRel)) results.push(absolute ? absHead + name : childRel);
+      if (matcher.match(childRel) && (ignore === null || !ignore.match(childRel))) {
+        results.push(absolute ? absHead + name : childRel);
+      }
       continue;
     }
-    if (ignore !== null && ignore.match(childRel + "/")) continue;
+    if (ignore !== null && ignore.matchDir(childRel).matchesAllBelow()) continue;
     if (!matcher.matchDir(childRel).mayMatchBelow()) continue;
     const childAbs = absHead + name;
     let childLinks = links;

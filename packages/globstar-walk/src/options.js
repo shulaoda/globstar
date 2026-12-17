@@ -64,9 +64,9 @@ export function normalizePattern(raw) {
     }
     at += seg.length + 1;
   }
-  if (segs.length === 0) return raw === "" ? { body: "" } : null;
-  const trailingSlash = raw.endsWith("/") || raw.endsWith("/.") || raw.endsWith("/..");
-  const body = segs.join("/") + (trailingSlash ? "/" : "");
+  const folder = raw.endsWith("/");
+  if (segs.length === 0) return raw === "" ? { body: "" } : folder ? { body: "**" } : null;
+  const body = segs.join("/") + (folder ? "/**" : "");
   return { body: body.startsWith("!") ? "\\" + body : body };
 }
 

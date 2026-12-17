@@ -36,9 +36,10 @@ export interface GlobOptions {
    */
   absolute?: boolean | undefined;
   /**
-   * More patterns to leave out, as `!` patterns do: what one matches is
-   * left out as if it were not there, a folder with everything inside
-   * it, unread. An entry may not start with `!`.
+   * More patterns for files to leave out, as `!` patterns do: a file one
+   * matches is not returned. A folder is skipped unread when everything
+   * inside it is left out, as with `dist/**` or `dist/`. An entry may not
+   * start with `!`.
    */
   ignore?: string | readonly string[] | undefined;
 }

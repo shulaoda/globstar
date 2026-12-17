@@ -18,7 +18,7 @@ The unit of work is a *frame*: a directory's absolute path, its path relative to
 
 ## 2. Preprocessing
 
-**Normalization** (`normalize_pattern`, WALKER_SPEC §4.3). A pattern that starts with `/` is refused. Runs of `/` collapse, `.` segments are dropped, a `..` takes back the segment before it (refused when there is none, or when that segment has a wildcard), and a last `.` or `..` becomes a trailing `/`. A pattern that normalizes to nothing selects nothing and is dropped; the written empty string is kept for the matcher to refuse.
+**Normalization** (`normalize_pattern`, WALKER_SPEC §4.3). A pattern that starts with `/` is refused. Runs of `/` collapse, `.` segments are dropped, a `..` takes back the segment before it (refused when there is none, or when that segment has a wildcard), and a trailing `/` becomes `/**`, or `**` when no segment is left. A pattern that normalizes to nothing else selects nothing and is dropped; the written empty string is kept for the matcher to refuse.
 
 **The `!` split** (`splitBangs`, WALKER_SPEC §4.2). The pattern's leading `!`s are counted and removed, and the rest is normalized; a body that then starts with `!` gets it escaped, since only the leading `!`s count. The parity of the count routes the body to the positive or the ignore set. Each body keeps the text it came from, for error messages.
 
@@ -72,19 +72,19 @@ A name reaches an entry its directory lists under another spelling on a filesyst
 ```
 if the name is not valid UTF-8:                        skip
 rel ← frame.relative, "/", name
-if ignore matches rel:                                 skip      (before any stat)
 if the entry is a link and (follow_symlinks or named matches rel):
-    if not matcher matches rel and (not matcher.match_dir(rel).may_match_below
-                                    or ignore matches rel · "/"):
+    if (not matcher matches rel or ignore matches rel)
+       and (not matcher.match_dir(rel).may_match_below
+            or ignore.match_dir(rel).matches_all_below):
                                                        skip      (before its stat)
     type ← stat(frame / name)
     if stat finds nothing there:                       skip      (dangling or looping)
     if stat fails otherwise:                           Io
 if the type is a FIFO, socket or device:               skip
 if the type is not a directory:
-    if matcher matches rel:  yield the file
+    if matcher matches rel and not ignore matches rel:  yield the file
     done
-if ignore matches rel · "/":                           skip      (`d/`, `d/**`, `d/*`, …)
+if ignore.match_dir(rel).matches_all_below:            done      (`d/**`, `**/d/**`, …)
 if not matcher.match_dir(rel).may_match_below:         done
 if the entry is a link:
     if its target is already among frame.links:        done      (a cycle, §7)
@@ -92,11 +92,11 @@ if the entry is a link:
 child frame ← (frame / name, rel, links)
 ```
 
-The ignore test precedes the `stat` so that an ignored link is never resolved. The absolute path of an entry is built only when it is yielded, entered or typed through a link; the JS walker builds it for a yielded file only under `absolute: true`, and returns `rel` itself otherwise. The test with the trailing `/` catches, under either `dot`, every ignore entry that matches the directory's path with its `/`: one that ends in `/`, `/**` or `/*`, and `**/node_modules/**/*` as well. An ignore set that covers a subtree without matching its root so (`d/**/?*`) costs the one listing of that root, each of whose entries the ignore test then skips.
+A link is judged before its `stat`, so that one that could be neither returned nor entered is never resolved. The absolute path of an entry is built only when it is yielded, entered or typed through a link; the JS walker builds it for a yielded file only under `absolute: true`, and returns `rel` itself otherwise. An ignore entry is a test on files: one that matches a directory's own path (`dist`, `**/test*`) leaves out a file of that name only, and the directory is read (WALKER_SPEC §3.2). A directory is skipped when `matches_all_below` holds for the ignore set there, which it does, under either `dot`, for an entry that ends in `/**` or was written with a trailing `/`, and for `**/node_modules/**/*` as well. An entry that covers some files of a directory only (`d/*`, `d/**/*.js`) costs the listing, and each file is tested.
 
 The Rust walker tests a name's bytes. The JS walker's listing arrives decoded, with U+FFFD where the bytes did not decode, and that string may name another entry: `x\xff` reads as `x\uFFFD`, which a link beside it may be called. A listing that shows U+FFFD is therefore read again as bytes (`readEachEntry`, §6): a name that is not valid UTF-8 is dropped, and each of the others keeps the type the byte listing gives it, so no entry is judged under the name of another.
 
-The soundness of the pruning test is note 03, Proposition 3: a directory skipped on `may_match_below = false` holds no match.
+The soundness of the two skips is note 03: a directory skipped on `may_match_below = false` holds no match (Proposition 3), and one skipped on `matches_all_below` holds no file that `ignore` does not match (Proposition 4).
 
 ## 5. Scheduling
 
@@ -130,7 +130,7 @@ A child's absolute path is its parent's with one separator and the name (`join`,
 
 ## 9. Complexity
 
-The walk reads each directory it enters once per route to it, and makes one `stat` per link read through that could be returned or entered, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most four times per directory (`ignore` without and with the `/`, `named` for a link without `follow_symlinks`, and `match_dir`) and at most three times per file, and up to three times more for a link read through (`is_match`, `match_dir` and `ignore` with the `/`, before its `stat`). Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
+The walk reads each directory it enters once per route to it, and makes one `stat` per link read through that could be returned or entered, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most three times per directory (`match_dir` of `ignore`, `named` for a link without `follow_symlinks`, and `match_dir`) and at most three times per file (`named`, `is_match`, and `ignore` for a file that it matches), and up to four times more for a link read through (`is_match` and `match_dir` of each set, before its `stat`). Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
 
 ## 10. Source map
 

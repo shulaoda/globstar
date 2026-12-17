@@ -98,7 +98,7 @@ Two system calls give a type outside a listing. `lstat` gives the type of an ent
 1. The options are checked (§3.1).
 2. The patterns are preprocessed into two sets, the *positive set* and the *ignore set*. Each set is compiled into one matcher: `positive` and `ignore` (§4).
 3. `cwd` is resolved and validated (§2.2).
-4. The tree below `cwd` is traversed. Every entry of every directory read is judged by one rule (§6.1). An ignored entry is skipped (§3.2). A file is returned when `positive` matches its relative path. A directory is read when something below it may match. The traversal starts at the directories the patterns name literally instead of at `cwd` (§7).
+4. The tree below `cwd` is traversed. Every entry of every directory read is judged by one rule (§6.1). A file is returned when `positive` matches its relative path and `ignore` does not (§3.2). A directory is read when something below it may be returned. The traversal starts at the directories the patterns name literally instead of at `cwd` (§7).
 5. The files are returned as paths relative to `cwd`, or as absolute paths (§8).
 
 Steps 1 to 3 read no directory, and an error in them ends the walk (§9).
@@ -115,7 +115,7 @@ In the package, one call runs every step. In the crate, building the walk runs s
 | `dot`             | `dot`              | boolean                    | `false` | whether a wildcard matches a leading `.` (GLOB_SPEC §3.1) |
 | `caseInsensitive` | `case_insensitive` | boolean                    | `false` | case folding (GLOB_SPEC §3.2)                             |
 | `followSymlinks`  | `follow_symlinks`  | boolean                    | `true`  | whether every symbolic link is read through (§5.1)        |
-| `ignore`          | `ignore`           | string or array of strings | `[]`    | patterns for the entries to leave out (§3.2)              |
+| `ignore`          | `ignore`           | string or array of strings | `[]`    | patterns for the files to leave out (§3.2)                |
 | `absolute`        | none               | boolean                    | `false` | absolute paths in the result (§8.2)                       |
 
 - `caseInsensitive` goes to every matcher the walk compiles, `ignore` included. `dot` goes to `positive` only, and `ignore` is compiled with `dot` on (§4.4).
@@ -145,29 +145,23 @@ It raises a `TypeError` for:
 
 ### 3.2 Ignoring
 
-The ignore set holds the patterns that the `!` split sends to it (§4.2) and the entries of the `ignore` option. Its members are the *ignore patterns*. The walk behaves as if every ignored entry, with everything below it, were not there:
+The ignore set holds the patterns that the `!` split sends to it (§4.2) and the entries of the `ignore` option. Its members are the *ignore patterns*. An ignore pattern leaves out the files it matches, and it is tried on files only, as a positive pattern is:
 
-- An entry is *ignored* when `ignore` matches its relative path. A directory is also ignored when `ignore` matches its relative path followed by `/`.
-- An ignored entry is not returned. An ignored directory is not read, so nothing below it is returned, not even a file that a positive pattern spells out.
+- A file is *ignored* when `ignore` matches its relative path. An ignored file is not returned.
+- A directory is never ignored. The walk skips one when nothing below it could be returned (§6.1), which saves reading and changes no result.
 
-A link counts as a directory here only when the walk reads it through to one (§5). Any other link is asked about without the `/`, like a file. With `followSymlinks: false`, `node_modules/` therefore does not ignore a link named `node_modules`, unless a pattern names it (§5.2).
+So a file that the walk can reach, through directories and the links it enters (§5), is returned if and only if `positive` matches its relative path and `ignore` does not. The result is the same as testing the relative path of each such file against the two matchers, one file at a time.
 
-So a file that the walk can reach, through directories and the links it enters (§5), is returned if and only if all three hold:
+The rest follows from this rule:
 
-1. `positive` matches its relative path.
-2. `ignore` does not match its relative path.
-3. For every directory between `cwd` and the file, with the relative path `d`, `ignore` matches neither `d` nor `d/`.
-
-The rest follows from these rules:
-
-- No pattern brings an ignored entry back, and the order of the patterns does not matter. With `ignore: ["dist"]`, the pattern `**/*.js` does not return `dist/a.js`, although `dist` names no `.js` file. The pattern `dist/a.js` returns nothing either.
-- An ignore pattern is tried on every entry, of any type. `dist` ignores a file or a directory of that name. `**/*.log` ignores a directory named `old.log` as well.
-- An ignore pattern that ends in `/` matches directories only, since only the form with the `/` can match it. `node_modules/` ignores the directory `node_modules` with everything below it, and never a file of that name. One that ends in `/.` counts as well, since §4.3 reads `d/.` as `d/`.
-- `*` and `**` match the empty string, so `dist/*` and `dist/**` match `dist/`, as `dist/` does. Each ignores the directory `dist` with everything in it, and none ignores a file named `dist`. `dist/?*` does not match `dist/`: it leaves the directory, which is still read, and ignores the entries in it that it matches.
-- What lies below an ignored directory is gone whatever its name. `ignore: ["dist"]` takes `dist/.cache/x` as well, although the pattern does not match that path.
-- The wildcards of an ignore pattern match dot-led names under either `dot` (§4.4). Under `dot: false`, `ignore: ["**/*.yml"]` takes `.github/ci.yml`, which the pattern `.github/*.yml` names.
-- Like every pattern, an ignore pattern is anchored at `cwd`. `dist` is the `dist` in `cwd`, and `**/dist` is one at any depth.
-- The path is the one the walk reaches the entry by (§2.3). `**/dist` ignores a link named `dist` wherever it points, and `out/dist/a.js` below a link `out`. It does not ignore `d2/a.js` below a link `d2` to a directory named `dist`. One file can thus be ignored on one path and returned on another.
+- No pattern brings an ignored file back, and the order of the patterns does not matter.
+- A pattern leaves out what it matches and nothing more. `dist` leaves out a file named `dist`, and none of the files in a directory `dist`. `**/*.log` leaves out the files whose names end in `.log`, and not the files in a directory named `old.log`. With `ignore: ["dist"]`, the pattern `dist/a.js` returns `dist/a.js`.
+- `dist/*` leaves out the files directly in `dist`, the same files that the positive pattern `dist/*` selects. `dist/sub/b.js` stays.
+- `dist/**` leaves out every file below `dist`, whatever its name, and the walk does not read the directory. `dist/` is read as `dist/**` (§4.3).
+- The wildcards of an ignore pattern match dot-led names under either `dot` (§4.4). Under `dot: false`, `ignore: ["**/*.yml"]` takes `.github/ci.yml`, which the pattern `.github/*.yml` names, and `dist/**` takes `dist/.cache/x`.
+- Like every pattern, an ignore pattern is anchored at `cwd`. `dist/**` is the `dist` in `cwd`, and `**/dist/**` is one at any depth.
+- The path is the one the walk reaches the file by (§2.3). `**/dist/**` leaves out `out/dist/a.js` below a link `out`. It does not leave out `d2/a.js` below a link `d2` to a directory named `dist`. One file can thus be ignored on one path and returned on another.
+- A link that is not read through is returned like a file (§8.1), and is ignored like one, by its own path. `**/dist/**` does not match the path `dist`, so with `followSymlinks: false` it does not leave out a link named `dist`, unless a pattern names it (§5.2) and the walk reads it through.
 - Being ignored depends on the path alone, not on where the traversal starts (§7).
 
 An entry of the `ignore` option is a pattern for what to leave out, and it cannot start with `!` (§4.2).
@@ -225,10 +219,10 @@ A file name that starts with `!` is written escaped, `\!foo` or `[\!]foo` (GLOB_
 Every body (§4.2) and every `ignore` entry is normalized before it is compiled, so that patterns are spelled as relative paths are (§2.3). Normalization reads the text as segments between `/`s:
 
 - An empty segment is removed, so a run of `/` collapses to one. `a//b/*` becomes `a/b/*`.
-- A `.` segment is removed, since a listing never yields `.`. `./src/**` becomes `src/**`, and `a/./b` becomes `a/b`.
-- A `..` segment is removed together with the segment before it, by text alone, as in `cwd` (§2.2). `src/../*.js` becomes `*.js`. No link is followed for this, so `link/../x` is `x` wherever `link` points.
-- A text that ends in `/`, `/.` or `/..` names a directory, and its result ends in `/`. `d/.` becomes `d/`, `a/b/..` becomes `a/`, and `*/.` becomes `*/`, which matches no file.
-- A text with no segment left (`.`, `./`, `d/..`) selects nothing, and the pattern or entry is dropped.
+- A `.` segment is removed, since a listing never yields `.`. `./src/**` becomes `src/**`, `a/./b` becomes `a/b`, and `d/.` becomes `d`.
+- A `..` segment is removed together with the segment before it, by text alone, as in `cwd` (§2.2). `src/../*.js` becomes `*.js`, and `a/b/..` becomes `a`. No link is followed for this, so `link/../x` is `x` wherever `link` points.
+- A text that ends in `/` names a directory, and is read as every file below it: the directory's path, then `/**`. `d/` becomes `d/**`, `*/` becomes `*/**`, and `a/b/../` becomes `a/**`. When the directory is `cwd`, as in `./`, the result is `**`.
+- A text with no segment left that does not end in `/` (`.`, `d/..`) selects nothing, and the pattern or entry is dropped.
 
 The empty pattern is not dropped. It goes to the matcher, which refuses it (`Empty`, GLOB_SPEC §6.1), and so does a pattern that is nothing but `!`s.
 
@@ -237,7 +231,7 @@ Only whole segments of the text are rewritten:
 - An escaped form is untouched. `\.\.` names a `..`, which no listing yields.
 - A name that holds dots (`..x`, `...`) is a name.
 - A `.` or a `..` that only a brace expansion produces is not a segment of the text. It stays as written, and the expansion that holds it matches no walked path. In `{a/..,b}/x` the text segments are `{a`, `..,b}` and `x`, so the pattern returns `b/x` alone.
-- An empty segment that only a brace expansion produces stays as well. Before another segment it matches no walked path: `a/{b,}/c` holds `a//c`. At the end it is a trailing `/`: `dist/{,x}` holds `dist/`.
+- An empty segment that only a brace expansion produces stays as well. Before another segment it matches no walked path: `a/{b,}/c` holds `a//c`. At the end it is a trailing `/` that the text does not show, so it is not read as `/**`: `dist/{,x}` holds `dist/`, which matches no file.
 
 *Remark.* A `/` in a pattern is always a separator, since `\/` is an error (GLOB_SPEC §4.2). Splitting the text at every `/` is therefore exact.
 
@@ -259,8 +253,6 @@ The two sets are compiled, each as one union (GLOB_SPEC §16), under the walk's 
 - `ignore` is the ignore set, with `dot` on: the patterns that the split sent to it, in input order, then the entries of the `ignore` option. There is no `ignore` matcher when the set is empty.
 
 *Remark.* `dot: false` keeps the wildcards that pick files away from dot-led names. A pattern that leaves files out has no such reason. Compiled under `dot: false`, `**/*.yml` would keep `.github/ci.yml` whenever another pattern names it.
-
-A positive pattern that ends in `/` matches directories only, so it selects no file (§8.1). The walk still reads the directories below which it may match: `**/build/` reads the tree and returns nothing.
 
 When the positive set is empty, the walk returns nothing and reads no directory. This is the case for an empty list, and for one whose patterns all went to the ignore set or were dropped. The ignore set is still compiled and `cwd` still validated, so their errors are raised.
 
@@ -312,10 +304,10 @@ A link that is read through is typed by `stat`, with three outcomes:
 
 On Windows, a target whose name cannot exist (ERROR_INVALID_NAME, ERROR_BAD_PATHNAME) counts as ENOENT.
 
-A link that could neither be returned nor lead to a file is skipped without a `stat`. Its target is never looked at, so it raises no error. This is a link whose relative path `positive` does not match, and that the walk would not enter as a directory either:
+A link that could neither be returned nor lead to a file is skipped without a `stat`. Its target is never looked at, so it raises no error. This is a link that the walk would not return as a file, since `positive` does not match its relative path or `ignore` does, and would not enter as a directory either:
 
 - nothing can match below it: `may_match_below` of `positive.match_dir` is false there (GLOB_SPEC §15);
-- or `ignore` matches its relative path followed by `/` (§3.2).
+- or everything below it is ignored: `matches_all_below` of `ignore.match_dir` is true there (§3.2).
 
 *Remark.* Any failure but "nothing there" is raised because the target may be a file the walk should return.
 
@@ -350,13 +342,12 @@ A walk from `cwd` starts with the frame of `cwd` alone. The walker starts with t
 Each entry of a frame's listing is judged by the steps below, in order. The entry's relative path is the frame's, then a `/` unless the frame's is empty, then the entry's name.
 
 1. **Name.** An entry whose name is not valid UTF-8 is skipped, because no string names it. The test is made on the name's bytes. A lossy decoding puts U+FFFD in place of the bad bytes, and the string it gives can be the name of another entry of the directory. No entry is judged under the name of another. On Windows the same holds for a name with a lone surrogate.
-2. **Ignore.** An entry whose relative path `ignore` matches is skipped (§3.2). This comes before any `stat`, so such a link is never resolved. A link that `ignore` matches only with the `/` after its path goes on to step 3, since only its target can make it a directory. There it is resolved only when `positive` matches its relative path (§5.3).
-3. **Link.** A link that is read through (§5.1) is resolved as §5.3 says: it is skipped, or it raises `Io`, or it takes its target's type. Any other link stays a link.
-4. **Special file.** A special file is skipped (§8.1).
-5. **File.** A file, or a link that step 3 left a link, is returned when `positive` matches its relative path.
-6. **Directory.** A directory is not returned. It gives a child frame unless one of these holds:
-   - `ignore` matches its relative path followed by `/` (§3.2);
+2. **Link.** A link that is read through (§5.1) is resolved as §5.3 says: it is skipped, or it raises `Io`, or it takes its target's type. Any other link stays a link.
+3. **Special file.** A special file is skipped (§8.1).
+4. **File.** A file, or a link that step 2 left a link, is returned when `positive` matches its relative path and `ignore` does not (§3.2).
+5. **Directory.** A directory is not returned. It gives a child frame unless one of these holds:
    - nothing below it can match: `may_match_below` of `positive.match_dir` on its relative path is false (GLOB_SPEC §15);
+   - everything below it is ignored: `matches_all_below` of `ignore.match_dir` on its relative path is true (§3.2);
    - it is a link that closes a cycle (§5.4).
 
    The child frame's route is the frame's, plus the entry when it is a link.
@@ -592,10 +583,10 @@ Versions compared, with their default options: fast-glob 3.3.3, tinyglobby 0.2.1
 
 | Case                                                       | globstar         | git                                                    | `fs.glob` | tinyglobby | fast-glob | node-glob | wax       |
 | ---------------------------------------------------------- | ---------------- | ------------------------------------------------------ | --------- | ---------- | --------- | --------- | --------- |
-| `dist` leaves out `dist/a.js` from `**/*.js`               | yes              | yes                                                    | yes       | yes        | yes       | no        | no        |
-| `dist/*` leaves out `dist/sub/b.js`                        | yes              | yes                                                    | yes       | yes        | no        | no        | no        |
-| `dist` leaves out `dist/a.js` from the pattern `dist/a.js` | yes              | yes                                                    | yes       | yes        | no        | no        | no        |
-| `dist` leaves out `dist/.cache/x` from `dist/.cache/*`     | yes              | yes                                                    | yes       | no         | no        | no        | no        |
+| `dist` leaves out `dist/a.js` from `**/*.js`               | no               | yes                                                    | yes       | yes        | yes       | no        | no        |
+| `dist/*` leaves out `dist/sub/b.js`                        | no               | yes                                                    | yes       | yes        | no        | no        | no        |
+| `dist` leaves out `dist/a.js` from the pattern `dist/a.js` | no               | yes                                                    | yes       | yes        | no        | no        | no        |
+| `dist` leaves out `dist/.cache/x` from `dist/.cache/*`     | no               | yes                                                    | yes       | no         | no        | no        | no        |
 | `dist/` leaves out the files in `dist`                     | yes              | yes ¹                                                  | yes       | yes        | no        | no        | no        |
 | `dist` leaves out `src/dist/c.js`                          | no               | yes                                                    | no        | no         | no        | no        | no        |
 | `*` leaves out `.env` from `.*`                            | yes              | yes                                                    | no        | no         | yes       | yes       | yes       |
@@ -603,7 +594,7 @@ Versions compared, with their default options: fast-glob 3.3.3, tinyglobby 0.2.1
 
 ¹ At any depth, as for `dist`.
 
-`fs.glob` gives the result of §3.2 in every row but the last two. git and globwalk 0.9.1, which reads its patterns as `.gitignore` lines, differ in the rows on depth and on `!`. A `.gitignore` line without a `/` matches at any depth, and the same entry is written for globstar with `**/` in front. tinyglobby misses a dot-led name below an ignored directory. fast-glob leaves out what is below a directory for some entries only (`dist`, not `dist/*`), and only below the directory its walk starts from. node-glob and wax match each path alone and never leave out what is below a directory. tinyglobby and `fs.glob` do not let an entry match a dot-led name under `dot: false` (§4.4). git 2.54.0, Node 26.0.0, and the versions above.
+node-glob and wax give the result of §3.2 in every row but `dist/` and the last: they match each path alone, as globstar does, and a `dist/` in them matches no file. `fs.glob`, git and globwalk 0.9.1, which reads its patterns as `.gitignore` lines, leave out a directory that an entry matches, with everything below it, which globstar does for `dist/` and `dist/**` only. A `.gitignore` line without a `/` matches at any depth, so the line `dist` is written for globstar as `**/dist/**`. tinyglobby does as `fs.glob`, but misses a dot-led name below an ignored directory. fast-glob leaves out what is below a directory for some entries only (`dist`, not `dist/*`), and only below the directory its walk starts from. tinyglobby and `fs.glob` do not let an entry match a dot-led name under `dot: false` (§4.4). git 2.54.0, Node 26.0.0, and the versions above.
 
 ## Appendix B: Glossary
 
@@ -615,7 +606,7 @@ Versions compared, with their default options: fast-glob 3.3.3, tinyglobby 0.2.1
 | Relative path | The names from `cwd` down to an entry, joined with `/`. Patterns are matched against it (§2.3).                    |
 | Positive set  | The patterns that select files, compiled into the matcher `positive` (§4).                                         |
 | Ignore set    | The patterns with an odd count of leading `!`s and the `ignore` entries, compiled into the matcher `ignore` (§4).  |
-| Ignored entry | An entry `ignore` matches, a directory also by its path with a `/`. It is left out with all below it (§3.2).       |
+| Ignored file  | A file `ignore` matches. It is not returned (§3.2).                                                                |
 | Split         | The routing of a pattern by the count of its leading `!`s: odd to the ignore set, even to the positive set (§4.2). |
 | Body          | A pattern without its leading `!`s (§4.2).                                                                         |
 | Read through  | Said of a link that stands for its target and has the target's type (§5).                                          |

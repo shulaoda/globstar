@@ -85,8 +85,15 @@ await check("ignore applies to seeded prefixes", async () => {
     [],
     "auto-split negative",
   );
-  await expectBoth(root, ["src/generated/*.ts"], { ignore: ["**/generated"] }, [], "seeded dir");
-  await expectBoth(root, ["src/generated/api.ts"], { ignore: ["src"] }, [], "ignored ancestor");
+  await expectBoth(root, ["src/generated/*.ts"], { ignore: ["**/generated/"] }, [], "seeded dir");
+  await expectBoth(
+    root,
+    ["src/generated/*.ts"],
+    { ignore: ["**/generated"] },
+    ["src/generated/api.ts"],
+    "a name alone leaves out a file of that name",
+  );
+  await expectBoth(root, ["src/generated/api.ts"], { ignore: ["src/**"] }, [], "ignored ancestor");
   await expectBoth(
     root,
     ["src/**/*.ts"],
@@ -255,7 +262,8 @@ await check("only the leading bangs count", async () => {
   await expectBoth(root, ["**", "!./x"], {}, ["d/z", "y"], "!./x");
   await expectBoth(root, ["**", "!./d/**"], {}, ["x", "y"], "!./d/**");
   await expectBoth(root, ["!!x"], {}, ["x"], "!!x");
-  await expectBoth(root, ["x", "!.", "!./", "!!./."], {}, ["x"], "!. !./ !!./.");
+  await expectBoth(root, ["x", "!.", "!!./."], {}, ["x"], "!. !!./.");
+  await expectBoth(root, ["**", "!./"], {}, [], "!./");
 });
 
 await check("a leading slash is refused", async () => {
@@ -283,9 +291,10 @@ await check("dot-dot is read by text", async () => {
     cwd,
     ["**", "!d/e/..", "!ok.txt/e/.."],
     {},
-    ["ok.txt"],
-    "a last .. names a folder",
+    ["d/in.txt"],
+    "a last .. is removed like any other",
   );
+  await expectBoth(cwd, ["**", "!d/e/../"], {}, ["ok.txt"], "a last / after ..");
   await expectBoth(cwd, ["*.txt", "d/.."], {}, ["ok.txt"], "d/.. is dropped");
   await expectBoth(cwd, ["**/*.txt", "!d/x/../in.txt"], {}, ["ok.txt"], "in a ! pattern");
   await expectBoth(cwd, ["{d/x/../in,ok}.txt"], {}, ["d/in.txt", "ok.txt"], "in a brace");
@@ -610,10 +619,10 @@ await check("seeds come in byte order and stat each folder once", async () => {
   assert.equal(stats.length, 6, `d, d/sub and d/xx once each, then the files: ${stats.join()}`);
 });
 
-await check("a pattern that ends in / selects no file", async () => {
+await check("a brace branch that ends in / selects no file", async () => {
   const root = tmpTree("dironly", ["a/x.txt", "b/c/y.txt"]);
-  await expectBoth(root, ["**/", "b/**/"], {}, [], "folders only");
-  await expectBoth(root, ["a/*.txt", "**/"], {}, ["a/x.txt"], "beside a file pattern");
+  await expectBoth(root, ["{a/,b/c/}", "*"], {}, [], "folders only");
+  await expectBoth(root, ["a/*.txt", "{a/,b/}"], {}, ["a/x.txt"], "beside a file pattern");
   await throwsBoth(
     ["{a/"],
     { cwd: root },
@@ -644,12 +653,14 @@ await check("cycles are found by the on-disk spelling", async () => {
   await expectBoth(root, ["**/*.txt"], {}, ["a/up1/x.txt", "a/up2/x.txt", "a/x.txt"], "3 paths");
 });
 
-await check("a trailing `.` names the folder", async () => {
+await check("a trailing `.` is removed", async () => {
   const root = tmpTree("trailingdot", ["x.txt", "d/y.txt", "d/e/z.txt"]);
-  await expectBoth(root, ["*/."], {}, [], "*/.");
-  await expectBoth(root, ["**/."], {}, [], "**/.");
-  await expectBoth(root, ["**"], { ignore: ["*/."] }, ["x.txt"], "ignore */.");
-  await expectBoth(root, ["**"], { ignore: ["d/e/."] }, ["d/y.txt", "x.txt"], "ignore d/e/.");
+  const all = ["d/e/z.txt", "d/y.txt", "x.txt"];
+  await expectBoth(root, ["*/."], {}, ["x.txt"], "*/.");
+  await expectBoth(root, ["**/."], {}, all, "**/.");
+  await expectBoth(root, ["**"], { ignore: ["*/."] }, ["d/e/z.txt", "d/y.txt"], "ignore */.");
+  await expectBoth(root, ["**"], { ignore: ["d/e/."] }, all, "ignore d/e/.");
+  await expectBoth(root, ["**"], { ignore: ["d/./"] }, ["x.txt"], "ignore d/./");
 });
 
 await check("cwd resolves `..` as text", async () => {
@@ -909,7 +920,39 @@ await check("a seed under a folder the ignore set covers is not read", async () 
   }
 });
 
-await check("a pattern that ends in / matches folders only", async () => {
+await check("an ignore pattern leaves out files only", async () => {
+  const all = [
+    "dist/out.js",
+    "dist/sub/x.js",
+    "lib/dist",
+    "src/test-utils.ts",
+    "src/tests/a.ts",
+    "src/tests/test-x.ts",
+    "pkg/a.ts/inner.js",
+    "a.ts",
+  ];
+  const root = tmpTree("ignorefiles", all);
+  for (const [entry, gone] of [
+    ["**/dist", ["lib/dist"]],
+    ["dist/*", ["dist/out.js"]],
+    ["dist/**", ["dist/out.js", "dist/sub/x.js"]],
+    ["dist/", ["dist/out.js", "dist/sub/x.js"]],
+    ["**/test*", ["src/test-utils.ts", "src/tests/test-x.ts"]],
+    ["**/a.ts", ["a.ts", "src/tests/a.ts"]],
+  ]) {
+    const kept = all.filter((p) => !gone.includes(p));
+    await expectBoth(root, ["**"], { ignore: [entry] }, kept, `ignore ${String(entry)}`);
+  }
+  await expectBoth(root, ["dist/out.js"], { ignore: ["dist"] }, ["dist/out.js"], "ignore dist");
+  if (symlinksOk) {
+    fs.symlinkSync(path.join(root, "dist"), path.join(root, "ln"));
+    const opts = (entry) => ({ followSymlinks: false, ignore: [entry] });
+    await expectBoth(root, ["*"], opts("ln/**"), ["a.ts", "ln"], "an unread link, ln/**");
+    await expectBoth(root, ["*"], opts("ln"), ["a.ts"], "an unread link, ln");
+  }
+});
+
+await check("a pattern that ends in / stands for the files below", async () => {
   const root = tmpTree("folders", [
     "node_modules/p/i.js",
     "src/a.js",
@@ -923,7 +966,10 @@ await check("a pattern that ends in / matches folders only", async () => {
     ["*", ["build/"], ["build"]],
     [["**/*.js", "!dist/"], [], ["node_modules/p/i.js", "src/a.js", "src/node_modules/q.js"]],
     ["node_modules/p/*.js", ["node_modules/"], []],
-    ["src/", [], []],
+    ["src/", [], ["src/a.js", "src/node_modules/q.js"]],
+    ["src/", ["**/node_modules/"], ["src/a.js"]],
+    ["*/", ["node_modules/", "src/"], ["dist/x.js"]],
+    ["./", ["**/*.js"], ["build"]],
   ]) {
     await expectBoth(root, patterns, { ignore }, want, String(patterns));
   }

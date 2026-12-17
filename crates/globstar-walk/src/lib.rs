@@ -363,14 +363,16 @@ impl Rules {
         self.judge(frame, listed, rel, children)
     }
 
-    fn ignores_dir(&self, rel: &mut Vec<u8>) -> bool {
-        let Some(ignore) = &self.ignore else {
-            return false;
-        };
-        rel.push(b'/');
-        let ignored = ignore.is_match(rel);
-        rel.pop();
-        ignored
+    /// `ignore` leaves out the file at `rel`.
+    fn ignores(&self, rel: &[u8]) -> bool {
+        self.ignore.as_ref().is_some_and(|ig| ig.is_match(rel))
+    }
+
+    /// `ignore` leaves out everything below the folder at `rel`.
+    fn ignores_below(&self, rel: &[u8]) -> bool {
+        self.ignore
+            .as_ref()
+            .is_some_and(|ig| ig.match_dir(rel).matches_all_below())
     }
 
     fn judge(
@@ -394,14 +396,11 @@ impl Rules {
         }
         rel.extend_from_slice(text.as_bytes());
 
-        if self.ignore.as_ref().is_some_and(|ig| ig.is_match(rel)) {
-            return Ok(None);
-        }
         let target = if file_type.is_symlink()
             && (self.follow_symlinks || self.named.as_ref().is_some_and(|n| n.is_match(rel)))
         {
-            if !self.matcher.is_match(rel)
-                && (!self.matcher.match_dir(rel).may_match_below() || self.ignores_dir(rel))
+            if (!self.matcher.is_match(rel) || self.ignores(rel))
+                && (!self.matcher.match_dir(rel).may_match_below() || self.ignores_below(rel))
             {
                 return Ok(None);
             }
@@ -424,16 +423,18 @@ impl Rules {
         }
         let depth = frame.depth + 1;
         if !typed.is_dir() {
-            return Ok(self.matcher.is_match(rel).then(|| DirEntry {
-                path: join(&frame.absolute, name),
-                rel_start: self.rel_start,
-                file_type: typed,
-                depth,
-                #[cfg(windows)]
-                metadata: listed.metadata,
-            }));
+            return Ok(
+                (self.matcher.is_match(rel) && !self.ignores(rel)).then(|| DirEntry {
+                    path: join(&frame.absolute, name),
+                    rel_start: self.rel_start,
+                    file_type: typed,
+                    depth,
+                    #[cfg(windows)]
+                    metadata: listed.metadata,
+                }),
+            );
         }
-        if self.ignores_dir(rel) || !self.matcher.match_dir(rel).may_match_below() {
+        if self.ignores_below(rel) || !self.matcher.match_dir(rel).may_match_below() {
             return Ok(None);
         }
         let path = join(&frame.absolute, name);
@@ -534,7 +535,7 @@ fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkErro
     if rest.starts_with('/') {
         return Err(refused(raw, "cannot start with `/`"));
     }
-    let mut out = String::with_capacity(rest.len());
+    let mut out = String::with_capacity(rest.len() + 2);
     for seg in rest.split('/') {
         match seg {
             "" | "." => {}
@@ -557,14 +558,20 @@ fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkErro
             }
         }
     }
+    // A folder stands for every file below it.
+    let folder = rest.ends_with('/');
     if out.is_empty() {
-        return Ok(rest.is_empty().then(String::new));
+        return Ok(if rest.is_empty() {
+            Some(String::new())
+        } else {
+            folder.then(|| "**".to_string())
+        });
     }
     if out.starts_with('!') {
         out.insert(0, '\\');
     }
-    if rest.ends_with('/') || rest.ends_with("/.") || rest.ends_with("/..") {
-        out.push('/');
+    if folder {
+        out.push_str("/**");
     }
     Ok(Some(out))
 }
