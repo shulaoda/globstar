@@ -58,7 +58,7 @@
 [!-a]	z	match
 
 ## class.dash_with_other_metachars
-# `\-` after a letter — items {a, -, *}, NOT range a-* (would be byte 97-42 = invalid)
+# `\-` after a letter — items {a, -, *}, NOT range a-* (would be U+0061-U+002A = invalid)
 [a\-*]	a	match
 [a\-*]	-	match
 [a\-*]	*	match
@@ -236,13 +236,13 @@ a[.-0]b	a/b	no-match
 a[.-0]b	a.b	match
 
 # ----------------------------------------------------------------------------
-# Range validity is byte-level (case-insensitivity does NOT relax it)
+# Range validity compares code points (case-insensitivity does NOT relax it)
 # ----------------------------------------------------------------------------
 
-## class.range_validity_byte_level
+## class.range_validity_code_points
 [Z-A]	-	err:InvalidRange
 [9-0]	-	err:InvalidRange
-# Cross-case ranges that happen to be valid byte-wise — accepted.
+# Cross-case ranges that happen to be valid by code point — accepted.
 [A-z]	M	match
 [A-z]	m	match
 [A-z]	0	no-match

@@ -12,7 +12,7 @@ LiteralMatcher { literal: bytes, case_insensitive: bool }
 
 ## 2. Byte comparison
 
-One rule compares a pattern byte with a path byte (`bytes::pat_byte_eq`): a pattern `/` matches any byte of `Seps`; a pattern byte that is itself in `Seps` (an escaped `\` on Windows) matches nothing; any other byte matches itself, or either case of itself under `case_insensitive`. This rule is GLOB_SPEC §7.1 and §7.4 for a literal, and the literal engine applies no other.
+One rule compares a pattern byte with a path byte (`bytes::pat_byte_eq`): a pattern `/` matches any byte of `Seps`; a pattern byte that is itself in `Seps` (an escaped `\` on Windows) matches nothing; any other byte matches itself, or its other ASCII case under `case_insensitive`. A literal with a letter past ASCII that has other cases never comes here under that option (note 01, §4). This rule is GLOB_SPEC §7.1 and §7.4 for a literal, and the literal engine applies no other.
 
 ## 3. `is_match`
 
@@ -41,8 +41,8 @@ The literal without its trailing `/`s is its own prefix; a literal that holds a 
 
 ## 7. Source map
 
-| Symbol                                                                     | File                                |
-| -------------------------------------------------------------------------- | ----------------------------------- |
-| `LiteralMatcher`, `is_match`, `match_dir`, `prefix_len`, `static_prefixes` | `engine/literal.rs`                 |
-| `pat_byte_eq`, `ends_with_pattern`, `has_escaped_sep`                      | `engine/bytes.rs`                   |
+| Symbol                                                                     | File                                      |
+| -------------------------------------------------------------------------- | ----------------------------------------- |
+| `LiteralMatcher`, `is_match`, `match_dir`, `prefix_len`, `static_prefixes` | `engine/literal.rs`                       |
+| `pat_byte_eq`, `ends_with_pattern`, `has_escaped_sep`                      | `engine/bytes.rs`                         |
 | `LiteralMatcher`, `prefixLen`                                              | `packages/globstar/src/engine/literal.js` |

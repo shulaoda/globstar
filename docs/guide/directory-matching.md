@@ -157,7 +157,7 @@ A pattern that ends in `/`, like `node_modules/`, only matches a path that ends 
 
 ### Patterns that start with `!`
 
-A `!` pattern matches what its body does not. Its verdict always says to go in, so it never lets you skip a folder. When nothing inside a folder can match the body, everything inside matches the `!` pattern, and the verdict is `DescendAll` or `DescendAllAndMatch`.
+A `!` pattern matches what its body does not, so its verdict always says to go in. When nothing inside a folder can match the body, everything inside matches the `!` pattern, and the verdict is `DescendAll` or `DescendAllAndMatch`.
 
 | Pattern    | Folder | Verdict              |
 | ---------- | ------ | -------------------- |

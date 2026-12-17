@@ -374,10 +374,10 @@ ReAdMe	readme	no-match
 {sRc,LiB}/main.rs	SRC/main.rs	no-match
 
 # ----------------------------------------------------------------------------
-# Range validation is SYNTACTIC (byte-level). case_insensitive is a
-# MATCHING-time behavior, NOT a semantic one — `[a-A]` is invalid because
-# byte 97 > 65, regardless of how the class would be matched. Same patterns
-# error identically with the flag on or off.
+# Range validation is SYNTACTIC: it compares the code points as written, and
+# case_insensitive does NOT relax it — `[a-A]` is invalid because U+0061 >
+# U+0041, regardless of how the class would be matched. Same patterns error
+# identically with the flag on or off.
 # ----------------------------------------------------------------------------
 
 ## case.range_validity_independent_of_flag

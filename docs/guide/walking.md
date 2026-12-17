@@ -228,7 +228,7 @@ An `ignore` entry cannot start with `!`. `ignore: ["!x"]` would leave out everyt
 
 ### Upper and lower case
 
-The fixed start of a pattern, such as `src` in `src/**/*.ts`, is opened as written. Disks on macOS and Windows ignore case by default, so there `SRC/*.ts` opens the folder `src`, and the paths you get back start with `SRC`. This works for ASCII letters only: `CAFÉ/*.ts` does not find a folder named `café`.
+The fixed start of a pattern, such as `src` in `src/**/*.ts`, is opened as written. Disks on macOS and Windows ignore case by default, so there `SRC/*.ts` opens the folder `src`, and the paths you get back start with `SRC`. This works only for names written in ASCII: `CAFÉ/*.ts` does not find a folder named `café`.
 
 On these disks, a pattern can also get past an exclude spelled in another case. `.GIT/config` reaches the file `.git/config`, though `!**/.git/**` leaves out `.git`. If your excludes must hold against patterns written by others, walk with `caseInsensitive: true`.
 

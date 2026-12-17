@@ -4,18 +4,18 @@ Source: `crates/globstar/src/engine/segment/` (Rust) and `packages/globstar/src/
 
 ## 1. The model
 
-Every construct of the dialect denotes a union, a concatenation or a closure of character sets (GLOB_SPEC §7–§10), and reading a path as characters is a finite-state step (§2.1), so the language of a pattern is regular, and membership is decided by a nondeterministic automaton without backtracking. The engine builds that automaton over segments rather than bytes.
+Every construct of the dialect denotes a union, a concatenation or a closure of character sets (GLOB_SPEC §7–§10), and reading a path as characters is a finite-state step (GLOB_SPEC §2.1), so the language of a pattern is regular, and membership is decided by a nondeterministic automaton without backtracking. The engine builds that automaton over segments rather than bytes.
 
 Every construct except `**` is confined to one segment (GLOB_SPEC §2.3): `*`, `?` and `[...]` cannot cross a separator, and dot protection is decided at segment starts. A `**` consumes whole segments: a leading `**/`, a middle `/**/`, a trailing `/**`, or the whole pattern. A pattern is therefore a graph of segment-shaped elements, and a path is matched one segment per element.
 
-| Element        | Consumes                                                 | Source                                        |
-| -------------- | -------------------------------------------------------- | --------------------------------------------- |
-| `Lit(bytes)`   | one segment equal to the bytes                           | `src`, `.git`, an empty segment               |
-| `Wild(m)`      | one segment the in-segment matcher `m` accepts (§7)      | `*.ts`, `[Dd]ebug`, `{a,b}?`                  |
-| `G0`           | zero or more segments, empty ones included               | `**/`, `/**/`, a pattern that is `**`         |
-| `G1`           | one or more segments                                     | a trailing `/**`: `a/**` accepts `a/`, not `a` |
-| `Join`         | nothing; it stands for its successors                    | the graph walk, to share edges (§3.3)         |
-| `Piece(entry)` | part of a segment, matched with the pieces glued to it   | the graph walk, past the copy room (§3.4)     |
+| Element        | Consumes                                               | Source                                         |
+| -------------- | ------------------------------------------------------ | ---------------------------------------------- |
+| `Lit(bytes)`   | one segment equal to the bytes                         | `src`, `.git`, an empty segment                |
+| `Wild(m)`      | one segment the in-segment matcher `m` accepts (§7)    | `*.ts`, `[Dd]ebug`, `{a,b}?`                   |
+| `G0`           | zero or more segments, empty ones included             | `**/`, `/**/`, a pattern that is `**`          |
+| `G1`           | one or more segments                                   | a trailing `/**`: `a/**` accepts `a/`, not `a` |
+| `Join`         | nothing; it stands for its successors                  | the graph walk, to share edges (§3.3)          |
+| `Piece(entry)` | part of a segment, matched with the pieces glued to it | the graph walk, past the copy room (§3.4)      |
 
 Empty segments are first-class (`a//b` is the sequence `a`, ε, `b`), which makes the strict separator rule of GLOB_SPEC §7.4 a matter of counting elements. A `**/` consumes empty segments as well, which is what makes the separators around it lenient (§9.5 of the spec).
 
@@ -34,12 +34,12 @@ Compilation is one pass per layer, each linear in the pattern; a layer that enum
 
 What a call runs depends only on what compilation kept:
 
-| The matcher keeps                    | `is_match`, after the prefilter                                                    | `match_dir`               |
-| ------------------------------------ | ---------------------------------------------------------------------------------- | ------------------------- |
-| one line (a chain with ≤ 1 globstar) | the line's anchored comparisons (§4.1)                                             | read from the line (§4.4) |
-| the literal set alone                | the set, by binary search (§4.3)                                                   | read from the set (§4.3)  |
+| The matcher keeps                    | `is_match`, after the prefilter                                                      | `match_dir`               |
+| ------------------------------------ | ------------------------------------------------------------------------------------ | ------------------------- |
+| one line (a chain with ≤ 1 globstar) | the line's anchored comparisons (§4.1)                                               | read from the line (§4.4) |
+| the literal set alone                | the set, by binary search (§4.3)                                                     | read from the set (§4.3)  |
 | chains, a picker and an NFA          | the literal set and the chains: each chain after its gate, or what the index selects | the NFA (§6)              |
-| an NFA alone                         | the NFA                                                                            | the NFA                   |
+| an NFA alone                         | the NFA                                                                              | the NFA                   |
 
 The graph keeps no chains, and the NFA answers `is_match` as well, when a brace cut a segment into pieces, when the wildcard paths weigh more than the room (§9, §11.1), when there are more than 64 of them and the chain index cannot select them (§5), when the literal paths take more bytes (one more per path) than the room, or when a path has more than two globstars, or two with nothing between them.
 
@@ -103,11 +103,11 @@ Every call passes the suffix prefilter (§13) first. One of two pickers then tri
 
 The NFA over the graph has one state per node and an accepting state, and it steps once per path segment: a state whose element takes the segment enters the closure precomputed for it (its successors, through a nullable `**/` or a join to theirs; a globstar keeps itself). It serves `match_dir` for every matcher but a lone line or a lone literal set, and `is_match` when the graph keeps no chains. Every ε-edge points to a later node, so every table is built in one backward pass. Its representation is chosen by size:
 
-| Kind     | Condition                                                                                         | Step                                           |
-| -------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `Small`  | at most 64 states (32 in JS), no pieces                                                           | one `u64` active set, one OR per firing state  |
-| `Wide`   | Rust only: rows within 4 KiB (about 170 states), no position leading to more than 48 literals     | the same over word rows                        |
-| `Sparse` | everything else, and always with pieces                                                           | per position its successors, literals sorted   |
+| Kind     | Condition                                                                                     | Step                                          |
+| -------- | --------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `Small`  | at most 64 states (32 in JS), no pieces                                                       | one `u64` active set, one OR per firing state |
+| `Wide`   | Rust only: rows within 4 KiB (about 170 states), no position leading to more than 48 literals | the same over word rows                       |
+| `Sparse` | everything else, and always with pieces                                                       | per position its successors, literals sorted  |
 
 The sparse NFA keeps, per position, its successors in three parts, the literal ones sorted by literal, the nullable ones, the rest, and its active set lists states and whole positions ("every successor of `p` is entered"), so a step costs what it tests (one binary search for a position's literals) and the tables are linear in the graph. Entering a join enters its successors, as a `G0` does without staying. A step enters each position once, and each element has one position before it (§3.3), so a step tests each element at most once; a globstar the set holds fires once more, on the dot rule alone.
 
@@ -164,39 +164,39 @@ Every threshold selects a representation; none rejects a pattern. The only limit
 
 What a layer enumerates is paid from a *room* of its own, of `max(4W, 64 KiB)` units for a pattern of weight `W` (`graph.rs::room`): the copies of a cut segment (§3.4), the suffix bytes of a product past four times its nodes (§7.1), the bytes the static prefixes read and record (§14.2), the weight of the wildcard paths (§11.1), the bytes of the literal paths (§4.3) and the index's entries (§5). Each pays before it builds, and what its room cannot pay for keeps the pattern's form unexpanded.
 
-| Threshold                                | Value                                     | Past it                                      |
-| ---------------------------------------- | ----------------------------------------- | -------------------------------------------- |
-| room (`room`), per kind of expansion     | max(4 · weight, 64 KiB)                   | that expansion stops                         |
-| wildcard chains (`MAX_CHAINS`)           | 64                                        | only the chain index picks them              |
-| chains past 64, by one key               | 64                                        | that key asks the NFA                        |
-| chains past 64 tried on every call       | 64                                        | no chains: the NFA answers                   |
-| chains under one key (`CROWDED`)         | 4                                         | those with another literal go in a table     |
-| gated chains (`LINEAR_CHAINS`)           | 10                                        | the chain index selects                      |
-| tail comparisons (`MAX_TAIL_CHECKS`)     | 4,096                                     | `chain_dir` gives the safe answer            |
-| `Small` NFA                              | 64 states (JS 32)                         | `Wide` (Rust) or `Sparse`                    |
-| `Wide` NFA (Rust)                        | 4 KiB of rows, 48 literals per position   | `Sparse`                                     |
-| suffix product                           | 1,024 suffixes, 4 · nodes + room          | `Generic`                                    |
-| suffix scan                              | 4 suffixes                                | grouped by last byte                         |
-| kept closures                            | 128 KiB                                   | the step closes its set                      |
-| in-segment `u64`                         | 64 states (JS 32)                         | a word slice                                 |
-| wildcard-only cover steps                | 65, one more when sparse (§15.4)          | all-below: `false`                           |
-| suffix prefilter set (`mod.rs`)          | 16 branches                               | one suffix, what the branches' tails share   |
+| Threshold                            | Value                                   | Past it                                    |
+| ------------------------------------ | --------------------------------------- | ------------------------------------------ |
+| room (`room`), per kind of expansion | max(4 · weight, 64 KiB)                 | that expansion stops                       |
+| wildcard chains (`MAX_CHAINS`)       | 64                                      | only the chain index picks them            |
+| chains past 64, by one key           | 64                                      | that key asks the NFA                      |
+| chains past 64 tried on every call   | 64                                      | no chains: the NFA answers                 |
+| chains under one key (`CROWDED`)     | 4                                       | those with another literal go in a table   |
+| gated chains (`LINEAR_CHAINS`)       | 10                                      | the chain index selects                    |
+| tail comparisons (`MAX_TAIL_CHECKS`) | 4,096                                   | `chain_dir` gives the safe answer          |
+| `Small` NFA                          | 64 states (JS 32)                       | `Wide` (Rust) or `Sparse`                  |
+| `Wide` NFA (Rust)                    | 4 KiB of rows, 48 literals per position | `Sparse`                                   |
+| suffix product                       | 1,024 suffixes, 4 · nodes + room        | `Generic`                                  |
+| suffix scan                          | 4 suffixes                              | grouped by last byte                       |
+| kept closures                        | 128 KiB                                 | the step closes its set                    |
+| in-segment `u64`                     | 64 states (JS 32)                       | a word slice                               |
+| wildcard-only cover steps            | 65, one more when sparse (§15.4)        | all-below: `false`                         |
+| suffix prefilter set (`mod.rs`)      | 16 branches                             | one suffix, what the branches' tails share |
 
 ## 10. The cost of each layer
 
 Each fast path was measured by disabling it alone: Rust, functions and jump targets aligned as in `scripts/bench.mjs`, the bench rows of BENCHMARKS.md, best of three alternating runs (a run against itself moves rows by about 5%). The ratios are off over on, on the rows the change moves most.
 
-| Disabled                              | What runs instead                       | Cost                                                                                                                                       |
-| ------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| chains (§4)                           | the graph NFA for every call            | `is_match` 2.7× geometric mean, 6.1–13.5× on the large ignore lists; single-pattern `match_dir` 1.9–2.9×                                   |
-| blocks (§4.2)                         | the NFA for unions with `**/x/**`       | `is_match` 2.2× (ignore-list-40) to 13.8× (global-586)                                                                                     |
-| the chain index (§5)                  | gates for every union                   | `is_match` 1.4× (ignore-list-40) to 7.4× (global-586) on every union of more than ten chains                                               |
-| gates (§5)                            | the index for 2–10 chains as well       | mixed-roots `is_match` 1.28×, memory 1.33×                                                                                                 |
-| `match_dir` from a lone line (§4.4)   | an NFA for single patterns as well      | `match_dir` 2.0–2.8×, memory 1.17–1.47×, build 1.04–1.27×                                                                                  |
-| dense graph NFAs (§6)                 | `Sparse` for every graph                | union `match_dir` 1.3× (global-586) to 6.3× (mixed-roots)                                                                                  |
-| suffix sets (§7.1)                    | `Generic` for every alternation         | `*.{ts,tsx,js,jsx}` 2.0×; global-586 `is_match` 42×, memory 3.7×                                                                           |
-| a word of bits up to 64 chains (§5)   | the id list past 64 for every index     | `is_match` 1.2–2.0× in Rust, 1.04–1.4× in JS, on every indexed union                                                                       |
-| kept closures (§7.3)                  | the closing step                        | segments with a brace around wildcards (`{foo,bar}*`, `[ab]{c,d}*`): `match_dir` 1.04–1.3×, `is_match` 1.05–1.1×, for 10–18% less memory   |
+| Disabled                            | What runs instead                   | Cost                                                                                                                                     |
+| ----------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| chains (§4)                         | the graph NFA for every call        | `is_match` 2.7× geometric mean, 6.1–13.5× on the large ignore lists; single-pattern `match_dir` 1.9–2.9×                                 |
+| blocks (§4.2)                       | the NFA for unions with `**/x/**`   | `is_match` 2.2× (ignore-list-40) to 13.8× (global-586)                                                                                   |
+| the chain index (§5)                | gates for every union               | `is_match` 1.4× (ignore-list-40) to 7.4× (global-586) on every union of more than ten chains                                             |
+| gates (§5)                          | the index for 2–10 chains as well   | mixed-roots `is_match` 1.28×, memory 1.33×                                                                                               |
+| `match_dir` from a lone line (§4.4) | an NFA for single patterns as well  | `match_dir` 2.0–2.8×, memory 1.17–1.47×, build 1.04–1.27×                                                                                |
+| dense graph NFAs (§6)               | `Sparse` for every graph            | union `match_dir` 1.3× (global-586) to 6.3× (mixed-roots)                                                                                |
+| suffix sets (§7.1)                  | `Generic` for every alternation     | `*.{ts,tsx,js,jsx}` 2.0×; global-586 `is_match` 42×, memory 3.7×                                                                         |
+| a word of bits up to 64 chains (§5) | the id list past 64 for every index | `is_match` 1.2–2.0× in Rust, 1.04–1.4× in JS, on every indexed union                                                                     |
+| kept closures (§7.3)                | the closing step                    | segments with a brace around wildcards (`{foo,bar}*`, `[ab]{c,d}*`): `match_dir` 1.04–1.3×, `is_match` 1.05–1.1×, for 10–18% less memory |
 
 Each layer costs at least a quarter of some bench row when disabled.
 

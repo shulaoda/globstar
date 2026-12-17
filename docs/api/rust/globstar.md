@@ -176,11 +176,11 @@ impl DirMatch {
 | `DescendAll`         |     ✗     |         ✓         |          ✓          |
 | `DescendAllAndMatch` |     ✓     |         ✓         |          ✓          |
 
-| Method                | What it says                                                                        |
-| --------------------- | ----------------------------------------------------------------------------------- |
-| `matches()`           | The folder's own path matches.                                                      |
-| `may_match_below()`   | Something inside may match. `false` is certain.                                     |
-| `matches_all_below()` | Everything inside matches. `true` is certain. With `dot: false` it is never `true`. |
+| Method                | What it says                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `matches()`           | The folder's own path matches.                                                                                |
+| `may_match_below()`   | Something inside may match. `false` is certain.                                                               |
+| `matches_all_below()` | Everything inside matches. `true` is certain. With `dot: false` it is never `true` for a pattern without `!`. |
 
 Read the facts, not the names: a pattern that picks files and a pattern that leaves files out read them differently.
 

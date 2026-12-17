@@ -11,19 +11,19 @@ These notes describe the implementation under `crates/globstar/src/`, `crates/gl
 
 ## Source map
 
-| Source                                          | Note | Role                                               |
-| ----------------------------------------------- | ---- | -------------------------------------------------- |
-| `globstar/src/parse/`, `union.rs`, `lib.rs`     | 01   | parsing, factoring, engine selection               |
-| `globstar/src/engine/literal.rs`                | 02   | the literal engine                                 |
-| `globstar/src/engine/segment/`                  | 03   | the segment engine                                 |
-| `globstar/src/dir_match.rs`                     | 03   | the six directory results                          |
-| `globstar-walk/src/`, `globstar-walk/src/walk.js` | 04 | the walkers                                        |
+| Source                                            | Note | Role                                 |
+| ------------------------------------------------- | ---- | ------------------------------------ |
+| `globstar/src/parse/`, `union.rs`, `lib.rs`       | 01   | parsing, factoring, engine selection |
+| `globstar/src/engine/literal.rs`                  | 02   | the literal engine                   |
+| `globstar/src/engine/segment/`                    | 03   | the segment engine                   |
+| `globstar/src/dir_match.rs`                       | 03   | the six directory results            |
+| `globstar-walk/src/`, `globstar-walk/src/walk.js` | 04   | the walkers                          |
 
 Most Rust files have a JS twin under `packages/`; the notes name the Rust file and mention the JS one where the two differ.
 
 ## Notation
 
-- Σ is the alphabet, the set of bytes `{0, …, 255}`. Σ* is the set of finite byte strings and ε the empty string.
+- Σ is the alphabet, the set of characters of GLOB_SPEC §2.1. Σ* is the set of finite strings of characters, Σ⁺ the set of non-empty ones, and ε the empty string.
 - `u · v` is the concatenation of `u` and `v`.
 - For a pattern `P`, `L(P) ⊆ Σ*` is its language as GLOB_SPEC §2.4 defines it.
 - `Seps ⊆ Σ` is the separator set of GLOB_SPEC §2.2.

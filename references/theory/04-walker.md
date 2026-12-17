@@ -6,12 +6,12 @@ The walker enumerates the files under a base directory that a set of patterns se
 
 A walk holds its matchers and the base:
 
-| Field             | Meaning                                                                                |
-| ----------------- | -------------------------------------------------------------------------------------- |
-| `matcher`         | the union of the positive patterns                                                     |
-| `ignore`          | the union of the `ignore` option and the `!`-routed patterns, or none                  |
-| `cwd`             | the base directory, resolved to an absolute path                                       |
-| `follow_symlinks`    | whether a link is read through to its target                                           |
+| Field             | Meaning                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------- |
+| `matcher`         | the union of the positive patterns                                                        |
+| `ignore`          | the union of the `ignore` option and the `!`-routed patterns, or none                     |
+| `cwd`             | the base directory, resolved to an absolute path                                          |
+| `follow_symlinks` | whether a link is read through to its target                                              |
 | `named`           | without `follow_symlinks`, the paths the patterns spell out, each escaped to match itself |
 
 The unit of work is a *frame*: a directory's absolute path, its path relative to the base (with `/`), and the links entered to reach it (§7). The JS walk keeps its seed frames and seed results in a context; the Rust walk is a struct with a stack of frames, the directory being read, a buffer of seed results, and a scratch buffer for the relative path of the entry being judged.
@@ -24,7 +24,7 @@ The unit of work is a *frame*: a directory's absolute path, its path relative to
 
 **Length** (`check_length`, WALKER_SPEC §9.2). A written pattern or ignore entry longer than 65,536 bytes is refused before it is normalized, and named by its first 64 characters. The JS walker measures UTF-8 bytes only for a string that could be that long (more than a third of the limit in UTF-16 units).
 
-**Compilation** (`compile_union`). The positive set, then the ignore set, each as one union; an ignore entry that starts with `!` as written is refused before it is normalized. A member that does not compile is reported as the caller wrote it, with the matcher's error (`InMember` names the member of a union) and, when normalization changed the member, a note naming the text the error's offsets refer to. The base is resolved and validated before the empty-positive-set return, so a bad base is reported whatever the patterns.
+**Compilation** (`compile_union`). The positive set, then the ignore set with `dot` on (WALKER_SPEC §4.4), each as one union; an ignore entry that starts with `!` as written is refused before it is normalized. A member that does not compile is reported as the caller wrote it, with the matcher's error (`InMember` names the member of a union) and, when normalization changed the member, a note naming the text the error's offsets refer to. The base is resolved and validated before the empty-positive-set return, so a bad base is reported whatever the patterns.
 
 **The base.** `path.resolve` in JS; `std::path::absolute` followed by a textual removal of `.` and `..` in Rust, so that both runtimes resolve one base string to one directory without consulting the filesystem.
 
@@ -35,7 +35,7 @@ The unit of work is a *frame*: a directory's absolute path, its path relative to
 ```
 for each prefix p of matcher.static_prefixes():
     if p = "":  seed the base itself; continue
-    split p at every separator of the platform
+    split p at `/`
     if a segment is "", "." or "..":  drop p          (no listing yields these)
     frame ← the base
     for each segment, in order:
@@ -126,21 +126,21 @@ The cycle test bounds each route down, not the walk: a directory that links reac
 
 ## 8. Paths
 
-A child's absolute path is its parent's with one separator and the name (`join`, `withSep`): no normalization, since only listed names and the guarded segments of §3 are appended to the resolved base. The JS walker inserts `/`, or `\` under a verbatim Windows path (`\\?\C:\…`), and nothing after a parent that already ends in a separator; the Rust walker lets `PathBuf::push` insert the platform's separator. Relative paths are built with `/` in both, so the matcher sees one spelling on every platform. The same string is the output: the JS walker's default result. In Rust it is the tail of the entry's absolute path, which every yielded path has after `base` and one separator: a `DirEntry` keeps that offset, and `relative()` borrows the tail, copying it only on Windows, where the separators in it are `\` and turn into `/`.
+A child's absolute path is its parent's with one separator and the name (`join`, `withSep`): no normalization, since only listed names and the guarded segments of §3 are appended to the resolved base. The JS walker inserts `/`, or `\` under a verbatim Windows path (`\\?\C:\…`), and nothing after a parent that already ends in a separator; the Rust walker lets `PathBuf::push` insert the platform's separator. Relative paths are built with `/` in both, so the matcher sees one spelling on every platform. The same string is the output: the JS walker's default result. In Rust it is the tail of the entry's absolute path, which every yielded path has after `cwd` and one separator: a `DirEntry` keeps that offset, and `relative()` borrows the tail, copying it only on Windows, where the separators in it are `\` and turn into `/`.
 
 ## 9. Complexity
 
-The walk reads each directory it enters once per route to it, and makes one `stat` per link read through that could be returned or entered, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most four times per directory (`ignore` without and with the `/`, `named` for a link without `follow_symlinks`, and `match_dir`) and at most three times per file, and twice more for a link read through (`is_match` and `match_dir` before its `stat`). Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
+The walk reads each directory it enters once per route to it, and makes one `stat` per link read through that could be returned or entered, one `lstat` per seed segment (a segment before the last that the previous prefix shares counted once), and one listing per directory that holds a seed segment whose spelling could open another entry or whose `lstat` fails with ENAMETOOLONG: the names are kept while the seeds are read. The matcher is asked at most four times per directory (`ignore` without and with the `/`, `named` for a link without `follow_symlinks`, and `match_dir`) and at most three times per file, and up to three times more for a link read through (`is_match`, `match_dir` and `ignore` with the `/`, before its `stat`). Memory is the frames found and not yet read: the depth of the tree times the fan-out in the synchronous walks, and the number of reads in flight in the asynchronous one.
 
 ## 10. Source map
 
-| Symbol                                                                                           | File                                   |
-| ------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| `Walk`, `Frame`, `Reading`, `Rules::judge`, `Rules::visit`, `init_from_prefixes`, `read_next`     | `crates/globstar-walk/src/lib.rs`      |
-| `normalize_pattern`, `compile_union`, `check_length`                                             | `crates/globstar-walk/src/lib.rs`      |
-| `Links`, `Link`, `listed`, `nothing_there`, `leads_nowhere`, `join`                     | `crates/globstar-walk/src/lib.rs`      |
-| `WalkOptions`, `DirEntry`, `WalkError`                                                            | `options.rs`, `entry.rs`, `error.rs`   |
-| `glob`, `globSync`, `prepare`, `initFromPrefixes`, `processDirents`                               | `packages/globstar-walk/src/walk.js`   |
-| `compileUnion`, `checkLength`, `listing`, `readEachEntry`, `nothingThere`, `leadsNowhere`                                         | `packages/globstar-walk/src/walk.js`   |
-| `normalizeOptions`, `normalizePattern`, `splitBangs`                                              | `packages/globstar-walk/src/options.js` |
-| `realpath`, `listed`, `withSep`                                 | `packages/globstar-walk/src/walk.js`   |
+| Symbol                                                                                        | File                                    |
+| --------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `Walk`, `Frame`, `Reading`, `Rules::judge`, `Rules::visit`, `init_from_prefixes`, `read_next` | `crates/globstar-walk/src/lib.rs`       |
+| `normalize_pattern`, `compile_union`, `check_length`                                          | `crates/globstar-walk/src/lib.rs`       |
+| `Links`, `Link`, `listed`, `nothing_there`, `leads_nowhere`, `join`                           | `crates/globstar-walk/src/lib.rs`       |
+| `WalkOptions`, `DirEntry`, `WalkError`                                                        | `options.rs`, `entry.rs`, `error.rs`    |
+| `glob`, `globSync`, `prepare`, `initFromPrefixes`, `processDirents`                           | `packages/globstar-walk/src/walk.js`    |
+| `compileUnion`, `checkLength`, `listing`, `readEachEntry`, `nothingThere`, `leadsNowhere`     | `packages/globstar-walk/src/walk.js`    |
+| `normalizeOptions`, `normalizePattern`, `splitBangs`                                          | `packages/globstar-walk/src/options.js` |
+| `realpath`, `listed`, `withSep`                                                               | `packages/globstar-walk/src/walk.js`    |

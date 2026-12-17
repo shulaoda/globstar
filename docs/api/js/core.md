@@ -161,11 +161,11 @@ class DirMatch {
 }
 ```
 
-| Method              | What it says                                                                        |
-| ------------------- | ----------------------------------------------------------------------------------- |
-| `matches()`         | The folder's own path matches.                                                      |
-| `mayMatchBelow()`   | Something inside may match. `false` is certain.                                     |
-| `matchesAllBelow()` | Everything inside matches. `true` is certain. With `dot: false` it is never `true`. |
+| Method              | What it says                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `matches()`         | The folder's own path matches.                                                                                |
+| `mayMatchBelow()`   | Something inside may match. `false` is certain.                                                               |
+| `matchesAllBelow()` | Everything inside matches. `true` is certain. With `dot: false` it is never `true` for a pattern without `!`. |
 
 | `kind`               | `matches` | `mayMatchBelow` | `matchesAllBelow` |
 | -------------------- | :-------: | :-------------: | :---------------: |

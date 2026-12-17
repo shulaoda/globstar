@@ -75,8 +75,9 @@ export declare class DirMatch {
    * Does every path below the directory match? `match(dir === "" ? s :
    * dir + "/" + s)` holds for every `s` of one or more non-empty
    * segments. `true` is a guarantee; `false` means "not all, or not
-   * provable". Always `false` under `dot: false`, where no wildcard
-   * matches the dot-led names below. A walker excluding files may skip
+   * provable". Always `false` under `dot: false` for a pattern without
+   * `!`, where no wildcard matches the dot-led names below. A walker
+   * excluding files may skip
    * the directory whole only when this holds. Implies `mayMatchBelow`.
    */
   matchesAllBelow(): boolean;

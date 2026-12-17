@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { compileMatcher, DirMatch, GlobError } from "@globstar/core";
+import { compileMatcher, GlobError } from "@globstar/core";
 import { computed, onMounted, ref, watch } from "vue";
 import { splitBangs } from "../../../packages/globstar-walk/src/options.js";
 

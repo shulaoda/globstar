@@ -10,7 +10,7 @@ Node ::= Concat(Node*) | Literal(bytes) | Separator | AnyChar | Star | Globstar
 Ast  ::= (body: Node, negated: bool)
 ```
 
-A `Concat` holds two or more nodes, or none for an empty brace branch; a sequence of one node is that node. A `Literal` holds the bytes of a run of literal characters, escapes resolved. A `Class` holds its byte ranges, a single byte as a range of one. A `Brace` holds one node per branch. `Globstar` is a `**` that owns a segment (GLOB_SPEC §9.1); a `**` beside text is a `Star`.
+A `Concat` holds two or more nodes, or none for an empty brace branch; a sequence of one node is that node. A `Literal` holds the bytes of a run of literal characters, escapes resolved. A `Class` holds its ranges of characters, a single character as a range of one. A `Brace` holds one node per branch. `Globstar` is a `**` that owns a segment (GLOB_SPEC §9.1); a `**` beside text is a `Star`.
 
 ## 2. Parsing
 
@@ -76,10 +76,10 @@ Parsing is one pass, linear in the pattern. Factoring hashes each member in one 
 
 ## 7. Source map
 
-| Symbol                                                            | File                        |
-| ----------------------------------------------------------------- | --------------------------- |
-| `parse`, `Parser::parse_sequence`, `double_star`, `parse_class`, `parse_brace` | `parse/mod.rs`   |
-| `Node`, `CharClass`, `Ast`, `Node::to_literal_bytes`              | `parse/ast.rs`              |
-| `Glob::new_with`, `Glob::union_with`, `Glob::from_body`           | `lib.rs`                    |
-| `factor_branches`, `member_hash`, `same_but`                    | `union.rs`                  |
-| `compileMatcher`, `buildEngine`, `makeMatcher`                    | `packages/globstar/src/glob.js` |
+| Symbol                                                                         | File                            |
+| ------------------------------------------------------------------------------ | ------------------------------- |
+| `parse`, `Parser::parse_sequence`, `double_star`, `parse_class`, `parse_brace` | `parse/mod.rs`                  |
+| `Node`, `CharClass`, `Ast`, `Node::to_literal_bytes`                           | `parse/ast.rs`                  |
+| `Glob::new_with`, `Glob::union_with`, `Glob::from_body`                        | `lib.rs`                        |
+| `factor_branches`, `member_hash`, `same_but`                                   | `union.rs`                      |
+| `compileMatcher`, `buildEngine`, `makeMatcher`                                 | `packages/globstar/src/glob.js` |

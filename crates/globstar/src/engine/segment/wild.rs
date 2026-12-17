@@ -581,8 +581,9 @@ pub(super) struct SegNfaImpl<B: Bits> {
 enum SegState {
     Byte(u8, u32),
     Class(Box<CharSet>, u32),
-    /// Takes any byte. A `?` moves to `.0`; a `*` is its own `.0` and
-    /// leaves by the ε-edge `.1`. One kind keeps the hot loop at three arms.
+    /// A `?` takes one character and moves to `.0`; a `*` is its own `.0`,
+    /// takes a byte at a time and leaves by the ε-edge `.1`. One kind keeps
+    /// the hot loop at three arms.
     Any(u32, u32),
     /// ε-edges to `.0` and `.1`; a jump leaves `.1` unset.
     Split(u32, u32),
