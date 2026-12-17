@@ -372,6 +372,19 @@ fn a_long_class_costs_one_lookup_per_byte() {
     within(start, 300, "two matches of characters");
 }
 
+// Under `case_insensitive` a class takes the cases of a whole range at a
+// time, so 65,000 bytes of ranges, or of classes, compile fast.
+#[test]
+fn a_long_class_folds_case_fast() {
+    let ci = CompileOptions::default().case_insensitive(true);
+    let start = timed();
+    let glob = Glob::new_with(&format!("[{}]", "Ꭰ-Ᏼ".repeat(9_300)), ci).unwrap();
+    assert!(glob.is_match("ꭰ".as_bytes()));
+    let glob = Glob::new_with(&"[À-𞥃]".repeat(7_222), ci).unwrap();
+    assert!(glob.is_match("é".repeat(7_222).as_bytes()));
+    within(start, 300, "two compiles");
+}
+
 // Under `dot=false` the second globstar's dot check reads the middle once,
 // not once per place the block is tried.
 #[test]

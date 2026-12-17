@@ -6,20 +6,24 @@
 //! every locale, except that a character past ASCII is never a case of an
 //! ASCII one: the Kelvin sign stays apart from `k`.
 
+use crate::engine::segment::bits::merge;
 use crate::fold_table::RUNS;
 use crate::parse::ast::{CharClass, Node};
 
+/// The runs that hold characters from `lo` to `hi`.
+fn runs(lo: u32, hi: u32) -> impl Iterator<Item = &'static (u32, u32, i32, bool)> {
+    RUNS[RUNS.partition_point(|r| r.1 < lo)..]
+        .iter()
+        .take_while(move |r| r.0 <= hi)
+}
+
 fn next(c: u32) -> Option<u32> {
-    let &(first, _, delta, alternate) = RUNS.get(RUNS.partition_point(|r| r.1 < c))?;
-    if c < first {
-        return None;
-    }
-    let delta = if alternate && (c - first) % 2 == 1 {
-        -delta
+    let &(first, _, delta, pairs) = runs(c, c).next()?;
+    Some(if pairs {
+        first + ((c - first) ^ 1)
     } else {
-        delta
-    };
-    Some(c.wrapping_add_signed(delta))
+        c.wrapping_add_signed(delta)
+    })
 }
 
 /// The cases of `c`, itself first.
@@ -101,27 +105,48 @@ fn spell(bytes: &[u8]) -> Vec<Node> {
     out
 }
 
-/// Adds the cases of each member. Whether it added any.
+/// Adds the cases of the members, a whole range of a run at a time: a run
+/// moves a range by its `delta`, and a run of pairs widens it to whole
+/// pairs. Whether it added any.
 fn close(cls: &mut CharClass) -> bool {
-    let has = |c: u32| {
-        cls.ranges
-            .iter()
-            .any(|&(lo, hi)| u32::from(lo) <= c && c <= u32::from(hi))
-    };
-    let mut added = Vec::new();
-    for &(lo, hi) in &cls.ranges {
-        let (lo, hi) = (u32::from(lo), u32::from(hi));
-        let runs = RUNS[RUNS.partition_point(|r| r.1 < lo)..]
-            .iter()
-            .take_while(|r| r.0 <= hi);
-        for c in runs.flat_map(|r| r.0.max(lo)..=r.1.min(hi)) {
-            added.extend(cases(c).filter(|&x| !has(x)));
+    let mut set: Vec<(u32, u32)> = cls
+        .ranges
+        .iter()
+        .map(|&(lo, hi)| (u32::from(lo), u32::from(hi)))
+        .collect();
+    merge(&mut set);
+    let mut changed = false;
+    loop {
+        let held = |(lo, hi): (u32, u32)| {
+            let i = set.partition_point(|r| r.1 < lo);
+            set.get(i).is_some_and(|r| r.0 <= lo && hi <= r.1)
+        };
+        let mut found = Vec::new();
+        for &(lo, hi) in &set {
+            for &(first, last, delta, pairs) in runs(lo, hi) {
+                let (lo, hi) = (lo.max(first), hi.min(last));
+                let image = if pairs {
+                    (lo - (lo - first) % 2, hi + 1 - (hi - first) % 2)
+                } else {
+                    (lo.wrapping_add_signed(delta), hi.wrapping_add_signed(delta))
+                };
+                if !held(image) {
+                    found.push(image);
+                }
+            }
         }
+        if found.is_empty() {
+            break;
+        }
+        set.append(&mut found);
+        merge(&mut set);
+        changed = true;
     }
-    added.sort_unstable();
-    added.dedup();
-    let changed = !added.is_empty();
-    cls.ranges
-        .extend(added.into_iter().filter_map(char::from_u32).map(|c| (c, c)));
+    if changed {
+        cls.ranges = set
+            .into_iter()
+            .filter_map(|(lo, hi)| Some((char::from_u32(lo)?, char::from_u32(hi)?)))
+            .collect();
+    }
     changed
 }

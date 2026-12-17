@@ -545,13 +545,15 @@ console.log("✓ engine shapes");
         const want = (listed(b) || (ci && letter && listed(b ^ 0x20))) !== cls.neg;
         assert.equal(m.match("x" + String.fromCharCode(b)), want, `${pattern} (ci ${ci}) at ${b}`);
       }
+      // The members past ASCII as a JS class: `iu` is simple case folding,
+      // and leaving ASCII out keeps it apart from the characters past it.
+      const members = cls.ranges
+        .filter(({ hi }) => hi >= 0x80)
+        .map(({ lo, hi }) => `\\u{${Math.max(lo, 0x80).toString(16)}}-\\u{${hi.toString(16)}}`)
+        .join("");
+      const past = new RegExp(`^[${members}]$`, ci ? "iu" : "u");
       for (const c of wide) {
-        const ch = String.fromCodePoint(c);
-        const cases = ci ? [ch, ch.toLowerCase(), ch.toUpperCase()] : [ch];
-        const variants = cases.filter(
-          (v) => String.fromCodePoint(v.codePointAt(0)) === v && v.codePointAt(0) >= 0x80,
-        );
-        const want = variants.some((v) => inClass(cls.ranges, v.codePointAt(0))) !== cls.neg;
+        const want = past.test(String.fromCodePoint(c)) !== cls.neg;
         const at = `${pattern} (ci ${ci}) at ${c.toString(16)}`;
         assert.equal(m.match("x" + String.fromCodePoint(c)), want, at);
       }

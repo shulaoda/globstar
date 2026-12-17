@@ -1,4 +1,4 @@
-mod bits;
+pub(crate) mod bits;
 mod chain;
 mod graph;
 mod graph_nfa;
@@ -54,6 +54,8 @@ impl SegmentMatcher {
     pub(crate) fn build(mut body: Node, opts: CompileOptions, fold: bool) -> Box<Self> {
         let (dot, ci) = (opts.dot, opts.case_insensitive);
         let mut survey = graph::survey(body.seq());
+        // The prefixes keep the pattern's spelling, and the suffixes take the
+        // cases that `fold` spells out.
         let prefixes = static_prefixes(&body, survey.weight);
         if fold && crate::fold::expand(&mut body) {
             survey = graph::survey(body.seq());

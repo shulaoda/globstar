@@ -32,15 +32,19 @@ export function charSet(cls, ci) {
   if (cls.neg) for (let w = 0; w < 4; w++) bits[w] = ~bits[w];
   bits[0x2f >> 5] &= ~(1 << (0x2f & 31));
   if (IS_WINDOWS_SEP) bits[0x5c >> 5] &= ~(1 << (0x5c & 31));
-  wide.sort(byLow);
+  return { neg: cls.neg, bits, wide: merge(wide) };
+}
+
+export function merge(ranges) {
+  ranges.sort(byLow);
   let n = 0;
-  for (const range of wide) {
-    if (n > 0 && range[0] <= wide[n - 1][1] + 1)
-      wide[n - 1][1] = Math.max(wide[n - 1][1], range[1]);
-    else wide[n++] = range;
+  for (const range of ranges) {
+    if (n > 0 && range[0] <= ranges[n - 1][1] + 1)
+      ranges[n - 1][1] = Math.max(ranges[n - 1][1], range[1]);
+    else ranges[n++] = range;
   }
-  wide.length = n;
-  return { neg: cls.neg, bits, wide };
+  ranges.length = n;
+  return ranges;
 }
 
 export const setHas = (set, c) => c < 0x80 && ((set.bits[c >> 5] >>> (c & 31)) & 1) === 1;

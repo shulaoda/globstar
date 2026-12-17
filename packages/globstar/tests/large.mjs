@@ -68,9 +68,11 @@ for (const [name, ms, hit] of await onWorker(
       "abcdefghijklmnop/" + x(16384) + "{" + "b,".repeat(8191) + "b}*",
       "abcdefghijklmnop/" + x(16384) + "bq",
     ],
-  ].map(([name, pattern, path]) => {
+    ["64 KB class of ranges, caseInsensitive", "[" + "\u{13a0}-\u{13f4}".repeat(9300) + "]", "\u{ab70}", true],
+    ["64 KB of classes, caseInsensitive", "[\u{c0}-\u{1e943}]".repeat(7222), "\u{e9}".repeat(7222), true],
+  ].map(([name, pattern, path, caseInsensitive = false]) => {
     const start = performance.now();
-    const m = compileMatcher(pattern);
+    const m = compileMatcher(pattern, { caseInsensitive });
     return [name, performance.now() - start, m.match(path)];
   });
 `,

@@ -160,6 +160,18 @@ impl ByteSketch {
     }
 }
 
+/// Sorts code point ranges and joins the ones that overlap or touch.
+pub(crate) fn merge(ranges: &mut Vec<(u32, u32)>) {
+    ranges.sort_unstable();
+    ranges.dedup_by(|next, last| {
+        let joins = next.0 <= last.1 + 1;
+        if joins {
+            last.1 = last.1.max(next.1);
+        }
+        joins
+    });
+}
+
 /// A class (GLOB_SPEC §8): in `bits` the ASCII characters it takes, with
 /// the negation and the separators applied; in `wide` its members past
 /// ASCII, as sorted code point ranges before the negation.
@@ -202,14 +214,7 @@ impl CharSet {
                 set.bits[usize::from(b >> 6)] &= !(1 << (b & 63));
             }
         }
-        wide.sort_unstable();
-        wide.dedup_by(|next, last| {
-            let joins = next.0 <= last.1 + 1;
-            if joins {
-                last.1 = last.1.max(next.1);
-            }
-            joins
-        });
+        merge(&mut wide);
         set.wide = wide.into_boxed_slice();
         set
     }
