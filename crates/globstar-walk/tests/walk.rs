@@ -1241,16 +1241,12 @@ fn walker_skips_a_subtree_the_ignore_covers() {
     let locked = t.root().join("node_modules");
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
     let readable = fs::read_dir(&locked).is_ok();
-    let walk = |dot: bool| {
-        let opts = WalkOptions {
-            cwd: t.root().to_path_buf(),
-            dot,
-            ignore: vec!["**/node_modules/**/*".to_string()],
-            ..WalkOptions::default()
-        };
-        Walk::new("**/*.js", opts).unwrap().collect::<Vec<_>>()
+    let opts = WalkOptions {
+        cwd: t.root().to_path_buf(),
+        ignore: vec!["**/node_modules/**/*".to_string()],
+        ..WalkOptions::default()
     };
-    let pruned = walk(true);
+    let pruned: Vec<_> = Walk::new("**/*.js", opts).unwrap().collect();
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
     if readable {
         return;
@@ -1765,7 +1761,6 @@ fn a_seed_under_a_folder_the_ignore_set_covers_is_not_read() {
     let walk = |pattern: &str| {
         let opts = WalkOptions {
             cwd: t.root().to_path_buf(),
-            dot: true,
             ignore: vec!["**/node_modules/**".into()],
             ..WalkOptions::default()
         };

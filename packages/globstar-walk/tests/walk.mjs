@@ -723,7 +723,7 @@ await check("a subtree the ignore covers is not read", async () => {
   }
   try {
     if (readable) return "the locked folder stays readable (root, or Windows)";
-    const opts = { dot: true, ignore: ["**/node_modules/**/*"] };
+    const opts = { ignore: ["**/node_modules/**/*"] };
     await expectBoth(root, ["**/*.js"], opts, ["src/a.js"], "pruned");
   } finally {
     fs.chmodSync(locked, 0o755);
@@ -896,7 +896,7 @@ await check("a seed under a folder the ignore set covers is not read", async () 
   const locked = path.join(root, "node_modules");
   fs.chmodSync(locked, 0o000);
   try {
-    const opts = { dot: true, ignore: ["**/node_modules/**"] };
+    const opts = { ignore: ["**/node_modules/**"] };
     for (const pattern of [
       "node_modules/**/*.js",
       "[n]ode_modules/**/*.js",

@@ -124,10 +124,10 @@ for (let i = 0; i < COUNT; i++) {
 
   const dirSeg = seg.matchDir(path);
   const dirRef = ref.matchDir(path);
-  if (dirSeg !== dirRef) {
+  if (dirSeg.kind !== dirRef.kind) {
     bad++;
     console.error(
-      `DIR DIVERGENCE pat=${JSON.stringify(pat)} dir=${JSON.stringify(path)} dot=${dot} ci=${ci} str=${dirSeg} bytes=${dirRef}`,
+      `DIR DIVERGENCE pat=${JSON.stringify(pat)} dir=${JSON.stringify(path)} dot=${dot} ci=${ci} str=${dirSeg.kind} bytes=${dirRef.kind}`,
     );
   }
   if (bad > 20) break;

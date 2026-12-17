@@ -356,7 +356,7 @@ fn prefix_expansion_stays_within_the_budget() {
 
 // 30,000 items over 65,000 bytes, and 20,000 characters over 20,000.
 #[test]
-fn a_long_class_costs_one_lookup_per_byte() {
+fn a_long_class_costs_one_lookup_per_character() {
     let glob = Glob::new(&format!("*[{}]", "b".repeat(30_000))).unwrap();
     let path = "a".repeat(65_000);
     let start = timed();
