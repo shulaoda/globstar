@@ -247,14 +247,13 @@ function snapshot(root, reads) {
 // folder on the way to one. Null when a pattern does not compile.
 function linkReader(c) {
   if (c.follow) return { key: "follow", reads: () => true };
-  const lower = (s) => (c.ci ? s.replace(/[A-Z]+/g, (m) => m.toLowerCase()) : s);
   const named = new Set();
   try {
     for (const raw of c.patterns) {
       const x = split(raw);
       if (x === null || x.bangs & 1) continue;
       for (const prefix of compileMatcher(x.body, { caseInsensitive: c.ci }).staticPrefixes()) {
-        const segs = lower(prefix).split("/");
+        const segs = prefix.split("/");
         for (let i = 1; i <= segs.length; i++) named.add(segs.slice(0, i).join("/"));
       }
     }
@@ -267,7 +266,20 @@ function linkReader(c) {
   // another case, and reads through a link there that a listing would not.
   const folded = new Set([...named].map(fold));
   const spell = caseInsensitiveFs && { key: "spell" + key, reads: (rel) => folded.has(fold(rel)) };
-  return { key, reads: (rel) => named.has(lower(rel)), spell };
+  // GLOB_SPEC §13: a character matches its own cases, ASCII apart from
+  // the characters past it.
+  const same = (a, b) =>
+    a === b ||
+    (a < "\x80" === b < "\x80" &&
+      new RegExp(`^\\u{${a.codePointAt(0).toString(16)}}$`, "iu").test(b));
+  const reads = (rel) =>
+    named.has(rel) ||
+    (c.ci &&
+      [...named].some((n) => {
+        const [x, r] = [[...n], [...rel]];
+        return x.length === r.length && x.every((ch, i) => same(ch, r[i]));
+      }));
+  return { key, reads, spell };
 }
 
 // WALKER_SPEC §4.3: no empty or `.` segment, a `..` takes back the name
