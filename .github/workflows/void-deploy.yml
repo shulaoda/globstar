@@ -4,11 +4,11 @@
 # the platform. The docs package is the Void project, so run it in `docs/`:
 #
 #   cd docs
-#   npx void@1.14.0 connect api.void.cloud
+#   npx void@1.18.0 connect api.void.cloud
 #   pnpm build
-#   npx void@1.14.0 deploy --platform void --project globstar --dir .vitepress/dist
-#   npx void@1.14.0 github install
-#   npx void@1.14.0 github connect globstar --repo shulaoda/globstar \
+#   npx void@1.18.0 deploy --platform void --project globstar --dir .vitepress/dist
+#   npx void@1.18.0 github install
+#   npx void@1.18.0 github connect globstar --repo shulaoda/globstar \
 #     --branch main --executor github_actions --workflow .github/workflows/void-deploy.yml
 #
 # The last command is what lets this workflow deploy: the platform then
@@ -45,8 +45,8 @@ env:
   # application stack); it is fetched here, pinned. Its own dependencies
   # resolve as they were published by VOID_BEFORE, so no release made
   # after it runs beside the deploy token. Move both together.
-  VOID_VERSION: 1.14.0
-  VOID_BEFORE: 2026-12-10T00:00:00Z
+  VOID_VERSION: 1.18.0
+  VOID_BEFORE: 2026-12-17T12:00:00Z
 
 jobs:
   # The build holds no deploy token: the docs' dependencies never see one.
