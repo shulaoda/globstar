@@ -93,7 +93,7 @@ The matcher's default is `true`, because to text a `.` is a character like any o
 
 ### `caseInsensitive`
 
-With `caseInsensitive: true`, a letter matches its other cases: `a` and `A`, `é` and `É`, `σ`, `ς` and `Σ`. One letter never stands for two, so `ß` matches `ẞ` but not `ss`. The Kelvin sign `K` and the long `ſ` match only themselves, not `k` or `s`.
+With `caseInsensitive: true`, a letter matches its other cases: `a` and `A`, `é` and `É`, `σ`, `ς` and `Σ`. One letter never stands for two, so `ß` matches `ẞ` but not `ss`. The Kelvin sign `K` and the long s `ſ` match only themselves, not `k` or `s`.
 
 | Pattern     | Path        | Options                 | Match? |
 | ----------- | ----------- | ----------------------- | :----: |
@@ -103,7 +103,7 @@ With `caseInsensitive: true`, a letter matches its other cases: `a` and `A`, `é
 | `café.txt`  | `CAFÉ.txt`  | `caseInsensitive: true` |   ✓    |
 | `straße`    | `STRASSE`   | `caseInsensitive: true` |   ✗    |
 
-An accented letter can be written as one character or as two, a letter and an accent. The two spellings match only after you normalize the pattern and the path to the same form, for example with `String.prototype.normalize()`.
+An accented letter such as `é` can be one character or two, `e` and an accent. The two spellings match only after you normalize the pattern and the path to the same form, such as NFC.
 
 ## Edge cases
 

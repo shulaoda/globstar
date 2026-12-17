@@ -684,7 +684,7 @@ The matcher recognizes the bytes of `Seps` in a path (§2.2) and leaves the path
 | `a[!x]b`  | the bytes `a`, 0xFF, `b` | yes   |
 
 - A character is one code point, which is not always what a reader sees as one letter. `é` written as `e` and U+0301 is two characters.
-- Case folding pairs characters, not bytes: `ß` and `ẞ` are cases of each other, in two bytes and in three (§13).
+- Case folding pairs characters, not bytes: `ß` (two bytes) and `ẞ` (three bytes) are cases of each other (§13).
 
 ### 14.4 Platforms
 
