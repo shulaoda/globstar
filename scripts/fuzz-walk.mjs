@@ -143,14 +143,14 @@ function buildTree(root) {
     else if (how === 4) target = "nowhere";
     else if (how === 5) target = path.basename(name);
     else target = at(pick(dirs));
-    // Windows types a link when it makes one, and a junction takes an
-    // absolute target.
+    // Windows types a link when it makes one, and its target is absolute:
+    // Windows reads a relative target from the path the link is reached
+    // by, so through another link it could lead out of the tree.
     let type;
     if (WINDOWS) {
-      const resolved = path.resolve(at(from), target);
-      const dir = fs.existsSync(resolved) && fs.statSync(resolved).isDirectory();
+      target = path.resolve(at(from), target);
+      const dir = fs.existsSync(target) && fs.statSync(target).isDirectory();
       type = !dir ? "file" : chance(0.5) ? "junction" : "dir";
-      if (type === "junction") target = resolved;
     }
     const step = `link ${name} -> ${target}${type ? ` (${type})` : ""}`;
     if (run(step, () => fs.symlinkSync(target, at(name), type))) links.push(name);
