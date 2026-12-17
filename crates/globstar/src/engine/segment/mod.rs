@@ -51,11 +51,14 @@ enum Route {
 }
 
 impl SegmentMatcher {
-    pub(crate) fn build(mut body: Node, opts: CompileOptions) -> Box<Self> {
+    pub(crate) fn build(mut body: Node, opts: CompileOptions, fold: bool) -> Box<Self> {
         let (dot, ci) = (opts.dot, opts.case_insensitive);
-        let survey = graph::survey(body.seq());
-        let suffixes = suffixes(&body);
+        let mut survey = graph::survey(body.seq());
         let prefixes = static_prefixes(&body, survey.weight);
+        if fold && crate::fold::expand(&mut body) {
+            survey = graph::survey(body.seq());
+        }
+        let suffixes = suffixes(&body);
         let mut graph = Graph::build(&mut body, survey, dot, ci);
         let paths = graph.paths(ci);
         #[cfg(feature = "internals")]

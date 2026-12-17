@@ -24,7 +24,8 @@ pub struct WalkOptions {
     /// Default: `false`
     pub dot: bool,
 
-    /// Whether matching ignores ASCII case, so `src` also matches `SRC`.
+    /// Whether matching ignores case, so `src` also matches `SRC` and
+    /// `café` matches `CAFÉ`.
     /// It applies to `ignore` too.
     ///
     /// Default: `false`

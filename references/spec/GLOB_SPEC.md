@@ -68,7 +68,7 @@ The following are not part of the language. Where their syntax can occur in a pa
 - Brace ranges `{1..10}` and `{a..z}`.
 - Regular-expression features such as groups, backreferences and lookaround.
 - Shell expansions `~` and `$VAR`.
-- Unicode case folding. Only ASCII folding is defined (§13).
+- Full and language-specific case folding, such as `ß` to `ss`. Only simple folding is defined (§13).
 - Rule lists in which a later rule cancels an earlier one, as in a `.gitignore` file. Selecting and ignoring by pattern lists belongs to a walker.
 
 ### 1.3 Compatibility
@@ -132,7 +132,7 @@ The language is built from the parts of the pattern.
 - A leading `!` denotes the complement (§11).
 - The *wildcards* are `?`, `*`, the globstar and a negated class: the constructs that take a character without naming it.
 
-Two rules apply across the whole pattern. Dot protection restricts what the wildcards take at a segment start (§12). Case folding lets a letter match in either case (§13).
+Two rules apply across the whole pattern. Dot protection restricts what the wildcards take at a segment start (§12). Case folding lets a letter match in any of its cases (§13).
 
 The formal statements of this document use this notation.
 
@@ -164,11 +164,11 @@ Under `dot = true`, `*` and `**` also match the names `.` and `..`, so `public/*
 
 ### 3.2 `case_insensitive`
 
-Whether ASCII letters match in either case (§13).
+Whether a character also matches its other cases (§13).
 
 ### 3.3 No other options
 
-Every construct of the language is always in force. Brace expansion, the globstar, the escape and the leading `!` cannot be disabled. A literal brace is written `\{a,b\}`. There is no option for Unicode case folding either (§13).
+Every construct of the language is always in force. Brace expansion, the globstar, the escape and the leading `!` cannot be disabled. A literal brace is written `\{a,b\}`.
 
 ## 4. Lexical Rules
 
@@ -333,7 +333,7 @@ A union compiles its members in the order given, and the first error ends the co
 
 ### 7.1 Literal
 
-A literal character matches that character, once. Under `case_insensitive` a letter also matches its other case (§13).
+A literal character matches that character, once. Under `case_insensitive` it also matches its other cases (§13).
 
 A literal that is a separator of the platform matches nothing, because only a pattern `/` (§7.4) and a globstar (§9) take a separator. The one such character is `\` on Windows (§2.2).
 
@@ -642,17 +642,17 @@ Under `dot = true` no position is protected. The wildcards take a leading `.` li
 
 ## 13. Case Folding
 
-Under `case_insensitive` (§3.2), an ASCII letter of the pattern matches the same letter of the path in either case.
+Under `case_insensitive` (§3.2), a character of the pattern also matches its other cases. Two characters are cases of each other when the simple case folding of Unicode 16.0.0 maps them to the same character, and both are ASCII or both lie past it. Simple case folding maps one character to one character, the same in every language.
 
-- A literal letter matches both cases: `*.ts` matches `MAIN.TS`.
-- A class takes a letter when it holds the letter in either case: `[A-Z]` matches `a`. A negated class takes a letter only when it holds neither case: `[!a]` does not match `A`.
-- Every other character matches as it does without the option.
+- A literal letter matches each of its cases: `*.ts` matches `MAIN.TS`, `café.txt` matches `CAFÉ.txt`, and `σ` matches `Σ` and `ς`.
+- A class takes a character when it holds the character or one of its cases: `[A-Z]` matches `a`, and `[à-ÿ]` matches `É`. A negated class takes a character only when it holds none of them: `[!a]` does not match `A`.
+- A character without other cases, such as a digit or `中`, matches as it does without the option.
+
+Folding never changes the number of characters. `ß` matches `ẞ` and not `ss`, so `straße` does not match `STRASSE`. Keeping ASCII apart leaves out two pairs that Unicode folds together: the Kelvin sign `K` (U+212A) and `k`, and the long s `ſ` (U+017F) and `s`. `K` and `ſ` each match only themselves.
 
 Case folding is a rule of matching, not of syntax. Parsing does not depend on the option (§3), so every validity check compares characters as written. `[a-A]` is `InvalidRange` under `case_insensitive` too, and an error describes the pattern as written.
 
-Folding covers the ASCII letters only (§14.3). Characters outside ASCII compare as they are, so `café.txt` matches `CAFé.txt` and not `CAFÉ.txt`.
-
-*Remark.* A caller who needs Unicode folding normalizes pattern and path first, for instance to NFKC and lower case.
+*Remark.* Folding does not normalize. A letter with an accent can be one character or two (§14.3), and the two spellings match only after the caller normalizes pattern and path, for instance to NFC.
 
 ## 14. Matching a Path
 
@@ -684,7 +684,7 @@ The matcher recognizes the bytes of `Seps` in a path (§2.2) and leaves the path
 | `a[!x]b`  | the bytes `a`, 0xFF, `b` | yes   |
 
 - A character is one code point, which is not always what a reader sees as one letter. `é` written as `e` and U+0301 is two characters.
-- Case folding touches ASCII letters only (§13).
+- Case folding pairs characters, not bytes: `ß` and `ẞ` are cases of each other, in two bytes and in three (§13).
 
 ### 14.4 Platforms
 
@@ -999,7 +999,7 @@ The cut keeps the reading of every construct. A `**` that begins `rest` stands a
 | Behavior                                     | globstar                            | Bash                | picomatch                          | globset                        | fast-glob (npm)                   | fast-glob (crate)              | doublestar                                     |
 | -------------------------------------------- | ----------------------------------- | ------------------- | ---------------------------------- | ------------------------------ | --------------------------------- | ------------------------------ | ---------------------------------------------- |
 | `dot` default                                | `true` (matcher) / `false` (walker) | `false`             | `false`                            | `true` (no concept)            | `false`                           | `true` (no concept)            | `true` (`Glob`: `WithNoHidden()`)              |
-| Case-insensitive                             | ASCII only, default `false`         | `shopt nocaseglob`  | `nocase` option                    | `case_insensitive` builder     | `caseSensitiveMatch: false`       | no                             | `WithCaseInsensitive()` (`Glob` only), Unicode |
+| Case-insensitive                             | Unicode, default `false`            | `shopt nocaseglob`  | `nocase` option                    | `case_insensitive` builder     | `caseSensitiveMatch: false`       | no                             | `WithCaseInsensitive()` (`Glob` only), Unicode |
 | `**` must own a segment                      | enforced                            | yes                 | yes                                | yes (with `literal_separator`) | yes                               | yes                            | yes                                            |
 | `a/**` matches `a`                           | no                                  | partly (lists `a/`) | yes (`strictSlashes`: no)          | no                             | partly (walker: no; matcher: yes) | no                             | yes                                            |
 | `**` in braces judged per expansion (§10.5)  | yes                                 | yes (expands first) | no (branch-local `.*`)             | no                             | yes (expands first)               | no                             | partly (not `**{/a,b}`)                        |

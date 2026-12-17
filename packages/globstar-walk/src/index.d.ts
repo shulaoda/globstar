@@ -12,7 +12,7 @@ export interface GlobOptions {
    */
   dot?: boolean | undefined;
   /**
-   * ASCII case-insensitive matching. Default `false`. A literal head is
+   * Case-insensitive matching. Default `false`. A literal head is
    * opened as written, so on macOS or Windows it reaches a name spelled
    * otherwise, past an ignore entry that only `true` folds (`.ENV` past
    * `.env`).

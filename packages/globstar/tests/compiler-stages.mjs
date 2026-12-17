@@ -546,7 +546,12 @@ console.log("✓ engine shapes");
         assert.equal(m.match("x" + String.fromCharCode(b)), want, `${pattern} (ci ${ci}) at ${b}`);
       }
       for (const c of wide) {
-        const want = inClass(cls.ranges, c) !== cls.neg;
+        const ch = String.fromCodePoint(c);
+        const cases = ci ? [ch, ch.toLowerCase(), ch.toUpperCase()] : [ch];
+        const variants = cases.filter(
+          (v) => String.fromCodePoint(v.codePointAt(0)) === v && v.codePointAt(0) >= 0x80,
+        );
+        const want = variants.some((v) => inClass(cls.ranges, v.codePointAt(0))) !== cls.neg;
         const at = `${pattern} (ci ${ci}) at ${c.toString(16)}`;
         assert.equal(m.match("x" + String.fromCodePoint(c)), want, at);
       }

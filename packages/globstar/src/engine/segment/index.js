@@ -36,11 +36,19 @@ import {
 import { anyNfa, nfaMatches, nfaDir, NFA_SMALL } from "./graph-nfa.js";
 import { WK_AFFIX, WK_PIECES, WK_SUFFIXES } from "./wild.js";
 import { N_BRACE, N_LITERAL, N_SEPARATOR, endsInGlobstar, seq } from "../../parse/ast.js";
+import { expand } from "../../fold.js";
 
 export class SegmentMatcher {
   constructor(body, dot, ci, opts) {
-    const counts = survey(seq(body));
+    let counts = survey(seq(body));
     const prefixes = staticPrefixes(body, counts.weight);
+    if (opts.fold) {
+      const spelled = expand(body);
+      if (spelled !== body) {
+        body = spelled;
+        counts = survey(seq(body));
+      }
+    }
     const ends = suffixes(body);
     const graph = buildGraph(body, counts, dot, ci);
     let { literals, chains } = opts.forceNfa ? { literals: null, chains: [] } : pathsOf(graph, ci);

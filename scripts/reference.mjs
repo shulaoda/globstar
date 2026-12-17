@@ -136,17 +136,24 @@ function expand(tokens, limit) {
 
 const isLetter = (c) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
 const hex = (c) => `\\u{${c.toString(16)}}`;
+// Under `ci`, a character past ASCII matches the characters past ASCII
+// that Unicode simple case folding maps to the same one, which is what a
+// RegExp with the `i` and `u` flags compares (§13).
+const pastAscii = (re, ci) => (ci ? `(?=[^\\0-\\x7f])(?i:${re})` : re);
 // A class as a RegExp: its ASCII members one by one (letters in both cases
-// under `ci`), its ranges past ASCII as they are, and never a `/` (§8.2).
+// under `ci`), its ranges past ASCII, and never a `/` (§8.2).
 function charSet(tok, ci) {
   const has = (c) => tok.ranges.some(([lo, hi]) => lo <= c && c <= hi);
   let s = "";
   for (let c = 0; c < 0x80; c++) {
     if (c !== 0x2f && (has(c) || (ci && isLetter(c) && has(c ^ 0x20)))) s += hex(c);
   }
-  for (const [lo, hi] of tok.ranges) if (hi >= 0x80) s += `${hex(Math.max(lo, 0x80))}-${hex(hi)}`;
-  if (tok.neg) return `[^/${s}]`;
-  return s === "" ? "(?!)" : `[${s}]`;
+  let wide = "";
+  for (const [lo, hi] of tok.ranges)
+    if (hi >= 0x80) wide += `${hex(Math.max(lo, 0x80))}-${hex(hi)}`;
+  const alts = [s && `[${s}]`, wide && pastAscii(`[${wide}]`, ci)].filter(Boolean);
+  if (tok.neg) return alts.length === 0 ? "[^/]" : `(?!${alts.join("|")})[^/]`;
+  return alts.length === 0 ? "(?!)" : `(?:${alts.join("|")})`;
 }
 
 function regexOf(exp, dot, ci) {
@@ -170,7 +177,8 @@ function regexOf(exp, dot, ci) {
     }
     if (tok.t === LIT) {
       const c = tok.c;
-      re += ci && isLetter(c) ? `[${hex(c | 0x20)}${hex(c & ~0x20)}]` : hex(c);
+      if (ci && isLetter(c)) re += `[${hex(c | 0x20)}${hex(c & ~0x20)}]`;
+      else re += c >= 0x80 ? pastAscii(hex(c), ci) : hex(c);
       segStart = false;
     } else if (tok.t === SEP) {
       re += "/";

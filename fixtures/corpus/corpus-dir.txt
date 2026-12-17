@@ -451,6 +451,9 @@ x{a/b}y*	xa	pruned
 
 ## all-below.case.insensitive
 /P/Dist/**	/p/dist	descend-all	dot=true,case_insensitive=true
+Café/*/x	CAFÉ	descend	case_insensitive=true
+Café/*/x	CAFE	pruned	case_insensitive=true
+Café/**	CAFÉ	descend-all	dot=true,case_insensitive=true
 /P/Dist/**	/p/dist	pruned	dot=true
 
 ## all-below.empty.dir.is.the.walk.root

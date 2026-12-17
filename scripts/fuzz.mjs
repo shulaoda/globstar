@@ -138,6 +138,10 @@ const PAT_TOKENS = [
   "[!.]",
   "[é-中]",
   "[!é]",
+  "[À-ÿ]",
+  "É",
+  "Σ",
+  "\u212A",
   "[🎉a]",
   "[!中🎉]",
   "{a,b}",
@@ -212,6 +216,10 @@ const PATH_TOKENS = [
   "",
   "é",
   "ü",
+  "É",
+  "ς",
+  "\u017F",
+  "ẞ",
   "中",
   "🎉",
   "\uD800",
@@ -259,7 +267,7 @@ const DIR_TOKEN = {
 
 // Paths of one or more non-empty segments (GLOB_SPEC §15.5): a covered
 // directory matches each of them below it.
-const TAILS = ["q", "Q", ".h", ".", "..", "x.ts", "é", "a/b", ".git/x/y", "a/../b"];
+const TAILS = ["q", "Q", ".h", ".", "..", "x.ts", "é", "É", "a/b", ".git/x/y", "a/../b"];
 
 // On Windows `\` is a separator in a path too (GLOB_SPEC §2.2), and CI
 // fuzzes there as well.
@@ -368,8 +376,14 @@ function ruleFailure(c) {
   const body = negated ? compile(target.replace(/^!+/, "")) : null;
   const root = m.matchDir("");
   if (!root.mayMatchBelow()) return `the root is ${DIR_TOKEN[root.kind]}`;
+  // Each letter to its other case when that is one character on the same
+  // side of ASCII (GLOB_SPEC §13): `ß` does not become `SS`, nor `K` `k`.
   const flip = (p) =>
-    p.replace(/[A-Za-z]/g, (ch) => (ch < "a" ? ch.toLowerCase() : ch.toUpperCase()));
+    p.replace(/\p{L}/gu, (ch) => {
+      const to = ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase();
+      const same = [...to].length === 1 && to < "\x80" === ch < "\x80";
+      return same && new RegExp(`^${to}$`, "iu").test(ch) ? to : ch;
+    });
   const paths = [c.input, ...(c.sample ?? [])];
   for (const p of paths) {
     const at = ` on ${JSON.stringify(p)}`;
@@ -387,7 +401,8 @@ function ruleFailure(c) {
     const hit = m.match(p);
     if (body !== null && body.match(p) === hit) return `\`!P\` answers as \`P\`${at}`;
     if (!DOT_LED.test(p) && otherDot.match(p) !== hit) return `dot changes the answer${at}`;
-    if (!/[A-Za-z]/.test(p) && otherCi.match(p) !== hit) return `case changes the answer${at}`;
+    if (!/\p{Changes_When_Casemapped}/u.test(p) && otherCi.match(p) !== hit)
+      return `case changes the answer${at}`;
     if (c.ci && m.match(flip(p)) !== hit) return `a flipped case changes the answer${at}`;
     const v = m.matchDir(p);
     if (v.matchesAllBelow() && !negated && !c.dot) return `${DIR_TOKEN[v.kind]}${at}`;
@@ -441,18 +456,22 @@ function referenceFailure(c) {
 
 const failure = (c) => propertyFailure(c) ?? ruleFailure(c) ?? referenceFailure(c);
 
+// By characters, folded as GLOB_SPEC §13 folds them: ASCII with ASCII,
+// and past ASCII with past ASCII.
 function underPrefix(prefixes, path, ci) {
-  const fold = (b) => (ci && b >= 0x41 && b <= 0x5a ? b + 32 : b);
-  const p = ENC.encode(path);
+  const p = [...path.toWellFormed()];
+  const sep = (ch) => isSep(ch.charCodeAt(0));
+  const same = (a, b) =>
+    a === b ||
+    (ci &&
+      a < "\x80" === b < "\x80" &&
+      new RegExp(`^\\u{${a.codePointAt(0).toString(16)}}$`, "iu").test(b));
   return prefixes.some((prefix) => {
-    const x = ENC.encode(prefix);
-    if (x.length > p.length || (x.length < p.length && x.length > 0 && !isSep(p[x.length]))) {
+    const x = [...prefix];
+    if (x.length > p.length || (x.length < p.length && x.length > 0 && !sep(p[x.length]))) {
       return false;
     }
-    for (let i = 0; i < x.length; i++) {
-      if (fold(x[i]) !== fold(p[i]) && !(x[i] === 0x2f && isSep(p[i]))) return false;
-    }
-    return true;
+    return x.every((ch, i) => same(ch, p[i]) || (ch === "/" && sep(p[i])));
   });
 }
 
@@ -561,7 +580,22 @@ function makeGen(seed) {
   // and extensions, so that many of them share a key of the chain index;
   // `*/?/*` has no key at all, and `*a*` in any segment is searched for.
   // One list in seven may hold a member no chain walks.
-  const NAMES = ["a", "b", "ab", "lib", "src", "tmp", "log", "bin", "A", "Lib", ".git", ".x", "é"];
+  const NAMES = [
+    "a",
+    "b",
+    "ab",
+    "lib",
+    "src",
+    "tmp",
+    "log",
+    "bin",
+    "A",
+    "Lib",
+    ".git",
+    ".x",
+    "é",
+    "É",
+  ];
   const EXTS = ["o", "a", "so", "log", "tmp", "ts", "tsx", "d", "so.1", "tar.gz", "O"];
   const name = () =>
     chance(0.5) ? pick(NAMES) : pick(NAMES) + pick(["", "-", "_", "."]) + pick(NAMES);
@@ -626,7 +660,7 @@ function makeGen(seed) {
       if (token[0] === "?") {
         let out = "";
         for (let i = 0; i < token.length; i++) {
-          out += pick(["a", "-", "Q", ".", "é", "中", "\uD800", "🎉"]);
+          out += pick(["a", "-", "Q", ".", "é", "É", "中", "\uD800", "🎉"]);
         }
         return out;
       }

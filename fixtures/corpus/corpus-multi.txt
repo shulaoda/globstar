@@ -196,6 +196,8 @@
 ["src/a.ts","lib/b.ts","src/a.ts","a/b/c","src/**/*.md"]	a/b/c/d	no-match
 ["src/a.ts","lib/b.ts","src/a.ts","a/b/c","src/**/*.md"]		no-match
 ["Src/A.ts","src/a.ts","LIB/b.ts","x/*.md"]	SRC/a.TS	match	case_insensitive=true
+["src/Café/*","lib/*.MD"]	SRC/CAFÉ/x	match	case_insensitive=true
+["src/Café/*","lib/*.MD"]	SRC/CAFE/x	no-match	case_insensitive=true
 ["Src/A.ts","src/a.ts","LIB/b.ts","x/*.md"]	lib/B.TS	match	case_insensitive=true
 ["Src/A.ts","src/a.ts","LIB/b.ts","x/*.md"]	src/b.ts	no-match	case_insensitive=true
 

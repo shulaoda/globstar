@@ -129,9 +129,12 @@ const DISAGREE = [
   },
   {
     id: "non-ascii-case",
-    title: "Case folding beyond ASCII",
+    title: "Case folding past ASCII",
     when: (p, path, row) => row.ci && /[\u0080-\uffff]/.test(p + path),
-    text: `Case folding covers ASCII letters only (${SPEC} §13); the library folds Unicode.`,
+    text:
+      `Case folding maps one character to one and keeps ASCII apart (${SPEC} §13), so ` +
+      "`ß` does not match `ss`, and the Kelvin sign `\u212A` does not match `k`. The " +
+      "library folds these together, or does not fold past ASCII.",
   },
   {
     id: "dot-segment",

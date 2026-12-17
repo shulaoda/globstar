@@ -70,7 +70,7 @@ other paths the suite tried it on.
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [picomatch](https://github.com/micromatch/picomatch/tree/4.0.7/test) | 4.0.7 | [agree](js/picomatch.txt) · [diff](js/picomatch-diff.txt) | 10979 | 4216 | 3891 (92.3%) | 318 | 7 | 0 |
 | [micromatch](https://github.com/micromatch/micromatch/tree/4.0.8/test) | 4.0.8 | [agree](js/micromatch.txt) · [diff](js/micromatch-diff.txt) | 7140 | 2406 | 2146 (89.2%) | 178 | 82 | 0 |
-| [minimatch](https://github.com/isaacs/minimatch/tree/v11.0.12/test) | 11.0.12 | [agree](js/minimatch.txt) · [diff](js/minimatch-diff.txt) | 1647 | 1203 | 1037 (86.2%) | 23 | 143 | 0 |
+| [minimatch](https://github.com/isaacs/minimatch/tree/v11.0.12/test) | 11.0.12 | [agree](js/minimatch.txt) · [diff](js/minimatch-diff.txt) | 1647 | 1203 | 1039 (86.4%) | 21 | 143 | 0 |
 | [globset](https://github.com/BurntSushi/ripgrep/blob/master/crates/globset/src/glob.rs) | 0.4.22 | [agree](rust/globset.txt) · [diff](rust/globset-diff.txt) | 185 | 141 | 135 (95.7%) | 2 | 2 | 2 |
 | [fast-glob](https://github.com/oxc-project/fast-glob/blob/v1.1.2/tests/test.rs) | 1.1.2 | [agree](rust/fast-glob.txt) · [diff](rust/fast-glob-diff.txt) | 1444 | 1290 | 1270 (98.4%) | 4 | 16 | 0 |
 | [wax](https://github.com/olson-sean-k/wax/blob/v0.7.0/src/lib.rs) | 0.7.0 | [agree](rust/wax.txt) · [diff](rust/wax-diff.txt) | 171 | 168 | 65 (38.7%) | 16 | 7 | 80 |
@@ -95,7 +95,7 @@ rows and a paragraph on each reason.
 
 - **picomatch**: A `.` or `..` segment (228), A `+` after a class, brace or group (33), Regex syntax in the pattern (32), A trailing `/` (10), Quotes in the pattern (9), A `[` that never closes (7), A backslash in the pattern (3), A class matching its own text (3).
 - **micromatch**: A `+` after a class, brace or group (77), Regex syntax in the pattern (69), A reversed class range (36), A `{` that never closes (30), A `[` that never closes (12), A trailing `/` (9), A backslash in the pattern (8), A `.` or `..` segment (4), Quotes in the pattern (4), A pattern ending in `\` (3), A `{a..z}` range (3), A name starting with `.` (3), A class matching its own text (1), An escaped separator (1).
-- **minimatch**: A reversed class range (103), A `{` that never closes (30), A `.` or `..` segment (14), A `[` that never closes (8), A trailing `/` (4), A backslash in the pattern (2), Case folding beyond ASCII (2), A negated class and a `/` (1), The empty pattern (1), A pattern ending in `\` (1).
+- **minimatch**: A reversed class range (103), A `{` that never closes (30), A `.` or `..` segment (14), A `[` that never closes (8), A trailing `/` (4), A backslash in the pattern (2), A negated class and a `/` (1), The empty pattern (1), A pattern ending in `\` (1).
 - **globset**: The library refuses the pattern (2), A `[` that never closes (2), A brace with one branch (2).
 - **fast-glob**: A `{` that never closes (7), A `[` that never closes (6), A brace with one branch (3), A pattern ending in `\` (3), A backslash in the pattern (1).
 - **wax**: The library refuses the pattern (80), wax's own syntax (14), A `[` that never closes (5), The empty pattern (2), Regex syntax in the pattern (2).
@@ -110,7 +110,7 @@ only the rows the library can be asked about.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | picomatch | 92.3% (4216) | 100% (4216) | 100% (4216) | 97.4% (4216) | 87.1% (3735) | 89.9% (3734) | 68.8% (3734) |
 | micromatch | 89% (2406) | 100% (2406) | 100% (2406) | 92.5% (2406) | 86.2% (2281) | 91.7% (2255) | 58.6% (2255) |
-| minimatch | 86.2% (1203) | 98.5% (1203) | 98.5% (1203) | 100% (1203) | 89.2% (878) | 96.7% (781) | 68.6% (781) |
+| minimatch | 86.4% (1203) | 98.5% (1203) | 98.5% (1203) | 100% (1203) | 89.2% (878) | 96.7% (781) | 68.6% (781) |
 | globset | 90.1% (141) | 82.3% (141) | 82.3% (141) | 88.7% (141) | 100% (141) | 92.7% (137) | 79.6% (137) |
 | fast-glob | 98.4% (1290) | 97.8% (1290) | 97.8% (1290) | 97.8% (1290) | 91.6% (1290) | 100% (1290) | 66% (1290) |
 | wax | 38.1% (168) | 36.3% (168) | 36.3% (168) | 42.3% (168) | 39.9% (168) | 41.1% (168) | 100% (168) |

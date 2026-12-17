@@ -26,7 +26,7 @@ A pattern without a brace whose branches cross a separator is one path through t
 Compilation is one pass per layer, each linear in the pattern; a layer that enumerates pays for it from a room of its own (§9):
 
 1. **Parse** (note 01): the AST, a union's members factored into one body.
-2. **Literal ends** (`mod.rs`): the suffix prefilter (§13) and the static prefixes (§14), read from the AST as written.
+2. **Literal ends** (`mod.rs`): the static prefixes (§14), read from the AST as written. Under `case_insensitive`, `fold.rs` then spells out each letter past ASCII that has other cases as a class of them (GLOB_SPEC §13), so the layers below fold ASCII alone and a call matches the path as it is. The suffix prefilter (§13) is read after that.
 3. **Graph walk** (`graph.rs`): the AST to the element graph (§3). Each closed segment is compiled to its element (`wild.rs`, §7); the segments a brace cuts into pieces become one `GlueNfa` (§7.5).
 4. **Chains** (`chain.rs`): the paths through the graph, while they are few and simple (§4).
 5. **Picker** (`chain.rs`): how a union tries its chains, each after its gate or only those the chain index selects (§5).
@@ -401,6 +401,7 @@ Proposition 3 is what a walker relies on when it skips a directory; Proposition 
 | `engine/segment/bits.rs`      | `engine/segment/bits.js`      | bit sets, the character sets of classes; in Rust, the byte sketch                                      |
 | `engine/bytes.rs`             | `utf8.js`                     | the character at a position (`char_at`, `char_before`; `charLength`, `codePoint`) for §7.2 and §7.3    |
 | `dir_match.rs`                | `dir-match.js`                | the six results and their three facts (§15.1)                                                          |
+| `fold.rs`, `fold_table.rs`    | `fold.js`, `fold-table.js`    | the cases of letters past ASCII, spelled out under `case_insensitive` (§2)                             |
 
 A file is one of the engine's main ideas, and what serves that idea alone is a part of it: the pickers are with the chains they choose, the NFA inside a segment with the other kinds a segment compiles to, the literal ends with the matcher that checks them.
 

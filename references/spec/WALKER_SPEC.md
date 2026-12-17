@@ -113,7 +113,7 @@ In the package, one call runs every step. In the crate, building the walk runs s
 | ----------------- | ------------------ | -------------------------- | ------- | --------------------------------------------------------- |
 | `cwd`             | `cwd`              | string                     | `"."`   | the base directory (§2.2)                                 |
 | `dot`             | `dot`              | boolean                    | `false` | whether a wildcard matches a leading `.` (GLOB_SPEC §3.1) |
-| `caseInsensitive` | `case_insensitive` | boolean                    | `false` | ASCII case folding (GLOB_SPEC §3.2)                       |
+| `caseInsensitive` | `case_insensitive` | boolean                    | `false` | case folding (GLOB_SPEC §3.2)                             |
 | `followSymlinks`  | `follow_symlinks`  | boolean                    | `true`  | whether every symbolic link is read through (§5.1)        |
 | `ignore`          | `ignore`           | string or array of strings | `[]`    | patterns for the entries to leave out (§3.2)              |
 | `absolute`        | none               | boolean                    | `false` | absolute paths in the result (§8.2)                       |

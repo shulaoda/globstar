@@ -42,6 +42,8 @@
 mod dir_match;
 mod engine;
 pub mod error;
+mod fold;
+mod fold_table;
 #[doc(hidden)]
 pub mod parse;
 mod union;
@@ -127,9 +129,11 @@ impl Glob {
         Self::new_with(pattern, CompileOptions::default())
     }
 
+    #[inline]
     pub fn new_with(pattern: &str, opts: CompileOptions) -> Result<Self, GlobError> {
         let ast = parse::parse(pattern.as_bytes())?;
-        Ok(Self::from_body(ast.body, ast.negated, opts))
+        let fold = opts.case_insensitive && !pattern.is_ascii();
+        Ok(Self::from_body(ast.body, ast.negated, opts, fold))
     }
 
     pub fn union<I, S>(patterns: I) -> Result<Self, GlobError>
@@ -148,6 +152,7 @@ impl Glob {
         let patterns: Vec<S> = patterns.into_iter().collect();
         let mut seen = (patterns.len() > 1).then(|| HashSet::with_capacity(patterns.len()));
         let mut bodies: Vec<Node> = Vec::with_capacity(patterns.len());
+        let fold = opts.case_insensitive && !patterns.iter().all(|p| p.as_ref().is_ascii());
         for (index, pattern) in patterns.iter().enumerate() {
             let pattern = pattern.as_ref();
             if seen.as_mut().is_some_and(|seen| !seen.insert(pattern)) {
@@ -170,13 +175,17 @@ impl Glob {
             1 => bodies.pop().unwrap(),
             _ => factor_branches(bodies),
         };
-        Ok(Self::from_body(body, false, opts))
+        Ok(Self::from_body(body, false, opts, fold))
     }
 
-    fn from_body(body: Node, negated: bool, opts: CompileOptions) -> Self {
+    /// Under `case_insensitive`, a pattern past ASCII may have letters to
+    /// spell out as classes (`fold`), which only the segment engine takes.
+    fn from_body(body: Node, negated: bool, opts: CompileOptions, fold: bool) -> Self {
         let engine = match body.to_literal_bytes() {
-            Some(lit) => Engine::Literal(LiteralMatcher::new(lit.into(), opts.case_insensitive)),
-            None => Engine::Segment(SegmentMatcher::build(body, opts)),
+            Some(lit) if !(fold && fold::has_cased(&lit)) => {
+                Engine::Literal(LiteralMatcher::new(lit.into(), opts.case_insensitive))
+            }
+            _ => Engine::Segment(SegmentMatcher::build(body, opts, fold)),
         };
         Self { engine, negated }
     }

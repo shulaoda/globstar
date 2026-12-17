@@ -45,9 +45,9 @@ The leading `!` is read at the level of the predicate: `match(!P, w) = ¬match(P
 
 ## 4. Engine selection
 
-`lib.rs::Glob::from_body` chooses the engine by the body alone:
+`lib.rs::Glob::from_body` chooses the engine by the body:
 
-- a body whose nodes are literals and separators only (`Node::to_literal_bytes`) is the literal engine's (note 02), with its bytes joined by `/`;
+- a body whose nodes are literals and separators only (`Node::to_literal_bytes`) is the literal engine's (note 02), with its bytes joined by `/`, unless `case_insensitive` is set and it holds a letter past ASCII with other cases, which only the segment engine spells out (note 03, §2);
 - every other body is the segment engine's (note 03).
 
 The two options, `dot` and `case_insensitive`, are parameters of the engine and are not consulted while parsing (GLOB_SPEC §3).

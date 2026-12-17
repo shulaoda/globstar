@@ -6,7 +6,7 @@
 # minimatch runs with `preserveMultipleSlashes: true`: `//` is two boundaries (GLOB_SPEC §14.2); `optimizationLevel: 0`: `.` and `..` are plain names (§3.1).
 # Rows where globstar and minimatch differ, by reason; each row asserts globstar's answer and
 # the comment above it gives minimatch's. Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS].
-# 1203 rows: 1037 agree (0 as a refusal), 23 disagree, 143 globstar refuses, 0 minimatch refuses.
+# 1203 rows: 1039 agree (0 as a refusal), 21 disagree, 143 globstar refuses, 0 minimatch refuses.
 
 ## minimatch.diff.we-reject-InvalidRange
 # A reversed class range (103 rows)
@@ -121,15 +121,6 @@ a/.*/b	a/../b	match	dot=false
 a\*b/*	a*b/	match	dot=false
 # minimatch: no-match  [test/patterns.js#28]
 a\*?/*	a*b/	match	dot=false
-
-## minimatch.diff.non-ascii-case
-# Case folding beyond ASCII (2 rows)
-# Case folding covers ASCII letters only (GLOB_SPEC §13); the library folds
-# Unicode.
-# minimatch: match  [test/patterns.js#150]
-Å	å	no-match	dot=false,case_insensitive=true
-# minimatch: match  [test/patterns.js#154]
-å	Å	no-match	dot=false,case_insensitive=true
 
 ## minimatch.diff.negated-class-slash
 # A negated class and a `/` (1 row)

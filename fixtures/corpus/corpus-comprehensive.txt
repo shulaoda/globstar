@@ -894,7 +894,7 @@ SCREAM.TXT	scream.txt	no-match
 
 # ----------------------------------------------------------------------------
 # case.insensitive — case_insensitive=true — letter compare folds, classes
-# expand to both cases (ASCII-only)
+# expand to both cases
 # ----------------------------------------------------------------------------
 
 ## case.insensitive.literal

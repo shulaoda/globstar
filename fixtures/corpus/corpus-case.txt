@@ -1,8 +1,7 @@
 # ============================================================================
-# corpus-case.txt — ASCII case-insensitive matching
+# corpus-case.txt — case-insensitive matching
 # (CompileOptions::case_insensitive — see GLOB_SPEC.md §13)
 #
-# All `case_insensitive=true` rows test ASCII fold semantics.
 # Mixed case is intentional throughout — both PATTERNS and PATHS use
 # scrambled case (lower/upper/Title/sCrAmBlEd) to ensure the implementation
 # folds in BOTH directions, not just one. A row like
@@ -309,21 +308,46 @@ TeSt.{jPg,pNg,gIf}	test.bmp	no-match	case_insensitive=true
 \?	?	match	case_insensitive=true
 
 # ----------------------------------------------------------------------------
-# ASCII-only scope (non-ASCII bytes do NOT fold per §13 / §14.3)
+# Letters past ASCII (simple case folding, §13)
 # ----------------------------------------------------------------------------
 
-## case.ascii_only_scope
-# Pattern's non-ASCII byte must match path's non-ASCII byte EXACTLY —
-# we don't fold é/É, ü/Ü etc. (Unicode case folding is out of scope, §13).
-CaFé.tXt	cafÉ.txt	no-match	case_insensitive=true
+## case.past_ascii
+# A letter past ASCII matches its cases past ASCII, in a literal and in a
+# class, and only under the option.
+CaFé.tXt	cafÉ.txt	match	case_insensitive=true
 CaFé.tXt	café.TXT	match	case_insensitive=true
 CaFé.tXt	CaFé.tXt	match	case_insensitive=true
-# Pattern `Ü` (0xC3 0x9C) cannot match path `ü` (0xC3 0xBC) — different bytes.
+CaFé.tXt	cafÉ.txt	no-match
 mÜnChEn.lOg	mÜnChEn.LoG	match	case_insensitive=true
-mÜnChEn.lOg	München.LOG	no-match	case_insensitive=true
-münchen.log	mÜnchen.LOG	no-match	case_insensitive=true
-# Pure-ASCII letters around non-ASCII still fold; non-ASCII byte stays literal
+mÜnChEn.lOg	München.LOG	match	case_insensitive=true
+münchen.log	mÜnchen.LOG	match	case_insensitive=true
+**/Café/*.md	docs/CAFÉ/a.MD	match	case_insensitive=true
+{café,thé}.txt	THÉ.TXT	match	case_insensitive=true
+fOo[É]bAr	FOOéBAR	match	case_insensitive=true
 fOo[É]bAr	FOO[É]BAR	no-match	case_insensitive=true
+[à-ÿ]x	Éx	match	case_insensitive=true
+[à-ÿ]x	Éx	no-match
+[!é]x	Éx	no-match	case_insensitive=true
+[!é]x	Ex	match	case_insensitive=true
+# Σ, σ and ς are cases of one another, and so are ß and ẞ, but not ss:
+# one character never folds to two.
+σοφία	ΣΟΦΊΑ	match	case_insensitive=true
+λόγος	ΛΌΓΟΣ	match	case_insensitive=true
+straße	STRAẞE	match	case_insensitive=true
+straße	STRASSE	no-match	case_insensitive=true
+# A character past ASCII is never a case of an ASCII one: the Kelvin sign
+# K (U+212A) and the long s ſ (U+017F) match only themselves.
+k	K	no-match	case_insensitive=true
+K	k	no-match	case_insensitive=true
+K	K	no-match	case_insensitive=true
+K	K	match	case_insensitive=true
+s	ſ	no-match	case_insensitive=true
+ſ	S	no-match	case_insensitive=true
+[a-z]	K	no-match	case_insensitive=true
+[!a-z]	ſ	match	case_insensitive=true
+# A character without other cases matches only itself.
+中文/*.TXT	中文/a.txt	match	case_insensitive=true
+[一-龥]	中	match	case_insensitive=true
 
 # ----------------------------------------------------------------------------
 # Interaction with dot protection (independent flags)

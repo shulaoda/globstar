@@ -6,7 +6,7 @@
 # minimatch runs with `preserveMultipleSlashes: true`: `//` is two boundaries (GLOB_SPEC §14.2); `optimizationLevel: 0`: `.` and `..` are plain names (§3.1).
 # Rows where globstar and minimatch agree (both answers, or both refusing the pattern).
 # Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS]; see fixtures/corpus/README.md.
-# 1203 rows: 1037 agree (0 as a refusal), 23 disagree, 143 globstar refuses, 0 minimatch refuses.
+# 1203 rows: 1039 agree (0 as a refusal), 21 disagree, 143 globstar refuses, 0 minimatch refuses.
 
 ## minimatch.http_www_bashcookbook_com_bashinfo_source_bash_1_14_7_tests
 a*	a	match	dot=false
@@ -731,8 +731,10 @@ a/.*/b	a/.d/b	match	dot=false
 ## minimatch.https_github_com_isaacs_node_glob_issues_394
 å	å	match	dot=false
 å	å	match	dot=false,case_insensitive=true
+Å	å	match	dot=false,case_insensitive=true
 Å	å	no-match	dot=false
 Å	Å	match	dot=false
+å	Å	match	dot=false,case_insensitive=true
 Å	Å	match	dot=false,case_insensitive=true
 å	Å	no-match	dot=false
 

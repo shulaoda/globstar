@@ -5,6 +5,7 @@ import { nodeToLiteral } from "./parse/ast.js";
 import { factorBranches } from "./union.js";
 import { GlobError } from "./error.js";
 import { dirMatch } from "./dir-match.js";
+import { hasCased } from "./fold.js";
 
 const MATCHER_DEFAULTS = { dot: true, caseInsensitive: false, __engine: undefined };
 
@@ -79,10 +80,13 @@ export function buildEngine(asts, opts) {
   const ascii = asts.every((a) => a.ascii);
   const literal = nodeToLiteral(body);
   const ci = opts.caseInsensitive;
-  if (literal !== null) return new LiteralMatcher(literal, ci, ascii);
+  const fold = ci && !ascii;
+  if (literal !== null && !(fold && hasCased(literal)))
+    return new LiteralMatcher(literal, ci, ascii);
   return new SegmentMatcher(body, opts.dot, ci, {
     forceNfa: opts.__engine === "nfa",
     byteOnly: opts.__engine === "bytes" || !ascii,
+    fold,
   });
 }
 

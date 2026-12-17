@@ -6,7 +6,7 @@
 export interface GlobstarOptions {
   /** Match dot-files. Default `true` at the matcher layer. */
   dot?: boolean | undefined;
-  /** ASCII-case-insensitive byte comparison. Default `false`. */
+  /** Match letters in any case, `é` and `É` included. Default `false`. */
   caseInsensitive?: boolean | undefined;
 }
 
