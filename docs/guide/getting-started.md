@@ -84,7 +84,7 @@ for entry in Walk::from_patterns(["src/**/*.ts", "!**/*.test.ts"], ".")? {
 | Option                                 | Default                                       | What it does                                                   |
 | -------------------------------------- | --------------------------------------------- | -------------------------------------------------------------- |
 | `dot`                                  | `true` in the matcher, `false` in the walkers | Lets `*`, `?`, `[!…]` and `**` match names that start with `.` |
-| `caseInsensitive` / `case_insensitive` | `false`                                       | Matches the ASCII letters in either case                       |
+| `caseInsensitive` / `case_insensitive` | `false`                                       | Matches letters in any case                                    |
 
 ::: code-group
 

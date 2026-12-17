@@ -123,7 +123,7 @@ A brace item can hold a class. Inside a class, `{`, `}` and `,` are plain, and w
 
 ### Characters outside ASCII
 
-A class takes one whole character, however many bytes it has in UTF-8, and its members and ranges can be any characters. `caseInsensitive` folds ASCII letters only, so `[é]` does not match `É`.
+A class takes one whole character, however many bytes it has in UTF-8, and its members and ranges can be any characters. With `caseInsensitive: true`, a class also takes the other cases of its members, so `[é]` matches `É`.
 
 | Pattern    | Path | Match? |
 | ---------- | ---- | :----: |

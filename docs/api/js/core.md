@@ -85,10 +85,10 @@ interface GlobstarOptions {
 }
 ```
 
-| Option            | Default | What it does                                                                            |
-| ----------------- | ------- | --------------------------------------------------------------------------------------- |
-| `dot`             | `true`  | When `false`, `*`, `?`, `[!…]` and `**` do not match a `.` at the start of a name.      |
-| `caseInsensitive` | `false` | When `true`, the ASCII letters match in either case. Other characters must be the same. |
+| Option            | Default | What it does                                                                       |
+| ----------------- | ------- | ---------------------------------------------------------------------------------- |
+| `dot`             | `true`  | When `false`, `*`, `?`, `[!…]` and `**` do not match a `.` at the start of a name. |
+| `caseInsensitive` | `false` | When `true`, letters match in any case, `é` and `É` included.                      |
 
 An option set to `undefined` keeps its default. An unknown option (`nocase`), a value that is not a boolean (`"false"`), or options that are not an object (`5`) throw a `TypeError`. See [Matching paths](../../guide/matching.md#options).
 

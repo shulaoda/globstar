@@ -52,7 +52,7 @@ There are two options, and every part of the syntax is always on.
 | Option                                          | Default | What it does                                       |
 | ----------------------------------------------- | ------- | -------------------------------------------------- |
 | `dot`                                           | `true`  | Lets wildcards match a `.` at the start of a name. |
-| `caseInsensitive` (in Rust, `case_insensitive`) | `false` | Makes upper and lower case ASCII letters match.    |
+| `caseInsensitive` (in Rust, `case_insensitive`) | `false` | Makes letters match in any case.                   |
 
 ::: code-group
 
@@ -93,17 +93,17 @@ The matcher's default is `true`, because to text a `.` is a character like any o
 
 ### `caseInsensitive`
 
-With `caseInsensitive: true`, the ASCII letters `A`–`Z` and `a`–`z` match in either case. Other characters, such as `É` and `é`, must be the same.
+With `caseInsensitive: true`, a letter matches its other cases: `a` and `A`, `é` and `É`, `σ`, `ς` and `Σ`. One letter never stands for two, so `ß` matches `ẞ` but not `ss`. The Kelvin sign `K` and the long `ſ` match only themselves, not `k` or `s`.
 
 | Pattern     | Path        | Options                 | Match? |
 | ----------- | ----------- | ----------------------- | :----: |
 | `*.ts`      | `MAIN.TS`   |                         |   ✗    |
 | `*.ts`      | `MAIN.TS`   | `caseInsensitive: true` |   ✓    |
 | `[A-Z]*.md` | `readme.md` | `caseInsensitive: true` |   ✓    |
-| `café.txt`  | `CAFÉ.txt`  | `caseInsensitive: true` |   ✗    |
-| `café.txt`  | `CAFé.txt`  | `caseInsensitive: true` |   ✓    |
+| `café.txt`  | `CAFÉ.txt`  | `caseInsensitive: true` |   ✓    |
+| `straße`    | `STRASSE`   | `caseInsensitive: true` |   ✗    |
 
-For full Unicode case folding, lowercase both the pattern and the path yourself before you match.
+An accented letter can be written as one character or as two, a letter and an accent. The two spellings match only after you normalize the pattern and the path to the same form, for example with `String.prototype.normalize()`.
 
 ## Edge cases
 

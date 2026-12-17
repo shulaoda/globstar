@@ -37,4 +37,4 @@ globstar defines one set of rules in a [specification](https://github.com/shulao
 - Extended globs such as `@(a|b)`.
 - POSIX classes such as `[[:alpha:]]`.
 - Numeric ranges such as `{1..3}`.
-- Case-insensitive matching beyond the ASCII letters `A`–`Z`.
+- Case folding that turns one letter into two, such as `ß` into `ss`.

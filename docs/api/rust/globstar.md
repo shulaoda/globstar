@@ -83,7 +83,7 @@ impl CompileOptions {
 | Field              | Default | What it does                                                                       |
 | ------------------ | ------- | ---------------------------------------------------------------------------------- |
 | `dot`              | `true`  | When `false`, `*`, `?`, `[!…]` and `**` do not match a `.` at the start of a name. |
-| `case_insensitive` | `false` | When `true`, the ASCII letters match in either case. Other bytes must be the same. |
+| `case_insensitive` | `false` | When `true`, letters match in any case, `é` and `É` included.                      |
 
 The struct is `#[non_exhaustive]`, so build it from `CompileOptions::default()` with the two setters. See [Matching paths](../../guide/matching.md#options).
 

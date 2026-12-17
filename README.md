@@ -53,7 +53,7 @@ packages/globstar-walk   — JavaScript walker published as @globstar/walk
 | Option                                    | Meaning                                         | Matcher | Walker  |
 | ----------------------------------------- | ----------------------------------------------- | ------- | ------- |
 | `dot`                                     | A wildcard may take the `.` that starts a name. | `true`  | `false` |
-| `case_insensitive` (JS `caseInsensitive`) | ASCII letters compare case-folded.              | `false` | `false` |
+| `case_insensitive` (JS `caseInsensitive`) | Letters match in any case.                      | `false` | `false` |
 
 ## Limits
 

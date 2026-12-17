@@ -13,7 +13,7 @@ Every cell for another tool comes from the same runs as [GLOB_SPEC Appendix A](h
 | Behavior         | globstar                            | Bash                  | picomatch       | globset                    | fast-glob (npm)             | fast-glob (crate)   | doublestar                                     |
 | ---------------- | ----------------------------------- | --------------------- | --------------- | -------------------------- | --------------------------- | ------------------- | ---------------------------------------------- |
 | `dot` default    | `true` (matcher) / `false` (walker) | `false`               | `false`         | `true` (no concept)        | `false`                     | `true` (no concept) | `true` (`Glob`: `WithNoHidden()`)              |
-| Case-insensitive | ASCII only, default `false`         | `shopt -s nocaseglob` | `nocase` option | `case_insensitive` builder | `caseSensitiveMatch: false` | no                  | `WithCaseInsensitive()` (`Glob` only), Unicode |
+| Case-insensitive | Unicode, default `false`            | `shopt -s nocaseglob` | `nocase` option | `case_insensitive` builder | `caseSensitiveMatch: false` | no                  | `WithCaseInsensitive()` (`Glob` only), Unicode |
 
 In globstar:
 
@@ -22,9 +22,9 @@ In globstar:
 | `*`        | `.env`     |                         | ✓      |
 | `*`        | `.env`     | `dot: false`            | ✗      |
 | `*.ts`     | `MAIN.TS`  | `caseInsensitive: true` | ✓      |
-| `café.txt` | `CAFÉ.txt` | `caseInsensitive: true` | ✗      |
+| `café.txt` | `CAFÉ.txt` | `caseInsensitive: true` | ✓      |
 
-The matcher defaults to `dot: true`, and the walkers default to `dot: false`. Case folding covers ASCII letters only. See [Matching paths](./matching.md#options).
+The matcher defaults to `dot: true`, and the walkers default to `dot: false`. See [Matching paths](./matching.md#options).
 
 ## Recursive wildcard
 
