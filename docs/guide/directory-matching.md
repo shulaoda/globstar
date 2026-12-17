@@ -153,7 +153,7 @@ So compile the patterns that leave files out with `dot: true`. The globstar walk
 
 ### Patterns that end in `/`
 
-A pattern that ends in `/`, like `node_modules/`, only matches a path that ends in `/` too. So `matchDir("node_modules")` gives `Pruned`. Test the folder with `match("node_modules/")` instead, and skip it when that is true.
+A pattern that ends in `/`, like `node_modules/`, only matches a path that ends in `/` too. So `matchDir("node_modules")` gives `Pruned`. To leave out everything inside, write `node_modules/**`, which is how the globstar walkers read `node_modules/`.
 
 ### Patterns that start with `!`
 

@@ -86,7 +86,7 @@ To walk `/etc` or the folder above, pass it as `cwd`. A `cwd` that does not exis
 
 ## Leave files out
 
-Start a pattern with `!` to leave out what it matches. The `ignore` option does the same thing. The walk then goes on as if what you left out were not there.
+Start a pattern with `!` to leave out the files it matches. The `ignore` option does the same thing.
 
 ::: code-group
 
@@ -114,20 +114,21 @@ let walk = Walk::new("src/**/*.ts", opts)?;
 
 :::
 
-| Patterns                       | Returns                                                                     |
-| ------------------------------ | --------------------------------------------------------------------------- |
-| `src/**/*.ts`                  | `src/index.ts` `src/index.test.ts` `src/generated/api.ts` `src/lib/util.ts` |
-| `src/**/*.ts` `!**/*.test.ts`  | `src/index.ts` `src/generated/api.ts` `src/lib/util.ts`                     |
-| `src/**/*.ts` `!src/generated` | `src/index.ts` `src/index.test.ts` `src/lib/util.ts`                        |
-| `**/*.js` `!dist`              | `node_modules/a/index.js`                                                   |
-| `**/*.js` `!**/node_modules`   | `dist/index.js`                                                             |
+| Patterns                          | Returns                                                                     |
+| --------------------------------- | --------------------------------------------------------------------------- |
+| `src/**/*.ts`                     | `src/index.ts` `src/index.test.ts` `src/generated/api.ts` `src/lib/util.ts` |
+| `src/**/*.ts` `!**/*.test.ts`     | `src/index.ts` `src/generated/api.ts` `src/lib/util.ts`                     |
+| `src/**/*.ts` `!src/generated/**` | `src/index.ts` `src/index.test.ts` `src/lib/util.ts`                        |
+| `**/*.js` `!dist/**`              | `node_modules/a/index.js`                                                   |
+| `**/*.js` `!**/node_modules/**`   | `dist/index.js`                                                             |
+| `**/*.js` `!dist`                 | `dist/index.js` `node_modules/a/index.js`                                   |
 
 Four rules:
 
-- **A folder you leave out goes with everything inside it.** The walker does not read it. `!dist` leaves out `dist/index.js`, and so do `!dist/`, `!dist/*` and `!dist/**`.
-- **Leaving out always wins.** The order of the patterns does not matter, and no pattern brings a file back: `dist/index.js` with `!dist` returns nothing.
-- **A `!` pattern that ends in `/` leaves out folders only.** `!**/build/` leaves out every folder named `build`, but not a file named `build`.
-- **A `!` pattern starts at `cwd`.** `!dist` leaves out only the `dist` at the top. To leave out every `dist`, write `!**/dist`.
+- **A `!` pattern is tried on files.** It leaves out the files whose paths it matches, never a folder by its name. `!dist` leaves out a file named `dist`, so `dist/index.js` stays, and `!**/test*` leaves out `test.js` but not `tests/a.js`.
+- **To leave out a folder, match everything in it.** Write `!dist/**`, or `!dist/` for short. The walk then skips the folder without reading it. `!dist/*` leaves out only the files right in `dist`, not those in the folders below.
+- **Leaving out always wins.** The order of the patterns does not matter, and no pattern brings a file back: `dist/index.js` with `!dist/**` returns nothing.
+- **A `!` pattern starts at `cwd`.** `!dist/**` leaves out only the `dist` at the top. To leave out every `dist`, write `!**/dist/**`.
 
 ## Hidden files
 
@@ -146,12 +147,13 @@ Like a shell, the walkers skip names that start with `.` unless you ask for them
 
 - **It starts where the pattern starts.** `src/**/*.ts` reads only `src` and the folders inside it. `{src,test}/**` starts in both folders.
 - **It skips a folder when nothing inside can match.** `src/*.ts` reads `src` but not `src/lib`, because `*` cannot cross a `/`.
+- **It skips a folder you leave out whole.** With `!**/node_modules/**`, it reads no `node_modules`.
 
 A pattern that starts with `**` or a wildcard starts at the top. `**/*.ts` reads every folder except the ones you leave out and, by default, the hidden ones. The "Skipping folders" example in the [playground](/playground#skipping-folders) shows which folders such a walk skips.
 
 ## Folders, links and special files
 
-**Folders.** Both walkers return files only, never a folder. A pattern that ends in `/` matches folders only, so on its own it returns nothing: `src/*/` finds no file.
+**Folders.** Both walkers return files only, never a folder, so `src` on its own finds nothing. A pattern that ends in `/` stands for every file in the folder: `src/` is the same as `src/**`.
 
 **Links.** Symbolic links are followed by default:
 
@@ -160,7 +162,7 @@ A pattern that starts with `**` or a wildcard starts at the top. `**/*.ts` reads
 - A link back to a folder above it is not followed again, so a loop ends. A folder that several links lead to is read once for each link, so many such links can make a walk slow.
 - A link whose target cannot be checked, such as one into a folder you may not open, is an `Io` error if it could be returned or lead to a match.
 
-Patterns, `!` patterns included, match the path the walk took. That path holds the link's own name, never the place the link points to. If `d2` is a link to a folder named `dist` that holds `a.js`, the walk returns `d2/a.js`, and `!**/dist` does not leave it out.
+Patterns, `!` patterns included, match the path the walk took. That path holds the link's own name, never the place the link points to. If `d2` is a link to a folder named `dist` that holds `a.js`, the walk returns `d2/a.js`, and `!**/dist/**` does not leave it out.
 
 **Not following links.** With `followSymlinks: false` (in Rust, `follow_symlinks: false`), the walk does not go into links. A link that matches is returned as itself, even one that points to nothing: `*` returns the link `dist`.
 
@@ -210,12 +212,6 @@ A folder deleted during the walk is not an error. The walk leaves it out.
 
 ## Edge cases
 
-### `!` patterns are tried on folders too
-
-A `!` pattern leaves out every folder it matches, with everything inside. `!**/*.log` also leaves out a folder named `old.log`.
-
-To leave out folders only, end the pattern in `/`. `!**/*.log/` leaves out the folder `old.log`, but no file.
-
 ### A `!` goes first
 
 A `!` counts only at the very start of a pattern:
@@ -230,6 +226,6 @@ An `ignore` entry cannot start with `!`. `ignore: ["!x"]` would leave out everyt
 
 The fixed start of a pattern, such as `src` in `src/**/*.ts`, is opened as written. Disks on macOS and Windows ignore case by default, so there `SRC/*.ts` opens the folder `src`, and the paths you get back start with `SRC`. This works only for names written in ASCII: `CAFÉ/*.ts` does not find a folder named `café`.
 
-On these disks, a pattern can also get past an exclude spelled in another case. `.GIT/config` reaches the file `.git/config`, though `!**/.git/**` leaves out `.git`. If your excludes must hold against patterns written by others, walk with `caseInsensitive: true`.
+On these disks, a pattern can also get past an exclude spelled in another case. `.GIT/config` reaches the file `.git/config`, though `!**/.git/**` leaves out what is in `.git`. If your excludes must hold against patterns written by others, walk with `caseInsensitive: true`.
 
 On a disk that respects case, as on Linux, `caseInsensitive: true` does not help the start of a pattern find a folder. `SRC/*.ts` finds nothing when the folder is `src`. Write the start in the folder's case, or as a class: `[Ss][Rr][Cc]/*.ts`.

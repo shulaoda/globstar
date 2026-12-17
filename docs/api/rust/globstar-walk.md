@@ -37,7 +37,7 @@ impl Iterator for Walk {
 ```
 
 - `opts` is a [`WalkOptions`](#walkoptions), or a folder path (`&str`, `String`, `&Path`, `PathBuf`) to walk with the default options.
-- A pattern that starts with `!` leaves files out. A folder it matches is left out with everything inside it.
+- A pattern that starts with `!` leaves out the files it matches. A pattern that ends in `/` stands for every file in that folder, so `!dist/` is `!dist/**`.
 - Each item is a matching file. The order is not fixed, so sort the items if you need one.
 - A bad pattern is an error from `new` or `from_patterns`. A read error is one `Err` item, and the walk goes on after it.
 
@@ -74,7 +74,7 @@ impl WalkOptions {
 | `dot`              | `false` | Lets wildcards match names that start with `.`. In patterns that leave files out, they match such names either way. |
 | `case_insensitive` | `false` | Makes letters match in any case.                                                                                    |
 | `follow_symlinks`  | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                              |
-| `ignore`           | empty   | More patterns to leave out, the same as `!` patterns. An entry cannot start with `!`.                               |
+| `ignore`           | empty   | More patterns for files to leave out, the same as `!` patterns. An entry cannot start with `!`.                     |
 
 `WalkOptions::new(cwd)` gives the defaults with that folder, and `WalkOptions::default()` walks `.`.
 

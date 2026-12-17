@@ -29,7 +29,7 @@ const EXAMPLES: Example[] = [
   },
   {
     name: "Excluding",
-    patterns: ["src/**/*.ts", "!**/*.test.ts", "!src/generated"],
+    patterns: ["src/**/*.ts", "!**/*.test.ts", "!src/generated/**"],
     paths: [
       "src/index.ts",
       "src/index.test.ts",
@@ -40,7 +40,7 @@ const EXAMPLES: Example[] = [
   },
   {
     name: "Skipping folders",
-    patterns: ["src/**/*.ts", "docs/*.md", "!**/node_modules"],
+    patterns: ["src/**/*.ts", "docs/*.md", "!**/node_modules/**"],
     paths: [
       "src/index.ts",
       "src/lib/util.ts",
@@ -187,12 +187,12 @@ const LABELS: Record<Verdict, [string, string]> = {
   "": ["", ""],
 };
 
-// What a walk does with a folder (WALKER_SPEC §6.1): it skips one that an
-// exclude matches, with or without its `/`, or that holds nothing the
-// patterns can match, and never reads below a skipped one.
+// What a walk does with a folder (WALKER_SPEC §6.1): it skips one that has
+// everything inside excluded, or that holds nothing the patterns can match,
+// and never reads below a skipped one.
 function folder(path: string): Verdict {
   const { selector, excluder } = compiled.value;
-  if (excluder?.match(path) || excluder?.match(`${path}/`)) return "excluded";
+  if (excluder?.matchDir(path).matchesAllBelow()) return "excluded";
   return selector!.matchDir(path).mayMatchBelow() ? "" : "skipped";
 }
 

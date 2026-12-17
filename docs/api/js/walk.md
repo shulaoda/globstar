@@ -27,7 +27,7 @@ function globSync(
 ```
 
 - The result holds files only, as paths relative to `cwd` with `/` (`src/a.ts`), in no fixed order. `absolute: true` returns absolute paths.
-- A pattern that starts with `!` leaves files out. A folder it matches is left out with everything inside it.
+- A pattern that starts with `!` leaves out the files it matches. A pattern that ends in `/` stands for every file in that folder, so `!dist/` is `!dist/**`.
 - `glob` reads several folders at once. `globSync` reads one at a time and blocks.
 - An error rejects the promise (`glob`) or throws (`globSync`) a [`WalkError`](#walkerror), and there is no partial result. Arguments of the wrong type are a `TypeError`.
 
@@ -35,7 +35,7 @@ function globSync(
 await glob(["src/**/*.ts", "!**/*.test.ts"], { cwd: "app" });
 // ["src/index.ts", "src/generated/api.ts", "src/lib/util.ts"]
 
-globSync("**/*.js", { cwd: "app", ignore: "node_modules" });
+globSync("**/*.js", { cwd: "app", ignore: "node_modules/**" });
 // ["dist/index.js"]
 ```
 
@@ -61,7 +61,7 @@ interface GlobOptions {
 | `caseInsensitive` | `false` | Makes letters match in any case.                                                                                    |
 | `followSymlinks`  | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                              |
 | `absolute`        | `false` | Returns absolute paths instead of paths relative to `cwd`.                                                          |
-| `ignore`          | `[]`    | More patterns to leave out, the same as `!` patterns. An entry cannot start with `!`.                               |
+| `ignore`          | `[]`    | More patterns for files to leave out, the same as `!` patterns. An entry cannot start with `!`.                     |
 
 Options are checked as in [the matcher](./core.md#globstaroptions). An option set to `undefined` keeps its default, and an unknown option or a value of the wrong type is a `TypeError`.
 

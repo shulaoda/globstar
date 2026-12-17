@@ -155,16 +155,18 @@ The walkers are compared here with fast-glob 3.3.3, tinyglobby 0.2.17, node-glob
 
 With their defaults they also return different paths. The folder holds `src/a.ts`, `src/b.test.ts`, `dist/a.js`, `dist/sub/b.js`, `.github/ci.yml` and a link `link` to `src`:
 
-| Case                                                                         | globstar    | fast-glob      | tinyglobby          | node-glob | `fs.glob` |
-| ---------------------------------------------------------------------------- | ----------- | -------------- | ------------------- | --------- | --------- |
-| `*` returns the folders                                                      | no          | no             | no                  | yes       | yes       |
-| `dist` returns                                                               | nothing     | nothing        | the files in `dist` | `dist`    | `dist`    |
-| `!**/*.test.ts` in the list leaves out `src/b.test.ts`                       | yes         | yes            | yes                 | no        | no        |
-| Leaving out `dist/*` also leaves out `dist/sub/b.js`                         | yes         | no             | yes                 | no        | yes       |
-| Leaving out `**/*.yml` also leaves out `.github/ci.yml` from `.github/*.yml` | yes         | yes            | no                  | yes       | no        |
-| `src/A*.ts` finds `src/a.ts`                                                 | no          | no             | no                  | yes       | yes       |
-| `**/*.ts` goes into `link`                                                   | yes         | yes            | yes                 | no        | no        |
-| A folder it may not read                                                     | `Io` error  | `EACCES` error | skipped             | skipped   | skipped   |
-| An unknown option                                                            | `TypeError` | ignored        | ignored             | ignored   | ignored   |
+| Case                                                                         | globstar            | fast-glob      | tinyglobby          | node-glob | `fs.glob` |
+| ---------------------------------------------------------------------------- | ------------------- | -------------- | ------------------- | --------- | --------- |
+| `*` returns the folders                                                      | no                  | no             | no                  | yes       | yes       |
+| `dist` returns                                                               | nothing             | nothing        | the files in `dist` | `dist`    | `dist`    |
+| `dist/` returns                                                              | the files in `dist` | nothing        | the files in `dist` | `dist`    | `dist`    |
+| `!**/*.test.ts` in the list leaves out `src/b.test.ts`                       | yes                 | yes            | yes                 | no        | no        |
+| Leaving out `dist` leaves out `dist/a.js`                                    | no                  | yes            | yes                 | no        | yes       |
+| Leaving out `dist/*` also leaves out `dist/sub/b.js`                         | no                  | no             | yes                 | no        | yes       |
+| Leaving out `**/*.yml` also leaves out `.github/ci.yml` from `.github/*.yml` | yes                 | yes            | no                  | yes       | no        |
+| `src/A*.ts` finds `src/a.ts`                                                 | no                  | no             | no                  | yes       | yes       |
+| `**/*.ts` goes into `link`                                                   | yes                 | yes            | yes                 | no        | no        |
+| A folder it may not read                                                     | `Io` error          | `EACCES` error | skipped             | skipped   | skipped   |
+| An unknown option                                                            | `TypeError`         | ignored        | ignored             | ignored   | ignored   |
 
 node-glob and `fs.glob` ignore case on macOS and Windows, and `nocase: false` turns this off in node-glob. With `suppressErrors: true`, fast-glob skips a folder it may not read. globstar has no such option, and its errors are in [Finding files](./walking.md#errors). The rule for leaving a folder out is in [WALKER_SPEC](https://github.com/shulaoda/globstar/blob/main/references/spec/WALKER_SPEC.md) Appendix A, with more walkers.
