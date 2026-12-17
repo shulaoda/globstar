@@ -3,7 +3,7 @@
 The walker, for Node. It finds files on disk with the matcher from [`@globstar/core`](./core.md), its only dependency. It includes its types and needs Node 22 or newer.
 
 ```sh
-npm install @globstar/walk
+vp add @globstar/walk
 ```
 
 ```ts

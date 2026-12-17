@@ -3,7 +3,7 @@
 The matcher. It tests paths as strings and never touches the disk, so it runs in Node, Deno, Bun and browsers. It has no dependencies and includes its types. In Node it needs version 22 or newer.
 
 ```sh
-npm install @globstar/core
+vp add @globstar/core
 ```
 
 ```ts
