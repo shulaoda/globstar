@@ -10,6 +10,7 @@ interface Example {
   patterns: string[];
   paths: string[];
   dot?: boolean;
+  caseInsensitive?: boolean;
   mode?: Mode;
 }
 
@@ -55,6 +56,18 @@ const EXAMPLES: Example[] = [
     patterns: ["*", "src/**"],
     paths: [".env", ".gitignore", "README.md", "src/index.ts", "src/.cache/data"],
   },
+  {
+    name: "Ignoring case",
+    patterns: ["**/*.jpg", "**/readme.md"],
+    paths: [
+      "README.md",
+      "photos/beach.jpg",
+      "photos/Sunset.JPG",
+      "photos/notes.txt",
+      "docs/Readme.md",
+    ],
+    caseInsensitive: true,
+  },
 ];
 
 const patterns = ref("");
@@ -68,10 +81,21 @@ function load(example: Example) {
   patterns.value = example.patterns.join("\n");
   paths.value = example.paths.join("\n");
   dot.value = example.dot ?? false;
-  caseInsensitive.value = false;
+  caseInsensitive.value = example.caseInsensitive ?? false;
   mode.value = example.mode ?? "list";
 }
 load(EXAMPLES[0]);
+
+// The example on screen, while nothing but the view has changed.
+const active = computed(() =>
+  EXAMPLES.find(
+    (example) =>
+      patterns.value === example.patterns.join("\n") &&
+      paths.value === example.paths.join("\n") &&
+      dot.value === (example.dot ?? false) &&
+      caseInsensitive.value === (example.caseInsensitive ?? false),
+  ),
+);
 
 const patternLines = computed(() => patterns.value.split("\n"));
 const pathLines = computed(() => paths.value.split("\n"));
@@ -86,7 +110,7 @@ interface Problem {
 const MESSAGES: Record<GlobError["kind"], (e: GlobError) => string> = {
   Empty: () => "Nothing follows the `!`.",
   EmptyPatternSet: () => "Type a pattern.",
-  TooLong: (e) => `This pattern is ${e.len} bytes long; the limit is ${e.max}.`,
+  TooLong: (e) => `This pattern is ${e.len} bytes long, and the limit is ${e.max}.`,
   UnterminatedClass: () =>
     "This `[` is never closed. Close it with `]` before the next `/`, or write `\\[` to match a `[`.",
   UnterminatedBrace: () =>
@@ -96,7 +120,7 @@ const MESSAGES: Record<GlobError["kind"], (e: GlobError) => string> = {
     "`\\/` can never match, because a name cannot hold a `/`. Write a plain `/`.",
   BraceNestingTooDeep: (e) => `Braces are nested more than ${e.max} levels deep.`,
   InvalidRange: (e) =>
-    `The range \`${String.fromCharCode(e.low!)}-${String.fromCharCode(e.high!)}\` runs backwards. Put the smaller end first.`,
+    `The range \`${String.fromCodePoint(e.low!)}-${String.fromCodePoint(e.high!)}\` runs backwards. Put the smaller end first.`,
   NegatedInUnion: () => "A list of patterns cannot hold a `!` pattern.",
 };
 
@@ -345,6 +369,8 @@ async function copyLink() {
           v-for="example in EXAMPLES"
           :key="example.name"
           class="pg-chip"
+          :class="{ on: example === active }"
+          :aria-pressed="example === active"
           @click="load(example)"
         >
           {{ example.name }}
@@ -548,9 +574,14 @@ async function copyLink() {
     color 0.2s;
 }
 
-.pg-chip:hover {
+.pg-chip:hover,
+.pg-chip.on {
   border-color: var(--vp-c-brand-1);
   color: var(--vp-c-brand-1);
+}
+
+.pg-chip.on {
+  background: var(--vp-c-brand-soft);
 }
 
 .pg-cols {
