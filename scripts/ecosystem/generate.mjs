@@ -11,7 +11,7 @@
 //
 //   node scripts/ecosystem/generate.mjs
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -27,19 +27,20 @@ const OUT = join(ROOT, "fixtures/ecosystem");
 const CACHE = join(ROOT, "node_modules/.cache/ecosystem");
 const require = createRequire(join(ROOT, "packages/bench/package.json"));
 
-// Which options each library can be asked about: a row needing one a
-// library lacks is `n/a` for it, unless the option cannot change the
-// answer (`dot` only matters when a name starts with `.`).
+// Which options each library can be asked about: the cross-library table
+// leaves out a row that needs one a library lacks, unless the option
+// cannot change the answer (`dot` only matters when a name starts with
+// `.`).
 const LIBS = [
-  { id: "globstar", side: "", dot: true, ci: true },
-  { id: "picomatch", side: "js", dot: true, ci: true },
-  { id: "micromatch", side: "js", dot: true, ci: true },
-  { id: "minimatch", side: "js", dot: true, ci: true },
-  { id: "globset", side: "rust", dot: false, ci: true },
-  { id: "fast-glob", side: "rust", dot: false, ci: false },
-  { id: "wax", side: "rust", dot: false, ci: false },
+  { id: "globstar", dot: true, ci: true },
+  { id: "picomatch", dot: true, ci: true },
+  { id: "micromatch", dot: true, ci: true },
+  { id: "minimatch", dot: true, ci: true },
+  { id: "globset", dot: false, ci: true },
+  { id: "fast-glob", dot: false, ci: false },
+  { id: "wax", dot: false, ci: false },
 ];
-const PROBE_ORDER = ["globstar", "globset", "fast-glob", "wax"];
+const PROBE_ORDER = ["globset", "fast-glob", "wax"];
 
 // Every library runs in the configuration closest to this dialect. A
 // suite's test that sets one of these options to this value is imported;
@@ -65,7 +66,7 @@ const CONFIG = {
   wax: { options: {}, text: "no options" },
 };
 
-const hasDotName = (path) => /(^|\/)\.[^/]/.test(path);
+const hasDotName = (path) => /(^|\/)\./.test(path);
 const comparable = (lib, row) =>
   (!row.ci || lib.ci) && (row.dot || lib.dot || !hasDotName(row.path));
 
@@ -135,12 +136,15 @@ const HARVEST = {
   wax: () => harvestWax(dirs.wax),
 };
 
-// Options the JS suites pass that cannot change an `isMatch` answer.
+// Options the JS suites pass that cannot change an `isMatch` answer, and
+// options globstar lacks that are off unless set (on POSIX, for `windows`).
 const JS_IGNORED = new Set(["nonull", "null", "matches"]);
+const OFF_BY_DEFAULT = new Set(["windows", "bash", "unescape", "noglobstar"]);
 // globset's option constants: what each means for the row.
-const GLOBSET_OPTS = { SLASHLIT: {}, BSESC: {}, CASEI: { ci: true } };
+const GLOBSET_OPTS = { SLASHLIT: {}, BSESC: {}, EALTRE: {}, CASEI: { ci: true } };
 // A pattern or path past this length is a stress test, not a case.
 const MAX_ROW_BYTES = 512;
+const INLINE_FLAG = /\(\?-?[a-z]+\)/;
 const EXTGLOB = /[@!+?*]\(/;
 const POSIX_CLASS = /\[(\[:|[^\]]*\[:[a-z]+:\])/;
 
@@ -149,6 +153,7 @@ function normalize(source, c) {
   const drop = (why) => ({ drop: why });
   if (c.pattern.length > MAX_ROW_BYTES || c.path.length > MAX_ROW_BYTES)
     return drop(`longer than ${MAX_ROW_BYTES} bytes`);
+  if (INLINE_FLAG.test(c.pattern)) return drop("syntax: inline flag");
   if (EXTGLOB.test(c.pattern)) return drop("syntax: extglob");
   if (POSIX_CLASS.test(c.pattern)) return drop("syntax: POSIX class");
   let dot = true;
@@ -165,7 +170,8 @@ function normalize(source, c) {
       else if (k === "nocase") ci = Boolean(v);
       else if (k in aligned) {
         if (v !== aligned[k]) return drop(`option: ${k}=${JSON.stringify(v)}`);
-      } else if (!JS_IGNORED.has(k)) return drop(`option: ${k}`);
+      } else if (!JS_IGNORED.has(k) && !(v === false && OFF_BY_DEFAULT.has(k)))
+        return drop(`option: ${k}`);
     }
   } else if (source.id === "globset" && c.options.globset) {
     const o = GLOBSET_OPTS[c.options.globset];
@@ -180,7 +186,6 @@ function normalize(source, c) {
       ci,
       at: c.at,
       group: c.group,
-      kind: c.kind ?? "match",
     },
   };
 }
@@ -233,15 +238,10 @@ const wire = (s) => s.replaceAll("\\", "\\\\").replaceAll("\t", "\\t").replaceAl
 const esc = (s) => s.replaceAll("\t", "⇥").replaceAll("\n", "⏎");
 
 function rustAnswers(rows) {
-  execFileSync("cargo", ["build", "-q", "--release", "-p", "ecosystem"], {
-    cwd: ROOT,
-    stdio: "inherit",
-  });
   const input =
-    rows
-      .map((r) => `${r.dot ? 1 : 0}${r.ci ? 1 : 0}\t${wire(r.pattern)}\t${wire(r.path)}`)
-      .join("\n") + "\n";
-  const res = spawnSync(join(ROOT, "target/release/ecosystem-probe"), {
+    rows.map((r) => `${r.ci ? 1 : 0}\t${wire(r.pattern)}\t${wire(r.path)}`).join("\n") + "\n";
+  const res = spawnSync("cargo", ["run", "-q", "--release", "-p", "ecosystem"], {
+    cwd: ROOT,
     input,
     encoding: "utf8",
     maxBuffer: 1 << 28,
@@ -255,10 +255,7 @@ function rustAnswers(rows) {
     const out = {};
     PROBE_ORDER.forEach((id, i) => {
       const t = cols[i];
-      out[id] =
-        t === "match" || t === "no-match" || t.startsWith("err:")
-          ? t
-          : { err: t.replace(/^error:/, "") };
+      out[id] = t === "match" || t === "no-match" ? t : { err: t.replace(/^error:/, "") };
     });
     return out;
   });
@@ -268,15 +265,7 @@ const suites = [];
 for (const source of SOURCES) {
   const h = await quiet(() => Promise.resolve(HARVEST[source.id]()));
   const dropped = {};
-  for (const [k, v] of Object.entries(h.skipped))
-    if (v)
-      dropped[
-        k === "arrayPattern"
-          ? "a list of patterns"
-          : k === "acceptOnly"
-            ? "compiles-only assertion (no path)"
-            : k
-      ] = v;
+  for (const [k, v] of Object.entries(h.skipped)) if (v) dropped[k] = v;
   const seen = new Set();
   const rows = [];
   let duplicates = 0;
@@ -299,7 +288,7 @@ for (const source of SOURCES) {
     rows,
     dropped,
     duplicates,
-    harvested: h.cases.length,
+    harvested: h.cases.length + Object.values(h.skipped).reduce((a, b) => a + b, 0),
     failures: h.failures,
   });
 }
@@ -312,21 +301,18 @@ allRows.forEach((row, i) => {
     if (lib.id in JS_ANSWER) row.answers[lib.id] = JS_ANSWER[lib.id](row);
     else row.answers[lib.id] = rust[i][lib.id];
   }
-  if (rust[i].globstar !== row.answers.globstar) {
-    throw new Error(
-      `globstar disagrees with itself on ${JSON.stringify(row.pattern)} / ${JSON.stringify(row.path)}: JS ${row.answers.globstar}, Rust ${rust[i].globstar}`,
-    );
-  }
 });
 
-// `agree`, `agree-error` (both refuse), `we-reject`, `they-reject`,
-// `disagree`, or `n/a` when the library cannot be asked.
+// globstar refuses as `err:Kind`, another library as `{ err }`.
+const refused = (a) => typeof a !== "string" || a.startsWith("err:");
+
+// `agree`, `agree-error` (both refuse), `we-reject`, `they-reject` or
+// `disagree`.
 function status(lib, row) {
-  if (!comparable(lib, row)) return "n/a";
   const ours = row.answers.globstar;
   const theirs = row.answers[lib.id];
-  const oursErr = ours.startsWith("err:");
-  const theirsErr = typeof theirs !== "string";
+  const oursErr = refused(ours);
+  const theirsErr = refused(theirs);
   if (oursErr && theirsErr) return "agree-error";
   if (oursErr) return "we-reject";
   if (theirsErr) return "they-reject";
@@ -359,7 +345,7 @@ function header(source, kind, counts) {
     `# ${source.id}${kind === "diff" ? "-diff" : ""}.txt — generated by scripts/ecosystem/generate.mjs; do not edit.`,
     `# Source: ${source.tree}`,
     `#   ${source.id} ${source.version}${source.note ? ` (${source.note})` : ""}`,
-    `# Answers: ${source.id} ${RUNNING[source.id]} and globstar, run on every case.`,
+    `# Answers: ${source.id} and globstar, run on every case.`,
   ];
   if (source.side === "js")
     lines.push("# Rows without a flag run with dot=false, the library's default.");
@@ -429,9 +415,9 @@ for (const suite of suites) {
     const list = diffByReason.get(id);
     diff += `\n## ${source.id}.diff.${id}\n# ${reason.title} (${list.length} row${list.length === 1 ? "" : "s"})\n`;
     for (const line of wrap(reason.text, 76)) diff += `# ${line}\n`;
-    // A refusal does not depend on the path: one row per pattern.
-    const refusal = reason.kind !== "disagree";
-    const shown = refusal ? collapse(list) : list.map((row) => ({ row, more: 0 }));
+    // globstar's refusal does not depend on the path: one row per pattern.
+    const shown =
+      reason.kind === "we-reject" ? collapse(list) : list.map((row) => ({ row, more: 0 }));
     if (reason.kind === "they-reject")
       shown.sort((a, b) => cmp(a.row.answers[lib.id].err, b.row.answers[lib.id].err));
     for (const { row, more } of shown) {
@@ -513,9 +499,10 @@ tests the other behavior and is not.
 ${SOURCES.map((s) => `| ${s.id} | ${CONFIG[s.id].text} |`).join("\n")}
 
 Not imported, and counted below: syntax globstar does not have (extglobs,
-POSIX classes) and options it does not have (\`windows\`, \`bash\`,
-\`ignore\`, \`matchBase\`, \`noglobstar\`, …). A test that passes a list
-of patterns is a union and is not a single-pattern row.
+POSIX classes, wax's inline flags) and options it does not have
+(\`windows\`, \`bash\`, \`ignore\`, \`matchBase\`, \`noglobstar\`, …), unless
+the test turns one off, which is its POSIX default. A test that passes a
+list of patterns is a union and is not a single-pattern row.
 
 The suites were run on POSIX, where the libraries behave as recorded
 (picomatch, for one, changes its rules on Windows), so the runners skip
@@ -535,9 +522,9 @@ a/**<TAB>a<TAB>no-match<TAB>dot=false
 
 A group names the reason, says how many rows it holds and explains both
 behaviors; each row is then the library's answer and where the suite
-asserts it, above the corpus row with globstar's answer. A pattern a
-library refuses, or globstar refuses, is listed once with the number of
-other paths the suite tried it on.
+asserts it, above the corpus row with globstar's answer. A pattern
+globstar refuses is listed once with the number of other paths the suite
+tried it on.
 
 ## Suites
 
@@ -595,20 +582,13 @@ for (const suite of suites) {
       n++;
       const a = row.answers[lib.id];
       const b = row.answers[own.id];
-      const same =
-        typeof a === "string" && typeof b === "string"
-          ? a === b
-          : typeof a !== "string" && typeof b !== "string";
-      if (same) agree++;
+      if (refused(a) ? refused(b) : a === b) agree++;
     }
     return `${pct(agree, n)} (${n})`;
   });
   md += `| ${suite.source.id} | ${cells.join(" | ")} |\n`;
 }
 md += `
-Versions run: ${LIBS.slice(1)
-  .map((l) => `${l.id} ${RUNNING[l.id]}`)
-  .join(", ")}.
 micromatch matches through picomatch 2, which is also what fast-glob (npm)
 and globby use; tinyglobby uses picomatch 4. wax refuses much of what the
 others accept (\`a//b\`, \`**/**\`, \`***\`), which is most of its distance

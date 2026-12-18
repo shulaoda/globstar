@@ -9,7 +9,6 @@ publish = false
 # ecosystem corpus (`fixtures/ecosystem/`) records what each library
 # really does at the version the workspace pins.
 [dependencies]
-globstar = { path = "../../crates/globstar" }
 globset = "0.4"
 wax = "0.7"
 fast-glob = "1.1"

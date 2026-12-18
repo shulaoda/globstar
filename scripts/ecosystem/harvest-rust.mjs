@@ -62,8 +62,13 @@ function enclosingFn(src, i) {
 
 const lineOf = (src, i) => src.slice(0, i).split("\n").length;
 
-function makeCase(pattern, path, options, at, group, kind = "match") {
-  return { pattern, path, options, at, group, kind };
+// The test source with each line comment emptied, so a commented-out
+// assertion is no case; the line numbers stay.
+const testSource = (dir, file) =>
+  readFileSync(join(dir, file), "utf8").replace(/^[ \t]*\/\/.*$/gm, "");
+
+function makeCase(pattern, path, options, at, group) {
+  return { pattern, path, options, at, group };
 }
 
 // `matches!(name, pat, path[, OPTS])`, `nmatches!(…)` and
@@ -71,7 +76,7 @@ function makeCase(pattern, path, options, at, group, kind = "match") {
 // constants, kept by name for the generator to map or drop.
 export function harvestGlobset(dir) {
   const file = "src/glob.rs";
-  const src = readFileSync(join(dir, file), "utf8");
+  const src = testSource(dir, file);
   const cases = [];
   const re = /\b(n?matches|syntaxerr)!\(\s*([a-z_0-9]+)\s*,\s*/g;
   for (const m of src.matchAll(re)) {
@@ -82,7 +87,7 @@ export function harvestGlobset(dir) {
     i = skipSpace(src, pat.end);
     const at = `${file}:${lineOf(src, m.index)}`;
     if (macro === "syntaxerr") {
-      cases.push(makeCase(pat.value, "-", {}, at, m[2], "reject"));
+      cases.push(makeCase(pat.value, "-", {}, at, m[2]));
       continue;
     }
     const path = literalAt(src, i);
@@ -91,13 +96,13 @@ export function harvestGlobset(dir) {
     const opt = src.slice(i).match(/^([A-Z]+)\s*\)/);
     cases.push(makeCase(pat.value, path.value, { globset: opt ? opt[1] : null }, at, m[2]));
   }
-  return { cases, skipped: {}, failures: 0, files: 1 };
+  return { cases, skipped: {}, failures: 0 };
 }
 
 // `assert!(glob_match(pat, path))` and its negation, grouped by test fn.
 export function harvestFastGlob(dir) {
   const file = "tests/test.rs";
-  const src = readFileSync(join(dir, file), "utf8");
+  const src = testSource(dir, file);
   const cases = [];
   const re = /assert!\(\s*!?\s*glob_match\(\s*/g;
   for (const m of src.matchAll(re)) {
@@ -115,7 +120,7 @@ export function harvestFastGlob(dir) {
       ),
     );
   }
-  return { cases, skipped: {}, failures: 0, files: 1 };
+  return { cases, skipped: {}, failures: 0 };
 }
 
 // A `#[rstest]` block lists `#[case(…)]` rows, then a fn whose body says
@@ -127,7 +132,7 @@ export function harvestFastGlob(dir) {
 // compiles and is counted, not harvested.
 export function harvestWax(dir) {
   const file = "src/lib.rs";
-  const src = readFileSync(join(dir, file), "utf8");
+  const src = testSource(dir, file);
   const cases = [];
   let acceptOnly = 0;
   const blocks = /#\[rstest\]([\s\S]*?)\n    fn ([a-z_0-9]+)[\s\S]*?\{([\s\S]*?)\n    \}/g;
@@ -153,10 +158,10 @@ export function harvestWax(dir) {
         }
       }
     } else if (/assert_new_glob_is_err\(expression\)/.test(body)) {
-      for (const [pattern] of rows) cases.push(makeCase(pattern, "-", {}, at, name, "reject"));
+      for (const [pattern] of rows) cases.push(makeCase(pattern, "-", {}, at, name));
     } else if (/assert_new_glob_is_ok\(expression\)/.test(body)) {
       acceptOnly += rows.length;
     }
   }
-  return { cases, skipped: { acceptOnly }, failures: 0, files: 1 };
+  return { cases, skipped: { "compiles-only assertion (no path)": acceptOnly }, failures: 0 };
 }

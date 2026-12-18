@@ -233,7 +233,6 @@ version = "0.0.0"
 dependencies = [
  "fast-glob",
  "globset",
- "globstar",
  "wax",
 ]
 

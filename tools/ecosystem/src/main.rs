@@ -1,12 +1,12 @@
 //! The Rust side of `scripts/ecosystem/generate.mjs`: each case of another
 //! library's suite answered by every Rust matcher the benchmarks compare
-//! against, and by globstar, at the versions `Cargo.lock` pins.
+//! against, at the versions `Cargo.lock` pins. globstar answers on the JS
+//! side, and the corpus runners check its Rust twin on every row.
 //!
-//! One request per line, tab-separated: `<dot><ci>` (`0`/`1`), the
-//! pattern, the path, escaped as `\\`, `\t`, `\n`. One
-//! answer line per request: `globstar`, `globset`, `fast-glob`, `wax`,
-//! each `match`, `no-match`, `err:<Kind>` (globstar), `error:<text>` (the
-//! library refused the pattern) or `panic`. globset runs with
+//! One request per line, tab-separated: `<ci>` (`0`/`1`), the pattern,
+//! the path, escaped as `\\`, `\t`, `\n`. One answer line per request:
+//! `globset`, `fast-glob`, `wax`, each `match`, `no-match`, `error:<text>`
+//! (the library refused the pattern) or `panic`. globset runs with
 //! `literal_separator`, `backslash_escape` and `empty_alternates`, the
 //! configuration closest to this dialect; the generator masks the rows a
 //! library cannot be asked about.
@@ -15,7 +15,6 @@ use std::io::{self, BufRead, Write};
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 
-use globstar::{CompileOptions, Glob};
 use wax::Program as _;
 
 fn main() {
@@ -33,16 +32,14 @@ fn main() {
             continue;
         }
         let cols: Vec<&str> = line.split('\t').collect();
-        if cols.len() != 3 || cols[0].len() != 2 {
+        if cols.len() != 3 || cols[0].len() != 1 {
             writeln!(out, "bad-request").expect("stdout write");
             continue;
         }
-        let dot = cols[0].as_bytes()[0] == b'1';
-        let ci = cols[0].as_bytes()[1] == b'1';
+        let ci = cols[0] == "1";
         let pattern = unescape(cols[1]);
         let path = unescape(cols[2]);
         let answers = [
-            guarded(|| ours(&pattern, &path, dot, ci)),
             guarded(|| globset_answer(&pattern, &path, ci)),
             guarded(|| verdict(fast_glob::glob_match(&pattern, &path))),
             guarded(|| wax_answer(&pattern, &path)),
@@ -58,18 +55,6 @@ fn guarded(f: impl FnOnce() -> String) -> String {
 
 fn verdict(matched: bool) -> String {
     if matched { "match" } else { "no-match" }.to_string()
-}
-
-fn ours(pattern: &str, path: &str, dot: bool, ci: bool) -> String {
-    let opts = CompileOptions::default().dot(dot).case_insensitive(ci);
-    match Glob::new_with(pattern, opts) {
-        Ok(g) => verdict(g.is_match(path.as_bytes())),
-        Err(e) => {
-            let debug = format!("{e:?}");
-            let kind = debug.split([' ', '(', '{']).next().unwrap_or("Unknown");
-            format!("err:{kind}")
-        }
-    }
 }
 
 fn globset_answer(pattern: &str, path: &str, ci: bool) -> String {

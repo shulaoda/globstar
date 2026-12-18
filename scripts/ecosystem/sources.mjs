@@ -2,7 +2,7 @@
 // version of the library the workspace runs (`packages/bench` for JS,
 // `Cargo.lock` for Rust).
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 
@@ -57,16 +57,22 @@ export const SOURCES = [
   },
 ];
 
-// Fetched once into `cacheDir/<id>-<version>`.
+// Fetched once into `cacheDir/<id>-<version>`; what an earlier version or
+// run left there goes.
 export async function fetchSource(source, cacheDir) {
-  const dir = join(cacheDir, `${source.id}-${source.version}`);
+  const name = `${source.id}-${source.version}`;
+  const dir = join(cacheDir, name);
+  mkdirSync(cacheDir, { recursive: true });
+  for (const entry of readdirSync(cacheDir)) {
+    if (entry.startsWith(`${source.id}-`) && entry !== name)
+      rmSync(join(cacheDir, entry), { recursive: true, force: true });
+  }
   if (existsSync(join(dir, ".complete"))) return dir;
   mkdirSync(dir, { recursive: true });
   const res = await fetch(source.tarball);
   if (!res.ok) throw new Error(`${source.tarball}: HTTP ${res.status}`);
-  const tgz = join(cacheDir, `${source.id}-${source.version}.tgz`);
-  writeFileSync(tgz, Buffer.from(await res.arrayBuffer()));
-  execFileSync("tar", ["xzf", tgz, "-C", dir, "--strip-components=1"], { stdio: "inherit" });
+  const input = Buffer.from(await res.arrayBuffer());
+  execFileSync("tar", ["xzf", "-", "-C", dir, "--strip-components=1"], { input });
   writeFileSync(join(dir, ".complete"), "");
   return dir;
 }

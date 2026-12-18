@@ -25,7 +25,7 @@ export async function harvestMocha({ dir, real, wrap, extra = {} }) {
     .sort()
     .map((f) => join(testDir, f));
   const cases = [];
-  const skipped = { arrayPattern: 0, nonString: 0 };
+  const skipped = { "a list of patterns": 0, "a pattern or path that is not a string": 0 };
   let current = { file: "", group: [] };
 
   const here = () => {
@@ -40,11 +40,11 @@ export async function harvestMocha({ dir, real, wrap, extra = {} }) {
   };
   const record = (pattern, path, options) => {
     if (Array.isArray(pattern)) {
-      skipped.arrayPattern++;
+      skipped["a list of patterns"]++;
       return;
     }
     if (typeof pattern !== "string" || typeof path !== "string") {
-      skipped.nonString++;
+      skipped["a pattern or path that is not a string"]++;
       return;
     }
     cases.push(makeCase(pattern, path, options, here(), current.group.join(" › ")));
@@ -195,7 +195,7 @@ export async function harvestMocha({ dir, real, wrap, extra = {} }) {
     Module._load = originalLoad;
     for (const k of Object.keys(mocha)) globalThis[k] = previous[k];
   }
-  return { cases, skipped, failures, files: files.length };
+  return { cases, skipped, failures };
 }
 
 // picomatch: `picomatch(pattern, options)` returns a matcher;
@@ -276,5 +276,5 @@ export async function harvestMinimatch(dir) {
       cases.push(makeCase(pattern, path, options, `test/patterns.js#${index}`, group));
     }
   }
-  return { cases, skipped: {}, failures: 0, files: 1 };
+  return { cases, skipped: {}, failures: 0 };
 }
