@@ -68,6 +68,21 @@ console.log("✓ the sparse NFA matches a folder named through a join");
 
 console.log("✓ a folder's trailing separators are dropped, and src/** matches the folder src");
 
+for (const size of [1, 6, 400]) {
+  const heads = ["a", "ab", "a.b", "é"];
+  const members = Array.from({ length: size }, (_, i) => `${heads[i % 4]}/${i % 7}/x${i}`);
+  for (const caseInsensitive of [false, true]) {
+    const fold = (s) => (caseInsensitive ? s.toLowerCase() : s);
+    const m = compileMatcher(members, { caseInsensitive });
+    for (const d of ["a", "A", "ab", "a.b", "é", "É", "a/4", "a/4/x4", "a/1", "b", "a.", "x"]) {
+      const below = members.some((p) => fold(p).startsWith(fold(d) + "/"));
+      assert.equal(m.matchDir(d).mayMatchBelow(), below, `${size} ${caseInsensitive} ${d}`);
+    }
+  }
+}
+
+console.log("✓ a list of literals may match below a folder exactly when a member starts with it");
+
 if (process.platform === "win32") {
   assert.deepEqual(compileMatcher(["src\\\\sub/*.ts", "src/sub/*.ts"]).staticPrefixes(), [
     "src/sub",

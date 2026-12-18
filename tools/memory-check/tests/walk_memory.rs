@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::atomic::Ordering::Relaxed;
 
-use globstar_walk::Walk;
+use globstar_walk::{Walk, WalkOptions};
 
 #[allow(dead_code)]
 #[path = "../src/counter.rs"]
@@ -18,6 +18,7 @@ fn a_walk_holds_little() {
     let root = std::env::temp_dir().join(format!("globstar-walk-memory-{}", std::process::id()));
     too_long_refused_unread(&root);
     folders_not_entries(&root.join("entries"));
+    long_head_named_once(&root);
     #[cfg(unix)]
     each_link_once(&root.join("links"));
     std::fs::remove_dir_all(&root).unwrap();
@@ -52,6 +53,24 @@ fn folders_not_entries(root: &Path) {
     assert!(first.path().starts_with(&dir));
     assert_eq!(rest, 19_999);
     assert!(held < MB / 4, "{held} bytes held before the first entry");
+}
+
+// With links not followed, a long literal head names its folders through
+// one member, the whole prefix, and not one member per folder on the way,
+// whose text would grow with the square of the head: these 4 KB held
+// 290 MB that way, and hold 0.3 MB.
+fn long_head_named_once(root: &Path) {
+    let pattern = "a/".repeat(2_000) + "*";
+    let opts = WalkOptions {
+        follow_symlinks: false,
+        ..WalkOptions::new(root)
+    };
+    let base = LIVE.load(Relaxed);
+    PEAK.store(base, Relaxed);
+    let walk = Walk::new(&pattern, opts).unwrap();
+    let peak = PEAK.load(Relaxed) - base;
+    drop(walk);
+    assert!(peak < 4 * MB, "{peak} bytes at the peak");
 }
 
 // 2,000 folders below a chain of 16 links hold the 16 links once, not

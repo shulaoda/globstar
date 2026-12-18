@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use globstar::error::MAX_PATTERN_LEN;
-use globstar::{CompileOptions, Glob, GlobError};
+use globstar::{CompileOptions, DirMatch, Glob, GlobError};
 
 #[derive(Debug)]
 pub struct Walk {
@@ -146,9 +146,8 @@ impl Walk {
                         }
                         literal.push(c);
                     }
-                    let ends = literal.match_indices('/').map(|(i, _)| i);
-                    for end in ends.chain([literal.len()]).filter(|&end| end > 0) {
-                        paths.push((raw.clone(), literal[..end].to_string()));
+                    if !literal.is_empty() {
+                        paths.push((raw.clone(), literal));
                     }
                 }
             }
@@ -398,8 +397,14 @@ impl Rules {
         }
         rel.extend_from_slice(text.as_bytes());
 
+        // A named path is a static prefix or a directory on the way to
+        // one, and so not pruned by the union of the prefixes.
         let target = if file_type.is_symlink()
-            && (self.follow_symlinks || self.named.as_ref().is_some_and(|n| n.is_match(rel)))
+            && (self.follow_symlinks
+                || self
+                    .named
+                    .as_ref()
+                    .is_some_and(|n| n.match_dir(rel) != DirMatch::Pruned))
         {
             if (!self.matcher.is_match(rel) || self.ignores(rel))
                 && (!self.matcher.match_dir(rel).may_match_below() || self.ignores_below(rel))

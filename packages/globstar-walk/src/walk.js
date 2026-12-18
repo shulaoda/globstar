@@ -120,9 +120,7 @@ function prepare(patterns, optsInput) {
     const paths = [];
     for (const { raw, body } of positives) {
       for (const start of compileMatcher(body, matcherOpts).staticPrefixes()) {
-        const prefix = start.replace(/^!|[*?\\[{]/g, "\\$&");
-        const ends = [...prefix.matchAll(/\//g)].map((m) => m.index).concat(prefix.length);
-        for (const end of ends) if (end > 0) paths.push({ raw, body: prefix.slice(0, end) });
+        if (start !== "") paths.push({ raw, body: start.replace(/^!|[*?\\[{]/g, "\\$&") });
       }
     }
     named = compileUnion(paths, matcherOpts);
@@ -220,7 +218,10 @@ function processDirents(ctx, dirents, frame, results, descend) {
     const childRel = relHead + name;
 
     let target = null;
-    if (dirent.isSymbolicLink() && (followSymlinks || named?.match(childRel))) {
+    if (
+      dirent.isSymbolicLink() &&
+      (followSymlinks || (named !== null && named.matchDir(childRel).kind !== "Pruned"))
+    ) {
       if (
         (!matcher.match(childRel) || (ignore !== null && ignore.match(childRel))) &&
         (!matcher.matchDir(childRel).mayMatchBelow() ||

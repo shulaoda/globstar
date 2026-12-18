@@ -217,6 +217,33 @@ fn a_union_of_many_file_names_keeps_its_literal_set() {
     assert!(union.is_match(b"src/m7/f9907.ts") && !union.is_match(b"src/m7/f9908.ts"));
 }
 
+// A union of literals knows exactly what lies below a folder, whatever its
+// size: some member starts with the folder and a `/`. The walker finds the
+// folders on the way to its named paths this way.
+#[test]
+fn a_union_of_literals_may_match_below_exactly() {
+    let heads = ["a", "ab", "a.b", "é"];
+    for size in [1, 6, 400] {
+        let members: Vec<String> = (0..size)
+            .map(|i| format!("{}/{}/x{i}", heads[i % 4], i % 7))
+            .collect();
+        for ci in [false, true] {
+            let fold = |s: &str| if ci { s.to_lowercase() } else { s.to_string() };
+            let opts = CompileOptions::default().case_insensitive(ci);
+            let union = Glob::union_with(&members, opts).unwrap();
+            for d in [
+                "a", "A", "ab", "a.b", "é", "É", "a/4", "a/4/x4", "a/1", "b", "a.", "x",
+            ] {
+                let below = members
+                    .iter()
+                    .any(|m| fold(m).starts_with(&(fold(d) + "/")));
+                let got = union.match_dir(d.as_bytes()).may_match_below();
+                assert_eq!(got, below, "{size} members, ci {ci}, {d}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_union_past_the_key_room_answers_as_its_members() {
     // One member gives more keys than the room: its chain is found by its

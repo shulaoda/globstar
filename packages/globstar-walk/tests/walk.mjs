@@ -6,6 +6,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import * as net from "node:net";
+import { Worker } from "node:worker_threads";
 import { glob, globSync, WalkError } from "../src/index.js";
 
 let failures = 0;
@@ -541,6 +542,26 @@ await check("followSymlinks: false reads a named link whose name holds meta byte
   const patterns = ["**/*.md", "\\!a,b]c}/*.txt", "\\[d\\{e/*.txt"];
   const want = ["!a,b]c}/a.txt", "[d{e/a.txt"];
   await expectBoth(root, patterns, { followSymlinks: false }, want, "named");
+});
+
+// One member per folder on the way would hold text that grows with the
+// square of the head: 8 KB of it took 800 MB that way.
+await check("followSymlinks: false names the folders of a long head in little memory", async () => {
+  const root = tmpTree("longhead", []);
+  const lib = JSON.stringify(new URL("../src/index.js", import.meta.url).href);
+  const code = `
+    const { parentPort } = require("node:worker_threads");
+    import(${lib}).then(({ globSync }) => {
+      const found = globSync("a/".repeat(4000) + "*", { cwd: ${JSON.stringify(root)}, followSymlinks: false });
+      parentPort.postMessage(found.length);
+    });
+  `;
+  const found = await new Promise((resolve, reject) => {
+    const w = new Worker(code, { eval: true, resourceLimits: { maxOldGenerationSizeMb: 64 } });
+    w.once("message", resolve);
+    w.once("error", reject);
+  });
+  assert.equal(found, 0);
 });
 
 await check("a seed with an empty segment is dropped", async () => {
