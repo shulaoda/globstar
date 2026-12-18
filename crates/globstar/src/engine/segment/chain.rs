@@ -58,6 +58,9 @@ impl Graph {
         };
         let mut wild_paths: Vec<Vec<u32>> = Vec::new();
         let mut wild_weight = 0;
+        // Joins weigh nothing, but each path read walks its own: paths that
+        // share a long run of them pay for it here.
+        let mut joins = 0;
         let mut literal_bytes: Vec<u8> = Vec::new();
         let mut literal_bounds: Vec<u32> = vec![0];
         let mut path: Vec<u32> = Vec::new();
@@ -75,6 +78,7 @@ impl Graph {
                     .copied()
                     .filter(|&i| !matches!(self.elems[i as usize], Elem::Join))
                     .collect();
+                joins += path.len() - nodes.len();
                 let literal = nodes
                     .iter()
                     .all(|&i| matches!(self.elems[i as usize], Elem::Lit(_)));
@@ -90,6 +94,7 @@ impl Graph {
                 }
                 if wild_weight > room(self.weight)
                     || literal_bytes.len() + literal_bounds.len() - 1 > room(self.weight)
+                    || joins > 4 * room(self.weight)
                 {
                     return None;
                 }

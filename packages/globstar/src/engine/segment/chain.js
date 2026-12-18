@@ -43,6 +43,7 @@ export function pathsOf(graph, ci) {
   }
   const paths = [];
   let pathWeight = 0;
+  let joins = 0;
   const literalPaths = [];
   let literalChars = 0;
   const path = [];
@@ -59,6 +60,7 @@ export function pathsOf(graph, ci) {
     const id = stack[top][nextAt[top]++];
     if (id === ACCEPT) {
       const nodes = path.filter((i) => graph.elems[i].kind !== EL_JOIN);
+      joins += path.length - nodes.length;
       if (nodes.every((i) => graph.elems[i].kind === EL_LIT)) {
         const joined = nodes.map((i) => graph.elems[i].litStr).join("/");
         literalPaths.push(ci ? asciiLower(joined) : joined);
@@ -72,7 +74,8 @@ export function pathsOf(graph, ci) {
       }
       if (
         pathWeight > room(graph.weight) ||
-        literalChars + literalPaths.length > room(graph.weight)
+        literalChars + literalPaths.length > room(graph.weight) ||
+        joins > 4 * room(graph.weight)
       ) {
         return none;
       }

@@ -41,7 +41,7 @@ What a call runs depends only on what compilation kept:
 | chains, a picker and an NFA          | the literal set and the chains: each chain after its gate, or what the index selects | the NFA (§6)              |
 | an NFA alone                         | the NFA                                                                              | the NFA                   |
 
-The graph keeps no chains, and the NFA answers `is_match` as well, when a brace cut a segment into pieces, when the wildcard paths weigh more than the room (§9, §11.1), when there are more than 64 of them and the chain index cannot select them (§5), when the literal paths take more bytes (one more per path) than the room, or when a path has more than two globstars, or two with nothing between them.
+The graph keeps no chains, and the NFA answers `is_match` as well, when a brace cut a segment into pieces, when the wildcard paths weigh more than the room (§9, §11.1), when there are more than 64 of them and the chain index cannot select them (§5), when the literal paths take more bytes (one more per path) than the room, when the paths read pass through more than four rooms of joins, or when a path has more than two globstars, or two with nothing between them.
 
 ## 3. The graph
 
@@ -169,6 +169,7 @@ What a layer enumerates is paid from a *room* of its own, of `max(4W, 64 KiB)` u
 | Threshold                            | Value                                   | Past it                                    |
 | ------------------------------------ | --------------------------------------- | ------------------------------------------ |
 | room (`room`), per kind of expansion | max(4 · weight, 64 KiB)                 | that expansion stops                       |
+| joins on the paths read              | 4 · room                                | no chains: the NFA answers                 |
 | wildcard chains (`MAX_CHAINS`)       | 64                                      | only the chain index picks them            |
 | chains past 64, by one key           | 64                                      | that key asks the NFA                      |
 | chains past 64 tried on every call   | 64                                      | no chains: the NFA answers                 |
@@ -232,7 +233,7 @@ The theorem is the sum of the lemmas below, one per layer of §2.
 
 **Lemma 4 (paths).** Enumerating the paths takes `O(W)`. The chains kept weigh at most the room, `O(W)`, together.
 
-*Proof sketch.* Every edge points forward, and every node the edges reach also reaches the accept state, the others being left out (§3.3). Every step of the depth-first walk thus lies on a path the walk completes; charge it to the first path completed below it. The steps charged to a path are its nodes below the place where it leaves the path before. Of those, a wildcard path's nodes that are not joins weigh at least their number, and a literal path's number at most its bytes plus one, and the walk stops once the wildcard paths weigh more than the room together, or the literal paths take more of its bytes. The joins are measured, not bounded by this argument: joins may follow one another (`{,/}` repeated leaves a run as long as the pattern), so a path could be charged a long run for a few other nodes. On 3,340 random graphs the walk took under 0.9 steps per pattern byte at 8 KiB, and at most four times the steps for four times the pattern. Left in, the nodes that reach no end would be entered once per way in: `{,/{,/{,a},}}` repeated to 64 KiB would take 25 million steps, and takes 20,000. ∎
+*Proof sketch.* Every edge points forward, and every node the edges reach also reaches the accept state, the others being left out (§3.3). Every step of the depth-first walk thus lies on a path the walk completes; charge it to the first path completed below it. The steps charged to a path are its nodes below the place where it leaves the path before. Of those, a wildcard path's nodes that are not joins weigh at least their number, and a literal path's number at most its bytes plus one, and the walk stops once the wildcard paths weigh more than the room together, or the literal paths take more of its bytes. Joins weigh nothing and may follow one another (`{,/}` repeated leaves a run as long as the pattern), so a path could be charged a long run for a few other nodes: `*a`, then `{**/,}` repeated, then `x` has paths that each hold three elements that weigh and a run of joins as long as the pattern. The walk therefore also counts the joins of each path it completes, and stops once they pass four rooms. Every step is then paid for, the nodes that weigh by their budgets and the joins by theirs, and the walk takes `O(R) = O(W)` steps. The joins' budget changes the chains of none of 86,000 random patterns and unions; uncounted, that pattern took 1.7 seconds to compile at 64 KiB, and takes under 0.02. Left in, the nodes that reach no end would be entered once per way in: `{,/{,/{,a},}}` repeated to 64 KiB would take 25 million steps, and takes 20,000. ∎
 
 **Lemma 5 (pickers and NFA).** The gates, the chain index and the graph NFA take `O(W log W)` time and `O(W)` memory.
 
@@ -260,7 +261,7 @@ The bounds count each hash-table operation as `O(1)`. Three kinds of table hash 
 
 The bounds also count the room as `O(W)`, and its floor of 64 KiB (§9) is a constant they hide: a pattern that weighs less than 16 KiB may expand as far as the floor allows. `k/`, then `{x/,y*,}` 32 times, then `{,/*}`, 263 bytes, keeps 577 KB, and a call on a 66-byte path takes 2.6 million instructions; at 519 bytes it keeps 599 KB. Past the floor the cost grows with the pattern again.
 
-`tools/memory-check/tests/scaling.rs` checks the theorems on 26 shapes: four times the pattern, from about 16 KiB to 64 KiB and so above the floor, costs at most five times the memory and eight times the time, and four times the path at most eight times the time.
+`tools/memory-check/tests/scaling.rs` checks the theorems on 27 shapes: four times the pattern, from about 16 KiB to 64 KiB and so above the floor, costs at most five times the memory and eight times the time, and four times the path at most eight times the time.
 
 ## 12. Execution in JS
 

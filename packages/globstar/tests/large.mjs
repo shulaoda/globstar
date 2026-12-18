@@ -431,6 +431,7 @@ for (const [pattern, path] of [
   ["{/,a,}".repeat(20), "aa/a"],
   ["{a/,}".repeat(64), "a/a/"],
   ["{,/{,/{,a},}}".repeat(5040), "//a"],
+  ["*a" + "{**/,}".repeat(10922) + "x", "za/x"],
 ]) {
   const start = performance.now();
   const m = compileMatcher(pattern);
