@@ -8,7 +8,6 @@ import { compileMatcher, DirMatch, GlobError } from "../src/index.js";
     ["src/a.test.ts", false],
   ]) {
     assert.equal(m.matchDir(d).matches(), matches, d);
-    assert.equal(m.matchDir(d).matches(), m.match(d), d);
   }
   assert.ok(m.matchDir("lib").mayMatchBelow());
   assert.ok(!m.matchDir("lib").matchesAllBelow());

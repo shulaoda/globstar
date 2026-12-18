@@ -10,11 +10,11 @@
 // A reference written from WALKER_SPEC answers each walk: it lists the whole
 // tree with plain fs calls, no seeding and no pruning, and keeps each file
 // that the patterns match on its path and no ignore entry does. Checked:
-// no path twice; nothing the
-// reference leaves out, nothing it keeps missing, except where the spec
-// lets a seed and a walk differ (§7.3, §9.4); an error only at or below
-// the locked folder or at a link into it, and one whenever a kept file lies
-// past it; Rust walks on after an error; sync, async and Rust agree.
+// no path twice; nothing the reference leaves out, nothing it keeps
+// missing, except where the spec lets a seed and a walk differ (§7.3,
+// §9.4); an error only at or below the locked folder or at a link into
+// it, and one whenever a kept file lies past it; Rust walks on after an
+// error; sync, async and Rust agree.
 //
 //   node scripts/fuzz-walk.mjs                     # 20 trees × 60 walks, seed 1
 //   node scripts/fuzz-walk.mjs --seed 7 --trees 300

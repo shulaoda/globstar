@@ -5,8 +5,8 @@
 #           descend-all-match (see corpus-dir.txt)
 # FLAGS defaults: dot=false (walker convention), case_insensitive=false
 #
-# Positive-only, like corpus-multi.txt: Rust's `Glob::union` rejects
-# `!`-prefixed members, and both runtimes must go through the same surface.
+# Positive-only, like corpus-multi.txt: a union takes no negated member
+# (GLOB_SPEC §16.1).
 # ============================================================================
 
 ## union.disjoint.roots

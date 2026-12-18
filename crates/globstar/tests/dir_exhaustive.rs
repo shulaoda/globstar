@@ -242,7 +242,7 @@ fn dir_exhaustive_unions() {
 }
 
 /// Segments that leave the last name empty as written (`""`, `{a,}`), by
-/// a star alone (`*`, `{,*}`), or either way (`{*,a}` with `{a,}`).
+/// a star alone (`*`, `{*,a}`), or either way (`{,*}`).
 #[test]
 fn dir_exhaustive_named() {
     const NAMING: &[&str] = &["a", "*", "**", "", "{a,}", "{*,a}", "{,*}", "a*"];

@@ -86,9 +86,9 @@ fn long_segments_compile_on_a_small_stack() {
         let seg = format!("a{}b", "*{,}".repeat(500));
         assert!(Glob::new(&seg).unwrap().is_match(b"axb"));
         let list: Vec<String> = (0..1000).map(|i| format!("*x{i}")).collect();
-        let list = format!("{{{}}}", list.join(","));
+        let list = format!("d/{{{}}}", list.join(","));
         let g = Glob::new_with(&list, CompileOptions::default().dot(false)).unwrap();
-        assert!(g.is_match(b"ax999") && !g.is_match(b".x999"));
+        assert!(g.is_match(b"d/ax999") && !g.is_match(b"d/.x999"));
     };
     let small = std::thread::Builder::new().stack_size(256 << 10);
     small.spawn(compile).unwrap().join().unwrap();
@@ -98,8 +98,8 @@ fn long_segments_compile_on_a_small_stack() {
 #[test]
 fn huge_segments_match_without_kept_closures() {
     let list: Vec<String> = (0..600).map(|i| format!("*x{i}")).collect();
-    let list = format!("{{{}}}", list.join(","));
-    for (dot, path, want) in [
+    let list = format!("d/{{{}}}", list.join(","));
+    for (dot, name, want) in [
         (true, "abx123", true),
         (true, "x599", true),
         (true, "x600", false),
@@ -109,6 +109,7 @@ fn huge_segments_match_without_kept_closures() {
         (false, "a.x5", true),
     ] {
         let g = Glob::new_with(&list, CompileOptions::default().dot(dot)).unwrap();
+        let path = format!("d/{name}");
         assert_eq!(g.is_match(path.as_bytes()), want, "{path} dot={dot}");
     }
 }

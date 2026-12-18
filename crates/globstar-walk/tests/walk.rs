@@ -679,7 +679,7 @@ fn walker_follow_false_reads_a_named_link_with_meta_bytes() {
 }
 
 // Seeds pass the ignore rules as walked entries do: a literal file, a
-// seeded folder, a seed under an ignored ancestor.
+// seeded folder, a seed below a folder whose files are all left out.
 #[test]
 fn walker_ignore_applies_to_seeded_prefixes() {
     let t = TmpTree::new("ignore_seed", &["src/generated/api.ts", "src/index.ts"]);
@@ -708,7 +708,7 @@ fn walker_ignore_applies_to_seeded_prefixes() {
     let got = t.walk_with(&["src/generated/api.ts"], opts(&["src/**"]));
     assert!(
         got.is_empty(),
-        "seed under ignored ancestor escaped: {got:?}"
+        "seed below a left-out folder escaped: {got:?}"
     );
 
     let got = t.walk_with(&["src/**/*.ts"], opts(&["**/generated/**"]));
@@ -770,8 +770,8 @@ fn walker_seed_surfaces_permission_error() {
 }
 
 // A link whose target cannot be checked is an Io error where the link could
-// be returned or entered, and is skipped elsewhere: a folder ignored by
-// `src/x.js/` is not entered.
+// be returned or entered, and is skipped elsewhere: a folder whose files
+// `src/x.js/` all leaves out is not entered.
 #[cfg(unix)]
 #[test]
 fn walker_reports_a_link_it_cannot_check() {
@@ -1033,7 +1033,7 @@ fn walker_bad_cwd_fails_for_every_pattern_shape() {
     }
 }
 
-// `{a,/b}` gives the prefix `/b`, which no walked path holds.
+// `{a,/b}/x` gives the prefix `/b/x`, which no walked path holds.
 #[test]
 fn walker_seed_with_an_empty_segment_is_dropped() {
     let t = TmpTree::new("empty_seg", &["a/x", "a/b/x", "b/x"]);
@@ -1238,8 +1238,8 @@ fn walker_seeds_see_the_tree_when_iterated() {
     assert_eq!(collect_rel(glob, t.root()), set(&[]));
 }
 
-// `**/node_modules/**/*` matches `node_modules/`, the folder asked with
-// its `/`, so the folder is never read.
+// `**/node_modules/**/*` takes every path below `node_modules`, so the
+// folder is never read.
 #[cfg(unix)]
 #[test]
 fn walker_skips_a_subtree_the_ignore_covers() {
@@ -1442,7 +1442,7 @@ fn windows_seeds_reach_what_a_root_walk_lists() {
         &["src/a.ts:s"],
         &["src/nul/a.ts"],
     ] {
-        assert!(walk(patterns, &["secret-keys"]).is_empty(), "{patterns:?}");
+        assert!(walk(patterns, &["secret-keys/"]).is_empty(), "{patterns:?}");
     }
 }
 
@@ -1532,7 +1532,7 @@ fn windows_a_short_name_reaches_nothing() {
     if !t.root().join("SECRET~1").exists() {
         return;
     }
-    for ignore in [&["secret-keys"][..], &[]] {
+    for ignore in [&["secret-keys/"][..], &[]] {
         let mut opts = WalkOptions::new(t.root());
         opts.ignore = ignore.iter().map(|s| s.to_string()).collect();
         assert_eq!(

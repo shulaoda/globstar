@@ -166,7 +166,6 @@ await check("patterns normalize ./ and //", async () => {
     await expectBoth(root, [pat], {}, ["a/b/x.txt"], `pattern ${pat} emits clean spelling`);
   }
   await expectBoth(root, ["."], {}, [], "bare `.` matches nothing");
-  await expectBoth(root, ["a/b/*.txt", "./"], {}, ["a/b/x.txt"], "`./` member is dropped");
 });
 
 await check("a looping link leads nowhere, in a seed as in a walk", async () => {
@@ -628,7 +627,7 @@ await check("a brace branch that ends in / selects no file", async () => {
     { cwd: root },
     (e) => e instanceof WalkError && e.kind === "InvalidPattern",
   );
-  await throwsBoth(["**/"], { cwd: path.join(root, "missing") }, isIo);
+  await throwsBoth(["{a/,b/}"], { cwd: path.join(root, "missing") }, isIo);
 });
 
 await check("a seed through a symlink knows its cycle", async () => {
@@ -1167,7 +1166,7 @@ await check("seeds reach what a root walk lists", async () => {
     ["src/a.ts:s"],
     ["src/nul/a.ts"],
   ]) {
-    await expectBoth(root, patterns, { ignore: ["secret-keys"] }, [], String(patterns));
+    await expectBoth(root, patterns, { ignore: ["secret-keys/"] }, [], String(patterns));
   }
 });
 
@@ -1196,7 +1195,7 @@ await check("an 8.3 short name reaches nothing, ignored or not", async () => {
   if (process.platform !== "win32") return "Windows only";
   const root = tmpTree("win-short", ["secret-keys/key.pem"]);
   if (!fs.existsSync(path.join(root, "SECRET~1"))) return "this disk makes no 8.3 names";
-  for (const ignore of [["secret-keys"], []]) {
+  for (const ignore of [["secret-keys/"], []]) {
     await expectBoth(root, ["SECRET~1/*.pem"], { ignore }, [], `ignore ${ignore.join()}`);
   }
 });

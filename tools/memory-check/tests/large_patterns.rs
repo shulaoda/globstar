@@ -125,7 +125,7 @@ fn large_patterns_stay_small() {
             8 * MB,
             16 * MB,
         ),
-        // A long segment keeps no per-state closures past the budget.
+        // A long segment of `*b` is held as its pieces, with no NFA.
         (
             "x*b*b...b, 64 KB",
             vec![format!("x{}b", "*b".repeat(32_000))],
@@ -272,7 +272,7 @@ fn large_patterns_stay_small() {
 fn one_more_state_costs_little() {
     even_steps(
         "segment NFA",
-        |k| format!("src/**/n*d[k-m]e?{}", "t".repeat(k)),
+        |k| format!("src/**/n*d{{k,m}}e?{}", "t".repeat(k)),
         2,
         20,
     );

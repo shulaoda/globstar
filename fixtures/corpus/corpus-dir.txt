@@ -9,8 +9,9 @@
 #   descend-match     = the directory matches AND descendants may match too
 #   descend-all       = the directory doesn't match, EVERY descendant does
 #   descend-all-match = the directory matches AND every descendant does
-# The two `-all` results need dot=true: under dot=false no wildcard matches
-# the dot-led names below, so a subtree is never fully covered.
+# For a pattern without `!`, the two `-all` results need dot=true: under
+# dot=false no wildcard matches the dot-led names below, so a subtree is
+# never fully covered.
 # See fixtures/corpus/README.md for format details
 # ============================================================================
 
@@ -190,7 +191,7 @@ x{/,/}{**,a}/y	x/	descend
 # ============================================================================
 
 ## keeps-the-mandatory-separator (§9.3, dir view §15.3)
-# x/{**,a}/** : x itself no match but all below does, deeper matches, wrong root prunes.
+# x/{**,a}/** : x matches and all below does, deeper matches, wrong root prunes.
 x/{**,a}/**	x	descend-all-match	dot=true
 x/{**,a}/**	x/y	descend-all-match	dot=true
 x/{**,a}/**	x/a	descend-all-match	dot=true
@@ -306,7 +307,8 @@ a/b/c/d	a/b/c/d/e	pruned
 a/b/c/d	x	pruned
 
 ## trailing.slash.globstar.dirs
-# Strict `/**`: the head dir itself never matches, everything below does.
+# `/**`: the head dir matches by the globstar taking no segment, and
+# everything below does.
 src/**	src	descend-match
 src/**	src/a	descend-match
 src/**	src/.a	pruned

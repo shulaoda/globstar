@@ -8,9 +8,8 @@
 # FLAGS          k=v[,k=v]; defaults dot=true, case_insensitive=false
 #
 # Negation (`!`-prefix patterns) is exercised in the single-pattern
-# corpus; this file stays positive-only because Rust's `Glob::union`
-# rejects `!`-prefixed members and we want every row to drive both
-# runtimes through the same surface.
+# corpus. This file is positive-only: a union takes no negated member
+# (GLOB_SPEC §16.1).
 # ============================================================================
 
 ## or.basic.two

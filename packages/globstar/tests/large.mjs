@@ -179,8 +179,8 @@ console.log("✓ a deep literal path keeps no list of its directories");
 }
 
 {
-  const list = `{${Array.from({ length: 600 }, (_, i) => `*x${i}`).join(",")}}`;
-  for (const [dot, path, want] of [
+  const list = `d/{${Array.from({ length: 600 }, (_, i) => `*x${i}`).join(",")}}`;
+  for (const [dot, name, want] of [
     [true, "abx123", true],
     [true, "x599", true],
     [true, "x600", false],
@@ -189,7 +189,7 @@ console.log("✓ a deep literal path keeps no list of its directories");
     [false, ".x5", false],
     [false, "a.x5", true],
   ]) {
-    assert.equal(compileMatcher(list, { dot }).match(path), want, `${path} dot=${dot}`);
+    assert.equal(compileMatcher(list, { dot }).match(`d/${name}`), want, `${name} dot=${dot}`);
   }
 }
 
@@ -296,7 +296,7 @@ async function evenSteps(name, shape, from, to) {
     prev = bytes;
   }
 }
-await evenSteps("segment NFA", (k) => `src/**/n*d[k-m]e?${"t".repeat(k)}`, 2, 20);
+await evenSteps("segment NFA", (k) => `src/**/n*d{k,m}e?${"t".repeat(k)}`, 2, 20);
 await evenSteps("graph NFA", (k) => `**/a${"/**/a".repeat(k)}`, 1, 14);
 
 {

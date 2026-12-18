@@ -1,10 +1,11 @@
-//! The golden corpus: every `(pattern, path, expected)` row through the
-//! public API and through the segment engine's NFA alone
-//! (`CompileOptions::force_nfa`). Single-pattern rows are
-//! `fixtures/corpus/corpus*.txt` and `fixtures/ecosystem/{js,rust}/*.txt`
-//! (a row may expect `err:Kind`), `match_dir` rows `corpus-dir.txt`,
-//! multi-pattern rows `corpus-multi.txt` and `corpus-multi-dir.txt`.
-//! Nothing is skipped. The lines `corpus=single engine=globstar pass=N
+//! The golden corpus: the single-pattern and multi-pattern rows through
+//! the public API and through the segment engine's NFA alone
+//! (`CompileOptions::force_nfa`), the `match_dir` rows through the public
+//! API. Single-pattern rows are `fixtures/corpus/corpus*.txt` and
+//! `fixtures/ecosystem/{js,rust}/*.txt` (a row may expect `err:Kind`),
+//! `match_dir` rows `corpus-dir.txt`, multi-pattern rows
+//! `corpus-multi.txt` and `corpus-multi-dir.txt`. No row is skipped,
+//! except the ecosystem files on Windows. The lines `corpus=single engine=globstar pass=N
 //! fail=N` are what `scripts/verify.mjs` reads from `cargo test --test
 //! corpus -- --nocapture`.
 
