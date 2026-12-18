@@ -79,6 +79,52 @@ fn a_sparse_union_matches_a_folder_whose_slash_alone_matches() {
     assert_eq!(union.match_dir(b"k5ax"), DirMatch::Descend);
 }
 
+// Past 64 states the graph NFA keeps dense rows while they fit 4 KiB (170
+// states).
+#[test]
+fn a_graph_past_64_states_keeps_dense_rows_within_bounds() {
+    let wilds =
+        |n: usize| -> Vec<String> { (0..n).map(|i| format!("src/*{i}/**/?*b{i}/*.ts")).collect() };
+    let paths = [
+        "",
+        "x",
+        "src",
+        "src/a7",
+        "src/a7/x",
+        "src/a7/x/yb7/z.ts",
+        "src/a7/yb7/z.ts",
+        "src/a7/b7/z.ts",
+        "src/a7/x/y/wb7/z.ts",
+        "src/a54/q/wb54/k.ts",
+        "src/a55/q/wb55/k.ts",
+        "src/a7/x/yb7/z.js",
+    ];
+    for (members, nfa) in [(wilds(55), "wide"), (wilds(56), "sparse")] {
+        let union = Glob::union(members.iter().map(String::as_str)).unwrap();
+        let shape = union.shape();
+        assert!(
+            shape.ends_with(&format!("nfa {nfa}")),
+            "{} x{}",
+            members[0],
+            members.len()
+        );
+        let each: Vec<Glob> = members.iter().map(|p| Glob::new(p).unwrap()).collect();
+        for path in paths {
+            let p = path.as_bytes();
+            let any = |f: &dyn Fn(&Glob) -> bool| each.iter().any(f);
+            assert_eq!(union.is_match(p), any(&|g| g.is_match(p)), "{path:?}");
+            let dir = union.match_dir(p);
+            assert_eq!(
+                dir.matches(),
+                any(&|g| g.match_dir(p).matches()),
+                "{path:?}"
+            );
+            let below = any(&|g| g.match_dir(p).may_match_below());
+            assert_eq!(dir.may_match_below(), below, "{path:?}");
+        }
+    }
+}
+
 // Past 64 chains the index alone picks them, by a key or by a literal
 // anywhere in a segment, and a key of more than 64 picks the NFA. With
 // more than 64 chains without either, more keys than the room, or nodes

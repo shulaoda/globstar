@@ -1,6 +1,7 @@
 //! What a pattern compiles to, stage by stage, on the tables the JS
-//! suite reads too: its AST (`fixtures/compiler-stages.tsv`) and the
-//! shape of its matcher (`fixtures/engine-shapes.tsv`). A slower routing
+//! suite reads too: its AST (`fixtures/compiler-stages.tsv`), the
+//! shape of its matcher (`fixtures/engine-shapes.tsv`) and its static
+//! prefixes (`fixtures/static-prefixes.tsv`). A slower routing
 //! still answers right, so only the shapes see it. And the way back: the
 //! pattern `escape` writes for a string, and the parts `split_prefix`
 //! cuts a pattern into.
@@ -10,7 +11,7 @@ use std::fmt::Write as _;
 
 use globstar::parse::ast::Node;
 use globstar::parse::parse;
-use globstar::{Glob, escape, split_prefix};
+use globstar::{CompileOptions, Glob, escape, split_prefix};
 
 const AST_CASES: &str = include_str!("../../../fixtures/compiler-stages.tsv");
 const SHAPE_CASES: &str = include_str!("../../../fixtures/engine-shapes.tsv");
@@ -257,48 +258,30 @@ fn patterns_compile_to_their_shapes() {
     assert!(rows >= 20, "only {rows} rows");
 }
 
-// Past 64 states the graph NFA keeps dense rows while they fit 4 KiB (170
-// states).
+// `fixtures/static-prefixes.tsv`: the patterns, `=>`, the sorted
+// prefixes. One pattern is `Glob::new`; more are a union.
 #[test]
-fn a_graph_past_64_states_keeps_dense_rows_within_bounds() {
-    let wilds =
-        |n: usize| -> Vec<String> { (0..n).map(|i| format!("src/*{i}/**/?*b{i}/*.ts")).collect() };
-    let paths = [
-        "",
-        "x",
-        "src",
-        "src/a7",
-        "src/a7/x",
-        "src/a7/x/yb7/z.ts",
-        "src/a7/yb7/z.ts",
-        "src/a7/b7/z.ts",
-        "src/a7/x/y/wb7/z.ts",
-        "src/a54/q/wb54/k.ts",
-        "src/a55/q/wb55/k.ts",
-        "src/a7/x/yb7/z.js",
-    ];
-    for (members, nfa) in [(wilds(55), "wide"), (wilds(56), "sparse")] {
-        let union = Glob::union(members.iter().map(String::as_str)).unwrap();
-        let shape = union.shape();
-        assert!(
-            shape.ends_with(&format!("nfa {nfa}")),
-            "{} x{}",
-            members[0],
-            members.len()
-        );
-        let each: Vec<Glob> = members.iter().map(|p| Glob::new(p).unwrap()).collect();
-        for path in paths {
-            let p = path.as_bytes();
-            let any = |f: &dyn Fn(&Glob) -> bool| each.iter().any(f);
-            assert_eq!(union.is_match(p), any(&|g| g.is_match(p)), "{path:?}");
-            let dir = union.match_dir(p);
-            assert_eq!(
-                dir.matches(),
-                any(&|g| g.match_dir(p).matches()),
-                "{path:?}"
-            );
-            let below = any(&|g| g.match_dir(p).may_match_below());
-            assert_eq!(dir.may_match_below(), below, "{path:?}");
+fn static_prefixes_match_the_shared_rows() {
+    for line in include_str!("../../../fixtures/static-prefixes.tsv").lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
         }
+        let cols: Vec<&str> = line.split('\t').collect();
+        let at = cols.iter().position(|c| *c == "=>").expect("a `=>` column");
+        let (patterns, want) = (&cols[..at], &cols[at + 1..]);
+        let glob = match patterns {
+            [p] => Glob::new(p),
+            ps => Glob::union(ps.iter().copied()),
+        }
+        .unwrap();
+        let got: Vec<String> = glob
+            .static_prefixes()
+            .into_iter()
+            .map(|p| String::from_utf8(p).unwrap())
+            .collect();
+        assert_eq!(got, want, "{patterns:?}");
     }
+    let ci = CompileOptions::default().case_insensitive(true);
+    let glob = Glob::new_with("Src/*.ts", ci).unwrap();
+    assert_eq!(glob.static_prefixes(), vec![b"Src".to_vec()]);
 }

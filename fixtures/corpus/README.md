@@ -15,10 +15,11 @@ the others do not pin), plus the platform-gated `corpus-unix.txt` and
 Other surfaces: `corpus-dir.txt` (`match_dir`), `corpus-multi.txt` /
 `corpus-multi-dir.txt` (unions).
 
-The spec corpus files are listed by hand in `crates/globstar/tests/corpus.rs` and
-`scripts/verify.mjs` — a new one must be added to BOTH, or it runs nowhere. Every
-`.txt` in `../ecosystem/js/` and `../ecosystem/rust/` runs without a list, on every
-platform but Windows.
+Both runners, `crates/globstar/tests/corpus.rs` and
+`packages/globstar/tests/corpus.mjs`, read every `.txt` here, so a new file needs
+no list. Every `.txt` in `../ecosystem/js/` and `../ecosystem/rust/` runs too, on
+every platform but Windows. No row here repeats another of its kind: same
+pattern, path, answer and flags (`corpus.rs` checks).
 
 ## Format
 
@@ -49,8 +50,7 @@ PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS]
 
 Nothing is skipped. A row whose pattern fails to compile where it expects
 an answer is a failure, and a short row, an unknown EXPECTED word or an
-unknown flag stops the run, in both runners (`crates/globstar/tests/corpus.rs`,
-`scripts/verify.mjs`).
+unknown flag stops the run, in both runners.
 
 ### Fields are written as they are
 

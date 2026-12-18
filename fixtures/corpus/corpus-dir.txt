@@ -142,8 +142,11 @@ src/{*,a}	src	descend
 {src/,src/?*}	src	descend-match
 # Trailing separators are removed, and `/` keeps its first (§15.3).
 src	src/	match
+src/	src//	match
+src/		descend
 src/*	src/	descend
 src/*	src//	descend
+src/**	src//	descend-all-match	dot=true
 /	//	match
 a/b	a/	descend
 /p/**	/	pruned	dot=true

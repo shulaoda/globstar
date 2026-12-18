@@ -1,18 +1,6 @@
 import assert from "node:assert/strict";
 import { compileMatcher, DirMatch, GlobError } from "../src/index.js";
 
-{
-  const m = compileMatcher("!**/*.test.ts");
-  for (const [d, matches] of [
-    ["lib", true],
-    ["src/a.test.ts", false],
-  ]) {
-    assert.equal(m.matchDir(d).matches(), matches, d);
-  }
-  assert.ok(m.matchDir("lib").mayMatchBelow());
-  assert.ok(!m.matchDir("lib").matchesAllBelow());
-}
-
 for (const [pattern, dir, kind, facts] of [
   ["src/**/*.ts", "lib", "Pruned", [false, false, false]],
   ["src", "src", "Match", [true, false, false]],
@@ -42,7 +30,7 @@ for (const [patterns, kind, index] of [
 }
 assert.throws(() => compileMatcher(["a", "!b"]), { pattern: "!b" });
 
-console.log("✓ a negated pattern, the six DirMatch kinds, a list with a negated member");
+console.log("✓ the six DirMatch kinds, a list with a negated member");
 
 {
   const m = compileMatcher(Array.from({ length: 60 }, (_, i) => `k${i}{/,*x/y}`));
@@ -53,20 +41,6 @@ console.log("✓ a negated pattern, the six DirMatch kinds, a list with a negate
 }
 
 console.log("✓ the sparse NFA matches a folder named through a join");
-
-{
-  for (const d of ["src", "src/", "src//"]) {
-    assert.equal(compileMatcher("src/*").matchDir(d).kind, "Descend", d);
-    assert.equal(compileMatcher("src/**").matchDir(d).kind, "DescendAllAndMatch", d);
-    assert.equal(compileMatcher("src/").matchDir(d).kind, "Match", d);
-  }
-  assert.equal(compileMatcher("/").matchDir("//").kind, "Match");
-  assert.equal(compileMatcher("/p/**").matchDir("/").kind, "Pruned");
-  assert.equal(compileMatcher("src/").matchDir("").kind, "Descend");
-  assert.ok(!compileMatcher("src/**").match("src"));
-}
-
-console.log("✓ a folder's trailing separators are dropped, and src/** matches the folder src");
 
 for (const size of [1, 6, 400]) {
   const heads = ["a", "ab", "a.b", "é"];

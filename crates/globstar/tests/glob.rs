@@ -310,34 +310,6 @@ fn glob_debug_is_short() {
     assert_eq!(text, r#"Glob { engine: "Segment", negated: false }"#);
 }
 
-// `fixtures/static-prefixes.tsv`: the patterns, `=>`, the sorted
-// prefixes. One pattern is `Glob::new`; more are a union.
-#[test]
-fn static_prefixes_match_the_shared_rows() {
-    for line in include_str!("../../../fixtures/static-prefixes.tsv").lines() {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let cols: Vec<&str> = line.split('\t').collect();
-        let at = cols.iter().position(|c| *c == "=>").expect("a `=>` column");
-        let (patterns, want) = (&cols[..at], &cols[at + 1..]);
-        let glob = match patterns {
-            [p] => Glob::new(p),
-            ps => Glob::union(ps.iter().copied()),
-        }
-        .unwrap();
-        let got: Vec<String> = glob
-            .static_prefixes()
-            .into_iter()
-            .map(|p| String::from_utf8(p).unwrap())
-            .collect();
-        assert_eq!(got, want, "{patterns:?}");
-    }
-    let ci = CompileOptions::default().case_insensitive(true);
-    let glob = Glob::new_with("Src/*.ts", ci).unwrap();
-    assert_eq!(glob.static_prefixes(), vec![b"Src".to_vec()]);
-}
-
 #[test]
 fn prefix_expansion_stays_within_the_budget() {
     let prefixes = |p: &str| Glob::new(p).unwrap().static_prefixes();

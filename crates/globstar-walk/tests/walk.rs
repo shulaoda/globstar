@@ -529,18 +529,6 @@ fn walker_reaches_a_long_path() {
     assert_eq!(t.walk(&[&long]), set(&[&long]));
 }
 
-// A file as `cwd` is one Io error that names it, as a missing `cwd` is.
-#[test]
-fn walker_file_cwd_is_an_io_error() {
-    let t = TmpTree::new("file_cwd", &["a.txt"]);
-    let file = t.root().join("a.txt");
-    let got: Vec<_> = Walk::new("*", file.as_path()).unwrap().collect();
-    assert!(
-        matches!(got.as_slice(), [Err(WalkError::Io { path, .. })] if *path == file),
-        "{got:?}"
-    );
-}
-
 // A link back to its ancestor is walked once more, then caught.
 #[test]
 fn walker_follow_symlinks_on_breaks_cycles() {
@@ -1017,6 +1005,8 @@ fn walker_seed_skips_looping_symlink_like_walk() {
     assert!(t.walk(&["links/loop.txt"]).is_empty());
 }
 
+// A missing `cwd`, or a file as `cwd`, is one Io error that names it,
+// whatever the pattern's shape.
 #[test]
 fn walker_bad_cwd_fails_for_every_pattern_shape() {
     let t = TmpTree::new("bad_cwd", &["file.txt"]);
@@ -1025,7 +1015,7 @@ fn walker_bad_cwd_fails_for_every_pattern_shape() {
         for pattern in ["src/*.rs", "Cargo.toml", "**/*.rs"] {
             let results: Vec<_> = Walk::new(pattern, cwd).unwrap().collect();
             assert!(
-                matches!(results.as_slice(), [Err(WalkError::Io { .. })]),
+                matches!(results.as_slice(), [Err(WalkError::Io { path, .. })] if path == cwd),
                 "{pattern} under {}: {results:?}",
                 cwd.display()
             );

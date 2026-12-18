@@ -1,47 +1,44 @@
-//! The golden corpus: the single-pattern and multi-pattern rows through
-//! the public API and through the segment engine's NFA alone
-//! (`CompileOptions::force_nfa`), the `match_dir` rows through the public
-//! API. Single-pattern rows are `fixtures/corpus/corpus*.txt` and
-//! `fixtures/ecosystem/{js,rust}/*.txt` (a row may expect `err:Kind`),
-//! `match_dir` rows `corpus-dir.txt`, multi-pattern rows
-//! `corpus-multi.txt` and `corpus-multi-dir.txt`. No row is skipped,
-//! except the ecosystem files on Windows. The lines `corpus=single engine=globstar pass=N
-//! fail=N` are what `scripts/verify.mjs` reads from `cargo test --test
-//! corpus -- --nocapture`.
+//! The golden corpus, twin of `packages/globstar/tests/corpus.mjs`: the
+//! single-pattern and multi-pattern rows through the public API and through
+//! the segment engine's NFA alone (`CompileOptions::force_nfa`), the
+//! `match_dir` rows through the public API. Single-pattern rows are every
+//! `fixtures/corpus` file but the dir and multi ones and the other
+//! platform's, and `fixtures/ecosystem/{js,rust}/*.txt` (a row may expect
+//! `err:Kind`). No row is skipped, except the ecosystem files on Windows.
 
 use globstar::{CompileOptions, DirMatch, Glob, GlobError};
+use std::collections::HashMap;
 use std::fmt::Debug;
 use std::path::PathBuf;
 
 const FIXTURES_DIR: &str = "../../fixtures";
 
-const SPEC_FILES: &[&str] = &[
-    "corpus/corpus.txt",
-    "corpus/corpus-utf8.txt",
-    "corpus/corpus-absolute.txt",
-    "corpus/corpus-case.txt",
-    "corpus/corpus-class.txt",
-    "corpus/corpus-err.txt",
-    #[cfg(windows)]
-    "corpus/corpus-windows.txt",
-    #[cfg(not(windows))]
-    "corpus/corpus-unix.txt",
-];
+const DIR_FILE: &str = "corpus/corpus-dir.txt";
+const MULTI_FILE: &str = "corpus/corpus-multi.txt";
+const MULTI_DIR_FILE: &str = "corpus/corpus-multi-dir.txt";
+
+fn txt_files(dir: &str) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(corpus_path(dir))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.ends_with(".txt"))
+        .collect();
+    names.sort();
+    names.into_iter().map(|n| format!("{dir}/{n}")).collect()
+}
 
 /// The ecosystem corpus was recorded on POSIX, so Windows skips it.
 fn single_files() -> Vec<String> {
-    let mut files: Vec<String> = SPEC_FILES.iter().map(|f| f.to_string()).collect();
-    if cfg!(windows) {
-        return files;
-    }
-    for side in ["js", "rust"] {
-        let mut names: Vec<String> = std::fs::read_dir(corpus_path(&format!("ecosystem/{side}")))
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|n| n.ends_with(".txt"))
-            .collect();
-        names.sort();
-        files.extend(names.into_iter().map(|n| format!("ecosystem/{side}/{n}")));
+    let other = if cfg!(windows) {
+        "corpus/corpus-unix.txt"
+    } else {
+        "corpus/corpus-windows.txt"
+    };
+    let mut files = txt_files("corpus");
+    files.retain(|f| ![DIR_FILE, MULTI_FILE, MULTI_DIR_FILE, other].contains(&f.as_str()));
+    if !cfg!(windows) {
+        files.extend(txt_files("ecosystem/js"));
+        files.extend(txt_files("ecosystem/rust"));
     }
     files
 }
@@ -335,7 +332,7 @@ fn corpus_single_engines_vs_truth() {
 fn corpus_multi_engines_vs_truth() {
     let mut globstar = Stats::default();
     let mut nfa = Stats::default();
-    let rows = rows_of("corpus/corpus-multi.txt", true);
+    let rows = rows_of(MULTI_FILE, true);
     assert!(!rows.is_empty(), "no multi-pattern corpus rows loaded");
     for row in &rows {
         let patterns = row.patterns();
@@ -357,7 +354,7 @@ fn corpus_multi_engines_vs_truth() {
 #[test]
 fn corpus_dir_engines_vs_truth() {
     let mut globstar = Stats::default();
-    let rows = rows_of("corpus/corpus-dir.txt", false);
+    let rows = rows_of(DIR_FILE, false);
     assert!(!rows.is_empty(), "no dir corpus rows loaded");
     for row in &rows {
         let pattern = row.pattern();
@@ -372,7 +369,7 @@ fn corpus_dir_engines_vs_truth() {
 #[test]
 fn corpus_multi_dir_engines_vs_truth() {
     let mut globstar = Stats::default();
-    let rows = rows_of("corpus/corpus-multi-dir.txt", false);
+    let rows = rows_of(MULTI_DIR_FILE, false);
     assert!(!rows.is_empty(), "no multi-dir corpus rows loaded");
     for row in &rows {
         let patterns = row.patterns();
@@ -382,4 +379,38 @@ fn corpus_multi_dir_engines_vs_truth() {
         });
     }
     finish("mdir", &[("globstar", &globstar)]);
+}
+
+/// A row of `fixtures/corpus` that repeats another of its kind (same
+/// pattern, path, answer and flags) adds nothing. The ecosystem files
+/// repeat by design: each library's suite is kept whole.
+#[test]
+fn corpus_rows_are_not_repeated() {
+    let single: Vec<String> = single_files()
+        .into_iter()
+        .filter(|f| f.starts_with("corpus/"))
+        .collect();
+    let kinds = [
+        (single, true),
+        (vec![MULTI_FILE.to_string()], true),
+        (vec![DIR_FILE.to_string()], false),
+        (vec![MULTI_DIR_FILE.to_string()], false),
+    ];
+    for (files, default_dot) in kinds {
+        let mut seen = HashMap::new();
+        for file in &files {
+            for row in rows_of(file, default_dot) {
+                let key = (
+                    row.pattern,
+                    row.path,
+                    row.expected,
+                    row.dot,
+                    row.case_insensitive,
+                );
+                if let Some(first) = seen.insert(key, row.at.clone()) {
+                    panic!("{} repeats {first}", row.at);
+                }
+            }
+        }
+    }
 }

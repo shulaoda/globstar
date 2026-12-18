@@ -37,9 +37,6 @@ jobs:
       - name: Test
         run: just test
 
-      - name: Cross-runtime corpora
-        run: just verify
-
   publish-crates:
     needs: verify
     runs-on: ubuntu-latest

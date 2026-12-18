@@ -7,8 +7,8 @@ do not edit the files by hand.
 
 Every row is a corpus row (`PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS]`,
 see [`../corpus/README.md`](../corpus/README.md)) that asserts **globstar's**
-answer, so `crates/globstar/tests/corpus.rs` and `scripts/verify.mjs` run
-them like the spec corpus. Per suite there are two files: `<lib>.txt` holds
+answer, so `crates/globstar/tests/corpus.rs` and `packages/globstar/tests/corpus.mjs`
+run them like the spec corpus. Per suite there are two files: `<lib>.txt` holds
 the rows where globstar and the library agree (both answers, or both
 refusing the pattern), `<lib>-diff.txt` the rows where they differ, grouped
 by reason, with the library's answer above each row.

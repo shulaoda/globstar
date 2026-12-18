@@ -10,10 +10,6 @@ setup:
     cargo build --release --workspace
     git config core.hooksPath .githooks
 
-# Cross-runtime correctness verification (Rust + JS × {single, multi, dir, mdir}).
-verify *args:
-    node scripts/verify.mjs {{args}}
-
 # Cross-runtime benchmarks → BENCHMARKS.md.
 bench *args:
     node scripts/bench.mjs {{args}}
