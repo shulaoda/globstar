@@ -418,7 +418,7 @@ await check("invalid member of a pattern list is named", async () => {
     () => globSync(many, { cwd: root }),
     (e) => e instanceof WalkError && e.pattern === many[4321] && e.message.length < 400,
   );
-  assert.ok(performance.now() - start < 500, "5,000 members took too long to fail");
+  assert.ok(performance.now() - start < 150, "5,000 members took too long to fail");
 });
 
 await check("WalkError.toJSON is readable", async () => {

@@ -7,7 +7,7 @@ default:
 # Install JS deps, prime Rust build cache, wire the pre-commit hook.
 setup:
     pnpm install
-    cargo build --release --workspace
+    cargo test --workspace --no-run
     git config core.hooksPath .githooks
 
 # Cross-runtime benchmarks → BENCHMARKS.md.

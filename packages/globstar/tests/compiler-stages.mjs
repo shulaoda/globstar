@@ -18,6 +18,8 @@ import { buildEngine, compileMatcher, parsePatterns } from "../src/glob.js";
 import { utf8Latin1 } from "../src/utf8.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
+const engineOf = (patterns, opts) =>
+  buildEngine(parsePatterns(patterns, true), { dot: true, caseInsensitive: false, ...opts });
 const cases = readFileSync(resolve(here, "../../../fixtures/compiler-stages.tsv"), "utf8");
 
 function bytes(value) {
@@ -227,31 +229,37 @@ for (const [a, b] of [
     assert.equal(union.matchDir(path), single.matchDir(path), `${a} ${b} ${path}`);
   }
 }
-const ciSet = buildEngine(parsePatterns(["Src/A.ts", "src/a.ts", "LIB/b.ts", "x/*.md"], true), {
-  dot: true,
-  caseInsensitive: true,
-});
+const ciSet = engineOf(["Src/A.ts", "src/a.ts", "LIB/b.ts", "x/*.md"], { caseInsensitive: true });
 assert.ok(ciSet.shape().includes("literals 2"), ciSet.shape());
 console.log("✓ a member spelled two ways matches as that member");
 
 {
   const prefix = Array.from({ length: 17 }, (_, i) => `p${i}/`).join("");
   const members = Array.from({ length: 200 }, (_, i) => `${prefix}n${i}/*.log`);
-  const engine = buildEngine(parsePatterns(members, true), { dot: true, caseInsensitive: false });
-  assert.ok(engine.shape().includes("| chains 1 |"), engine.shape());
-  const union = compileMatcher(members);
-  assert.ok(union.match(`${prefix}n7/x.log`) && !union.match(`${prefix}n200/x.log`));
+  const union = engineOf(members);
+  assert.ok(union.shape().includes("| chains 1 |"), union.shape());
+  assert.ok(union.isMatch(`${prefix}n7/x.log`) && !union.isMatch(`${prefix}n200/x.log`));
 }
 console.log("✓ members apart in one literal merge however deep they lie");
 
 {
   const files = Array.from({ length: 10_000 }, (_, i) => `src/m${i % 100}/f${i}.ts`);
-  const engine = buildEngine(parsePatterns(files, true), { dot: true, caseInsensitive: false });
-  assert.ok(engine.shape().includes("| literals 10000 |"), engine.shape());
-  const m = compileMatcher(files);
-  assert.ok(m.match("src/m7/f9907.ts") && !m.match("src/m7/f9908.ts"));
+  const union = engineOf(files);
+  assert.ok(union.shape().includes("| literals 10000 |"), union.shape());
+  assert.ok(union.isMatch("src/m7/f9907.ts") && !union.isMatch("src/m7/f9908.ts"));
 }
 console.log("✓ a union of many file names keeps its literal set");
+
+// One chain more than a word has bits: the index picks by id, not by bit.
+{
+  const members = Array.from({ length: 64 }, (_, i) => `d${i}/**/*.x${i}`);
+  const union = engineOf([...members, "a/b.txt", "c.txt"]);
+  assert.ok(union.shape().includes("| chains 64 | literals 2 |"), union.shape());
+  for (let i = 0; i < 64; i++) assert.ok(union.isMatch(`d${i}/q/f.x${i}`), `d${i}`);
+  assert.ok(union.isMatch("a/b.txt") && union.isMatch("c.txt"));
+  assert.ok(!union.isMatch("d1/q/f.x2"));
+}
+console.log("✓ a union past a word's chains names each by id");
 
 {
   const keyed = Array.from({ length: 5000 }, (_, i) => `d${i}/*/n${i}.js`);
@@ -286,17 +294,14 @@ console.log("✓ a union of many file names keeps its literal set");
     [product, "| chains 0 |"],
     [roomy, "| chains 0 |"],
   ]) {
-    const engine = buildEngine(parsePatterns(members, true), {
-      dot: false,
-      caseInsensitive: false,
-    });
-    assert.ok(engine.shape().includes(chains), engine.shape());
-    const union = compileMatcher(members);
+    const union = engineOf(members);
+    assert.ok(union.shape().includes(chains), union.shape());
     const nfa = compileMatcher(members, { __engine: "nfa" });
-    for (const path of paths) assert.equal(union.match(path), nfa.match(path), path);
+    for (const path of paths) assert.equal(union.isMatch(path), nfa.match(path), path);
+    if (members === keyed) {
+      assert.ok(union.isMatch("d4999/q/n4999.js") && !union.isMatch("d7/x/n8.js"));
+    }
   }
-  const union = compileMatcher(keyed);
-  assert.ok(union.match("d4999/q/n4999.js") && !union.match("d7/x/n8.js"));
 }
 console.log("✓ a union of many wildcard members keeps its chains while indexed");
 
@@ -367,17 +372,13 @@ console.log("✓ a union finds a member by a literal inside a segment");
     [10, "nfa small"],
     [11, "nfa sparse"],
   ]) {
-    const engine = buildEngine(parsePatterns(members(n), true), {
-      dot: true,
-      caseInsensitive: false,
-    });
-    assert.ok(engine.shape().endsWith(nfa), engine.shape());
-    const union = compileMatcher(members(n), { __engine: "nfa" });
-    const each = members(n).map((p) => compileMatcher(p));
+    const union = engineOf(members(n), { __engine: "nfa" });
+    assert.ok(union.shape().endsWith(nfa), union.shape());
+    const each = members(n).map((p) => engineOf([p]));
     for (const path of paths) {
       const answers = (m) => {
         const dir = m.matchDir(path);
-        return [m.match(path), dir.matches(), dir.mayMatchBelow()];
+        return [m.isMatch(path), dir.matches(), dir.mayMatchBelow()];
       };
       const any = each.map(answers).reduce((a, b) => a.map((x, i) => x || b[i]));
       assert.deepEqual(answers(union), any, `${n} ${path}`);
@@ -385,6 +386,19 @@ console.log("✓ a union finds a member by a literal inside a segment");
   }
 }
 console.log("✓ a union of 32 states keeps its accept state in the sign bit");
+
+// `k5/` names `k5` itself; in the sparse NFA a join stands between `k5` and
+// that empty segment.
+{
+  const union = engineOf(Array.from({ length: 60 }, (_, i) => `k${i}{/,*x/y}`));
+  assert.ok(union.shape().endsWith("nfa sparse"), union.shape());
+  assert.equal(union.matchDir("k5").kind, "Match");
+  assert.equal(union.matchDir("k5ax").kind, "Descend");
+  const cut = engineOf([`k/${"{/,a,}".repeat(40)}{,/}`]);
+  assert.ok(cut.shape().endsWith("nfa sparse"), cut.shape());
+  assert.equal(cut.matchDir("k").kind, "DescendAndMatch");
+}
+console.log("✓ the sparse NFA matches a folder named through a join");
 
 for (const bad of [
   { caseInsensitive: "false" },
@@ -531,11 +545,7 @@ console.log("✓ limits");
   for (const line of shapes.split("\n")) {
     if (line === "" || line.startsWith("#")) continue;
     const [want, ...patterns] = line.split("\t");
-    const engine = buildEngine(parsePatterns(patterns, true), {
-      dot: true,
-      caseInsensitive: false,
-    });
-    assert.equal(engine.shape(), want, patterns.join(" + ").slice(0, 60));
+    assert.equal(engineOf(patterns).shape(), want, patterns.join(" + ").slice(0, 60));
     rows++;
   }
   assert.ok(rows >= 20, `only ${rows} rows`);

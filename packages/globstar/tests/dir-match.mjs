@@ -32,16 +32,6 @@ assert.throws(() => compileMatcher(["a", "!b"]), { pattern: "!b" });
 
 console.log("✓ the six DirMatch kinds, a list with a negated member");
 
-{
-  const m = compileMatcher(Array.from({ length: 60 }, (_, i) => `k${i}{/,*x/y}`));
-  assert.equal(m.matchDir("k5").kind, "Match");
-  assert.equal(m.matchDir("k5ax").kind, "Descend");
-  const cut = compileMatcher(`k/${"{/,a,}".repeat(40)}{,/}`);
-  assert.equal(cut.matchDir("k").kind, "DescendAndMatch");
-}
-
-console.log("✓ the sparse NFA matches a folder named through a join");
-
 for (const size of [1, 6, 400]) {
   const heads = ["a", "ab", "a.b", "é"];
   const members = Array.from({ length: size }, (_, i) => `${heads[i % 4]}/${i % 7}/x${i}`);
