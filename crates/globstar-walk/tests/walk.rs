@@ -68,11 +68,15 @@ fn symlink(target: impl AsRef<Path>, link: impl AsRef<Path>) -> bool {
     let (target, link) = (target.as_ref(), link.as_ref());
     #[cfg(unix)]
     let made = std::os::unix::fs::symlink(target, link);
+    // Windows does not resolve a relative target written with `/`, so it is
+    // written with `\`, as Node's `fs.symlink` does.
     #[cfg(windows)]
-    let made = if link.parent().unwrap().join(target).is_dir() {
-        std::os::windows::fs::symlink_dir(target, link)
+    let target = PathBuf::from(target.to_str().unwrap().replace('/', "\\"));
+    #[cfg(windows)]
+    let made = if link.parent().unwrap().join(&target).is_dir() {
+        std::os::windows::fs::symlink_dir(&target, link)
     } else {
-        std::os::windows::fs::symlink_file(target, link)
+        std::os::windows::fs::symlink_file(&target, link)
     };
     match made {
         Ok(()) => true,
@@ -1026,8 +1030,8 @@ fn walker_seed_skips_looping_symlink_like_walk() {
 #[test]
 fn walker_bad_cwd_fails_for_every_pattern_shape() {
     let t = TmpTree::new("bad_cwd", &["file.txt"]);
-    let file = t.root().join("file.txt");
-    for cwd in [Path::new("/nonexistent-globstar-cwd"), file.as_path()] {
+    let (missing, file) = (t.root().join("missing"), t.root().join("file.txt"));
+    for cwd in [missing.as_path(), file.as_path()] {
         for pattern in ["src/*.rs", "Cargo.toml", "**/*.rs"] {
             let results: Vec<_> = Walk::new(pattern, cwd).unwrap().collect();
             assert!(
