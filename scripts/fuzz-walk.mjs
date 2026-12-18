@@ -184,8 +184,9 @@ function buildTree(root) {
 // The whole tree by plain fs calls: `{ rel, kind, unreadable }` per entry,
 // a link read through where `reads` takes its path and a non-directory
 // elsewhere, a link that leads nowhere left out, one whose target cannot be
-// checked unreadable, a link that closes a cycle not entered (§5).
-function snapshot(root, reads) {
+// checked unreadable, a link that closes a cycle not entered (§5). Each
+// link met is added to `met`.
+function snapshot(root, reads, met = []) {
   const nodes = [];
   const stack = [{ abs: root, rel: "", links: [], node: null }];
   while (stack.length) {
@@ -206,6 +207,7 @@ function snapshot(root, reads) {
       let typed = entry;
       const isLink = entry.isSymbolicLink();
       if (isLink) {
+        met.push(rel);
         if (!reads(rel)) {
           nodes.push({ rel, kind: "file" });
           continue;
@@ -246,7 +248,7 @@ function snapshot(root, reads) {
 // path a positive pattern spells out: one of its own static prefixes, or a
 // folder on the way to one. Null when a pattern does not compile.
 function linkReader(c) {
-  if (c.follow) return { key: "follow", reads: () => true };
+  if (c.follow) return { reads: () => true };
   const named = new Set();
   try {
     for (const raw of c.patterns) {
@@ -261,11 +263,10 @@ function linkReader(c) {
     return null;
   }
   named.delete("");
-  const key = JSON.stringify([c.ci, ...[...named].sort((a, b) => (a < b ? -1 : +(a > b)))]);
   // §7.3: on a case-insensitive disk a seed opens a named path spelled in
   // another case, and reads through a link there that a listing would not.
   const folded = new Set([...named].map(fold));
-  const spell = caseInsensitiveFs && { key: "spell" + key, reads: (rel) => folded.has(fold(rel)) };
+  const spell = caseInsensitiveFs && { reads: (rel) => folded.has(fold(rel)) };
   // GLOB_SPEC §13: a character matches its own cases, ASCII apart from
   // the characters past it.
   const same = (a, b) =>
@@ -279,7 +280,7 @@ function linkReader(c) {
         const [x, r] = [[...n], [...rel]];
         return x.length === r.length && x.every((ch, i) => same(ch, r[i]));
       }));
-  return { key, reads, spell };
+  return { reads, spell };
 }
 
 // WALKER_SPEC §4.3: no empty or `.` segment, a `..` takes back the name
@@ -533,20 +534,25 @@ async function fuzzTree(k) {
   const t = buildTree(root);
   const cases = Array.from({ length: CASES }, () => genCase(t));
   // The tree as each walk sees it, by how it treats links; the followed
-  // view always, for the spellings that §7.3 lets a seed return.
-  const readers = [{ key: "follow", reads: () => true }, ...cases.map(linkReader)];
-  const views = (list) => {
-    const out = new Map();
+  // view always, for the spellings that §7.3 lets a seed return. A view
+  // reads through no link the followed one does not meet, so the links
+  // met that it reads through tell it apart.
+  const readers = [{ reads: () => true }, ...cases.map(linkReader)];
+  const spells = readers.map((r) => r?.spell);
+  const met = [];
+  const followed = snapshot(root, () => true, met);
+  for (const r of [...readers, ...spells]) if (r) r.key = JSON.stringify(met.filter(r.reads));
+  const views = (list, out = new Map()) => {
     for (const r of list) if (r && !out.has(r.key)) out.set(r.key, snapshot(root, r.reads));
     return out;
   };
   // A spelling view only widens what a walk may return, so the open tree
   // is enough for it.
-  const open = views([...readers, ...readers.map((r) => r?.spell)]);
+  const open = views([...readers, ...spells], new Map([[readers[0].key, followed]]));
   const lockAbs = t.lock ? path.join(root, t.lock.rel) : null;
   if (lockAbs) fs.chmodSync(lockAbs, t.lock.mode);
   try {
-    const locked = views(readers);
+    const locked = t.lock ? views(readers) : open;
     if ([...open.values(), ...locked.values()].some((v) => !v)) {
       stats.skipped++;
       return;
@@ -561,8 +567,7 @@ async function fuzzTree(k) {
         return false;
       }
     };
-    const routes = (nodes) =>
-      nodes.filter((n) => n.kind === "dir" && reachesLock(n.rel)).map((n) => n.rel);
+    const routes = new Map();
     const rust = runRust(root, cases);
     if (rust.crash) {
       report("rust-crash", k, t, cases[0], rust.crash);
@@ -614,7 +619,12 @@ async function fuzzTree(k) {
       const steps = heads.flatMap((p) =>
         p.split("/").map((_, i, s) => s.slice(0, i + 1).join("/")),
       );
-      const tops = [...routes(nodes), ...steps.filter((p) => p && reachesLock(p))];
+      if (!routes.has(key))
+        routes.set(
+          key,
+          nodes.filter((n) => n.kind === "dir" && reachesLock(n.rel)).map((n) => n.rel),
+        );
+      const tops = [...routes.get(key), ...steps.filter((p) => p && reachesLock(p))];
       const unreadable = opened(rule, nodes)
         .filter((n) => n.unreadable)
         .map((n) => n.rel);
@@ -622,7 +632,7 @@ async function fuzzTree(k) {
       // own, where a link that leads nowhere is still a file, also as a
       // seed in another case reads it.
       const spell = readers[i + 1].spell;
-      const spelled = [...open.get("follow"), ...all, ...(spell ? open.get(spell.key) : [])].map(
+      const spelled = [...followed, ...all, ...(spell ? open.get(spell.key) : [])].map(
         (n) => n.rel,
       );
       const seen = new Set(spelled);
