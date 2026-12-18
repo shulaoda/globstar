@@ -7,7 +7,7 @@ const N_TRIAL = 1000;
 // and V8's code space ran out at 50,000 members (500 picomatch builds of
 // infix-dirs-100, ~100 MB of code), far below the heap limit.
 const MEMBERS_PER_TRIAL = 20_000;
-const TRIALS = 5;
+const TRIALS = 3;
 const PEAK_TRIALS = 9;
 
 const fixture = (name) =>
@@ -15,9 +15,15 @@ const fixture = (name) =>
     .split("\n")
     .filter((l) => l !== "" && !l.startsWith("#"));
 
+// The A/B driver (`bench.mjs --compare`) passes `--compare`, which adds the
+// directory rows and drops the memory table, and `--only=<regex>`, which
+// registers only the groups it matches.
+const COMPARE = process.argv.includes("--compare");
+const ONLY = new RegExp(process.argv.find((a) => a.startsWith("--only="))?.slice(7) ?? "");
+
 export const PATHS = fixture("paths.txt");
 // The directories above PATHS, each once, in the order a walk meets them.
-export const DIRS = [];
+const DIRS = [];
 for (const path of PATHS) {
   for (let at = path.indexOf("/"); at >= 0; at = path.indexOf("/", at + 1)) {
     const dir = path.slice(0, at);
@@ -68,24 +74,19 @@ export function fresh(patterns) {
   });
 }
 
-export const MISS = "crates/core/src/foo";
+const MISS = "crates/core/src/foo";
 
-export function assertMisses(libs, inputs, path) {
-  for (const [name, build, run] of libs) {
-    for (const input of inputs) {
-      if (run(build(input), path)) {
-        throw new Error(`${name} matches ${path} with ${JSON.stringify(input)}: not a miss`);
-      }
-    }
-  }
-}
-
-export function assertAgree(libs, inputs, paths) {
+// Every library answers as the first does on every path and on MISS, which
+// the first does not match.
+function assertAgree(libs, inputs) {
+  const [[first, build0, run0], ...rest] = libs;
   for (const input of inputs) {
-    const [[first, build0, run0], ...rest] = libs;
     const want = build0(input);
+    if (run0(want, MISS)) {
+      throw new Error(`${first} matches ${MISS} with ${JSON.stringify(input)}: not a miss`);
+    }
     const others = rest.map(([name, build, run]) => [name, build(input), run]);
-    for (const path of paths) {
+    for (const path of [...PATHS, MISS]) {
       const expected = run0(want, path);
       for (const [name, m, run] of others) {
         if (run(m, path) !== expected) {
@@ -112,9 +113,10 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   }
   const timed = lib === undefined ? libs : libs.filter(([name]) => name === lib);
 
+  const timedGroup = (name, f) => ONLY.test(name) && group(name, f);
+
   if (process.argv.includes("--peak")) {
-    assertAgree(libs, inputs, [...PATHS, MISS]);
-    assertMisses(libs, inputs, MISS);
+    assertAgree(libs, inputs);
     console.log(`===== PEAK MEMORY (median of ${PEAK_TRIALS}, B/build) =====\n`);
     const bias = peakOf(
       () => null,
@@ -135,7 +137,7 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   // criterion does; the driver divides a match row by the number of paths.
   for (const [label, input] of rows) {
     const matchers = timed.map(([name, build, call]) => [name, build(input), call]);
-    group(`match: ${label}`, () => {
+    timedGroup(`match: ${label}`, () => {
       summary(() => {
         for (const [name, m, call] of matchers) {
           bench(name, () => {
@@ -147,10 +149,10 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   }
 
   const [dirName, dirBuild, dirCall] = dirLib;
-  if (lib === undefined || lib === dirName) {
+  if (COMPARE && (lib === undefined || lib === dirName)) {
     for (const [label, input] of rows) {
       const m = dirBuild(input);
-      group(`dir: ${label}`, () => {
+      timedGroup(`dir: ${label}`, () => {
         bench(dirName, () => {
           for (const dir of DIRS) do_not_optimize(dirCall(m, dir));
         });
@@ -161,7 +163,7 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   // A fresh input is made outside the timing: mitata computes a yield's
   // numbered parameters before it starts the clock.
   for (const [label, input] of rows) {
-    group(`build: ${label}`, () => {
+    timedGroup(`build: ${label}`, () => {
       summary(() => {
         for (const [name, build] of timed) {
           bench(name, function* () {
@@ -170,7 +172,7 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
         }
       });
     });
-    group(`compile: ${label}`, () => {
+    timedGroup(`compile: ${label}`, () => {
       summary(() => {
         for (const [name, build, call] of timed) {
           bench(name, function* () {
@@ -187,8 +189,8 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   await run({ format: "mitata" });
   // After the timing: the check calls each library's `call` on every row's
   // matchers, and V8's feedback there would carry into the timed rows.
-  assertAgree(libs, inputs, [...PATHS, MISS]);
-  assertMisses(libs, inputs, MISS);
+  assertAgree(libs, inputs);
+  if (COMPARE) return;
 
   console.log(`\n===== MEMORY (median of ${TRIALS}, B/matcher) =====\n`);
   memoryTable(header, rows, timed, (build, call, input) =>

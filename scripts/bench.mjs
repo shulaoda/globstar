@@ -4,7 +4,7 @@
 // and multi-pattern matchers, plus the walkers, Rust and JS columns side
 // by side.
 //
-//   node scripts/bench.mjs              # full run (~5 min on Apple Silicon)
+//   node scripts/bench.mjs              # full run (~6.5 min on Apple Silicon)
 //   node scripts/bench.mjs --skip-rust  # JS only
 //   node scripts/bench.mjs --skip-js    # Rust only
 //   node scripts/bench.mjs --compare <rev> [--rounds 3] [--only <regex>]
@@ -254,9 +254,10 @@ if (at > 0) {
   for (const side of ["a", "b"]) {
     const cwd = join(AB, side);
     process.stderr.write(`[compare] building side ${side}\n`);
-    run("pnpm", ["install", "--filter", "bench...", "--prefer-offline", "--frozen-lockfile"], {
-      cwd,
-    });
+    if (!SKIP_JS) {
+      const argv = ["install", "--filter", "bench...", "--prefer-offline", "--frozen-lockfile"];
+      run("pnpm", argv, { cwd });
+    }
     if (SKIP_RUST) continue;
     const env = { ...RUST_ENV, CARGO_TARGET_DIR: resolve(ROOT, RUST_ENV.CARGO_TARGET_DIR) };
     // Cargo names a workspace crate's build by its place in the workspace
@@ -295,11 +296,13 @@ if (at > 0) {
       if (SKIP_JS) continue;
       for (const bench of ["matcher_single", "matcher_multi"]) {
         for (const lib of ["globstar", "picomatch"]) {
-          const argv = ["--expose-gc", `packages/bench/benches/${bench}.js`, `--lib=${lib}`];
+          const file = `packages/bench/benches/${bench}.js`;
+          const argv = ["--expose-gc", file, `--lib=${lib}`, "--compare", `--only=${only}`];
           note(side, `js ${bench}`, parseMitata(run("node", argv, { cwd })));
         }
       }
-      const walker = run("node", ["--expose-gc", "packages/bench/benches/walker.js"], { cwd });
+      const argv = ["--expose-gc", "packages/bench/benches/walker.js", `--only=${only}`];
+      const walker = run("node", argv, { cwd });
       note(side, "js walker", parseMitata(walker));
     }
   }
@@ -627,7 +630,7 @@ sections.push(`## Test corpus
 | \`huge-set-pos\` | 10 positives spanning roots / extensions |
 | \`ignore-list-40\` | 40 ignore entries of unlike shapes (\`fixtures/bench/ignore-list.txt\`) |
 | \`file-list-100\` | 100 literal files over 10 folders (\`src/<area>/mod_<i>.ts\`): literal paths, kept as one sorted set and answered by one search |
-| \`gitignore-89\` | a project's .gitignore as globs (\`fixtures/bench/gitignore-list.txt\`): 89 directories, extensions and file names anywhere plus a few rooted entries; the like shapes merge into one chain each |
+| \`gitignore-89\` | a project's .gitignore as globs (\`fixtures/bench/gitignore-list.txt\`): 79 directories, extensions and file names anywhere and 10 rooted entries; the like shapes merge into one chain each |
 | \`infix-dirs-100\` | \`**/*<i>*/**\` for i = 0..99 (\`fixtures/bench/infix-list.txt\`): a folder name with the number anywhere, which no key can file: globstar searches a path's segments for the hundred numbers in one pass |
 | \`global-586\` | a global .gitignore as globs (\`fixtures/bench/gitignore-global.txt\`, from alafourcadev/ultimate-gitignore): 533 file names, extensions and directories anywhere and 53 rooted entries |
 | \`openssl-500\` | openssl's .gitignore as globs (\`fixtures/bench/gitignore-openssl.txt\`): 456 rooted entries, 436 of them literal paths, and 44 anywhere |

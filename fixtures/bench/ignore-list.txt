@@ -1,9 +1,7 @@
 # The `ignore-list-40` bench set: an ignore list of the shapes real
 # projects write, 40 members of unlike structure, where the uniform
-# lists of the other rows factor into one chain. Read through crates/globstar/benches/common/mod.rs
-# (the matcher_multi bench and tools/memory-check) and
-# packages/bench/benches/shared.js. No member matches the bench's
-# miss, `crates/core/src/foo`.
+# lists of the other rows factor into one chain. No member matches the
+# bench's miss, `crates/core/src/foo`.
 **/node_modules/**
 **/.git/**
 **/dist/**

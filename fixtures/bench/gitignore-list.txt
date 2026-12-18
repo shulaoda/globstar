@@ -2,9 +2,7 @@
 # as a walker's ignore option gets it: 27 directories anywhere
 # (`**/dir/**`), 30 extensions anywhere (`**/*.ext`), 22 file names
 # anywhere (`**/name`) and 10 rooted entries. The lists of like shape
-# merge into one chain each (a set of names, a set of suffixes). Read
-# through crates/globstar/benches/common/mod.rs (the matcher_multi bench
-# and tools/memory-check) and packages/bench/benches/shared.js. No
+# merge into one chain each (a set of names, a set of suffixes). No
 # member matches the bench's miss, `crates/core/src/foo`.
 **/node_modules/**
 **/.git/**

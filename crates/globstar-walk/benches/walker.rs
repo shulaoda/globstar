@@ -9,7 +9,7 @@ use globstar_walk::{Walk, WalkOptions};
 use ignore::{WalkBuilder, overrides::OverrideBuilder};
 use std::fs;
 use std::hint::black_box;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const TREE_SCALES: &[&TreeShape] = &[&TREE_SMALL, &TREE_LARGE];
 
@@ -133,12 +133,13 @@ fn build_tree(shape: &TreeShape) -> (PathBuf, Vec<String>) {
 /// list before it is timed, or the bench stops.
 fn bench_combo(
     c: &mut Criterion,
-    scale: &TreeShape,
+    scale: &str,
+    root: &Path,
+    paths: &[String],
     label: &str,
     patterns: &[&str],
     ignore: &[&str],
 ) {
-    let (root, paths) = build_tree(scale);
     let glob = Glob::union(patterns).unwrap();
     let skip: Vec<Glob> = ignore.iter().map(|p| Glob::new(p).unwrap()).collect();
     let want = paths
@@ -155,25 +156,25 @@ fn bench_combo(
         let opts = WalkOptions {
             dot: true,
             ignore: black_box(ignore).iter().map(|p| p.to_string()).collect(),
-            ..WalkOptions::new(&root)
+            ..WalkOptions::new(root)
         };
         let w = Walk::from_patterns(black_box(patterns), opts).unwrap();
         w.filter(|r| r.is_ok()).count()
     };
     let globwalk = || {
-        globwalk::GlobWalkerBuilder::from_patterns(&root, black_box(&all))
+        globwalk::GlobWalkerBuilder::from_patterns(root, black_box(&all))
             .build()
             .unwrap()
             .filter_map(|e| e.ok())
             .count()
     };
     let ignore = || {
-        let mut ob = OverrideBuilder::new(&root);
+        let mut ob = OverrideBuilder::new(root);
         for p in &all {
             ob.add(black_box(p)).unwrap();
         }
         let ov = ob.build().unwrap();
-        let mut wb = WalkBuilder::new(&root);
+        let mut wb = WalkBuilder::new(root);
         wb.standard_filters(false);
         wb.hidden(false);
         wb.overrides(ov);
@@ -187,9 +188,9 @@ fn bench_combo(
         ("globwalk", &globwalk),
         ("ignore", &ignore),
     ];
-    let mut g = c.benchmark_group(format!("walk_{}_{}", scale.name, label));
+    let mut g = c.benchmark_group(format!("walk_{scale}_{label}"));
     for (name, walk) in walkers {
-        assert_eq!(walk(), want, "{name} on the {} tree, {label}", scale.name);
+        assert_eq!(walk(), want, "{name} on the {scale} tree, {label}");
         g.bench_function(name, |b| b.iter(|| black_box(walk())));
     }
     g.finish();
@@ -197,8 +198,9 @@ fn bench_combo(
 
 fn run(c: &mut Criterion) {
     for shape in TREE_SCALES {
+        let (root, paths) = build_tree(shape);
         for &(label, patterns, ignore) in SETS {
-            bench_combo(c, shape, label, patterns, ignore);
+            bench_combo(c, shape.name, &root, &paths, label, patterns, ignore);
         }
     }
 }

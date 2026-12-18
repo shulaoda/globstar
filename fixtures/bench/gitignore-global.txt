@@ -10,10 +10,8 @@
 # an earlier one after the rewrite. The 5 members wax cannot parse (a
 # `:`, `\#`, `$` or `,`) are dropped too, so every library matches the
 # same set through its own set API: `**/Thumbs.db:encryptable`,
-# `**/\#*\#`, `**/.\#*`, `**/*$py.class` and `**/*.py,cover`. Read
-# through crates/globstar/benches/common/mod.rs (the matcher_multi
-# bench and tools/memory-check) and packages/bench/benches/shared.js.
-# No member matches the bench's miss, `crates/core/src/foo`.
+# `**/\#*\#`, `**/.\#*`, `**/*$py.class` and `**/*.py,cover`. No
+# member matches the bench's miss, `crates/core/src/foo`.
 **/.DS_Store
 **/.DS_Store?
 **/.AppleDouble

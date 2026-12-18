@@ -4,10 +4,8 @@
 # and `images/joomla*`. The translation: a line with a `/` before its
 # end is rooted, and loses a leading `/`; the template has no
 # negations, no line without a `/` and no line that repeats another.
-# wax parses every member. Read through
-# crates/globstar/benches/common/mod.rs (the matcher_multi bench and
-# tools/memory-check) and packages/bench/benches/shared.js. No member
-# matches the bench's miss, `crates/core/src/foo`.
+# wax parses every member. No member matches the bench's miss,
+# `crates/core/src/foo`.
 .htaccess
 administrator/cache/*
 administrator/components/com_actionlogs/*

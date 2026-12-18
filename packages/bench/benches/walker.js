@@ -108,14 +108,22 @@ const SETS = {
   ],
 };
 
-// Each walker must find what globstar's matcher picks from the tree's own
-// list before it is timed, or the bench stops.
+// The A/B driver passes `--only=<regex>`: only the groups it matches run.
+const ONLY = new RegExp(process.argv.find((a) => a.startsWith("--only="))?.slice(7) ?? "");
+
+// Each walker must find the files globstar's matcher picks from the tree's
+// own list before it is timed, or the bench stops.
 for (const shape of TREES) {
   const { root, paths } = buildTree(shape);
   for (const [label, [patterns, ignore]] of Object.entries(SETS)) {
+    const name = `walk_${shape.name}_${label}`;
+    if (!ONLY.test(name)) continue;
     const matcher = compileMatcher(patterns);
     const skip = ignore.map((p) => compileMatcher(p));
-    const want = paths.filter((p) => matcher.match(p) && !skip.some((m) => m.match(p))).length;
+    const want = paths
+      .filter((p) => matcher.match(p) && !skip.some((m) => m.match(p)))
+      .sort()
+      .join("\n");
     const opts = { cwd: root, dot: true, onlyFiles: true, ignore };
     const walkers = {
       globstar: () => glob(patterns, { cwd: root, dot: true, ignore }),
@@ -123,18 +131,15 @@ for (const shape of TREES) {
       globby: () => globby(patterns, opts),
       tinyglobby: () => tinyGlob(patterns, opts),
     };
-    for (const [name, walk] of Object.entries(walkers)) {
-      const got = (await walk()).length;
-      if (got !== want) {
-        throw new Error(
-          `${name} finds ${got} files on the ${shape.name} tree, ${label}, not ${want}`,
-        );
+    for (const [walker, walk] of Object.entries(walkers)) {
+      if ((await walk()).sort().join("\n") !== want) {
+        throw new Error(`${walker} finds other files on the ${shape.name} tree, ${label}`);
       }
     }
-    group(`walk_${shape.name}_${label}`, () => {
+    group(name, () => {
       summary(() => {
-        for (const [name, walk] of Object.entries(walkers)) {
-          bench(name, async () => do_not_optimize(await walk()));
+        for (const [walker, walk] of Object.entries(walkers)) {
+          bench(walker, async () => do_not_optimize(await walk()));
         }
       });
     });
