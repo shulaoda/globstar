@@ -552,6 +552,22 @@ fn walker_follow_symlinks_on_breaks_cycles() {
     );
 }
 
+// A cycle is found by the folder a link reaches, whatever its spelling:
+// where the filesystem folds case, `../A` and `../a` are one folder.
+#[test]
+fn walker_finds_cycles_by_the_on_disk_spelling() {
+    let probe = TmpTree::new("case_probe", &["X"]);
+    if !probe.root().join("x").exists() {
+        return;
+    }
+    let t = TmpTree::new("case_cycle", &["a/x.txt"]);
+    if !symlink("../A", t.root().join("a/up1")) || !symlink("../a", t.root().join("a/up2")) {
+        return;
+    }
+    let want = set(&["a/up1/x.txt", "a/up2/x.txt", "a/x.txt"]);
+    assert_eq!(t.walk(&["**/*.txt"]), want);
+}
+
 // WALKER_SPEC §4.3: a `..` takes back the name before it, by text alone,
 // as `cwd` does (§2.2), so a link before it is not followed. A name with dots
 // is a name, and an escaped `\.\.` names a `..` that no listing yields.

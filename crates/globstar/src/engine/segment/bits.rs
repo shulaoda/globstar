@@ -266,15 +266,20 @@ mod tests {
     use crate::engine::bytes::{LONE, is_sep};
     use crate::parse::ast::{CharClass, Node};
 
-    fn class_takes(cls: &CharClass, c: u32) -> bool {
+    /// Under `ci` an ASCII letter is listed when its other case is. Past
+    /// ASCII nothing folds here: compiling has spelled out every case of a
+    /// letter as a class first (fold.rs).
+    fn class_takes(cls: &CharClass, c: u32, ci: bool) -> bool {
         if c < 0x80 && is_sep(c as u8) {
             return false;
         }
-        let member = cls
-            .ranges
-            .iter()
-            .any(|&(lo, hi)| u32::from(lo) <= c && c <= u32::from(hi));
-        member != cls.negated
+        let listed = |c: u32| {
+            cls.ranges
+                .iter()
+                .any(|&(lo, hi)| u32::from(lo) <= c && c <= u32::from(hi))
+        };
+        let letter = c < 0x80 && (c as u8).is_ascii_alphabetic();
+        (listed(c) || (ci && letter && listed(c ^ 0x20))) != cls.negated
     }
 
     #[test]
@@ -309,9 +314,12 @@ mod tests {
             let Node::Class(cls) = &ast.body else {
                 panic!("{pattern} is not one class: {:?}", ast.body);
             };
-            let set = CharSet::of(cls, false);
-            for c in (0..0x80).chain(wide) {
-                assert_eq!(set.takes(c), class_takes(cls, c), "{pattern} at {c:#x}");
+            for ci in [false, true] {
+                let set = CharSet::of(cls, ci);
+                for c in (0..0x80).chain(wide) {
+                    let want = class_takes(cls, c, ci);
+                    assert_eq!(set.takes(c), want, "{pattern} (ci {ci}) at {c:#x}");
+                }
             }
         }
     }

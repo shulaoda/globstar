@@ -235,6 +235,16 @@ assert.ok(ciSet.shape().includes("literals 2"), ciSet.shape());
 console.log("✓ a member spelled two ways matches as that member");
 
 {
+  const prefix = Array.from({ length: 17 }, (_, i) => `p${i}/`).join("");
+  const members = Array.from({ length: 200 }, (_, i) => `${prefix}n${i}/*.log`);
+  const engine = buildEngine(parsePatterns(members, true), { dot: true, caseInsensitive: false });
+  assert.ok(engine.shape().includes("| chains 1 |"), engine.shape());
+  const union = compileMatcher(members);
+  assert.ok(union.match(`${prefix}n7/x.log`) && !union.match(`${prefix}n200/x.log`));
+}
+console.log("✓ members apart in one literal merge however deep they lie");
+
+{
   const files = Array.from({ length: 10_000 }, (_, i) => `src/m${i % 100}/f${i}.ts`);
   const engine = buildEngine(parsePatterns(files, true), { dot: true, caseInsensitive: false });
   assert.ok(engine.shape().includes("| literals 10000 |"), engine.shape());
@@ -347,6 +357,34 @@ console.log("✓ a union of many wildcard members keeps its chains while indexed
   assert.ok(union.match("D7/S17X") && !union.match("d7/t17x"));
 }
 console.log("✓ a union finds a member by a literal inside a segment");
+
+// Ten members are 31 states and the accept state, the last bit of a small
+// NFA's int32; eleven are stepped sparsely.
+{
+  const members = (n) => Array.from({ length: n }, (_, i) => `**/a${i}*/**/b${i}?`);
+  const paths = ["", "x", "a9", "a9/b9", "a9/b9x", "q/a9z/r/b9x", "a9/b8x", "a0/b0x", "a10/b10x"];
+  for (const [n, nfa] of [
+    [10, "nfa small"],
+    [11, "nfa sparse"],
+  ]) {
+    const engine = buildEngine(parsePatterns(members(n), true), {
+      dot: true,
+      caseInsensitive: false,
+    });
+    assert.ok(engine.shape().endsWith(nfa), engine.shape());
+    const union = compileMatcher(members(n), { __engine: "nfa" });
+    const each = members(n).map((p) => compileMatcher(p));
+    for (const path of paths) {
+      const answers = (m) => {
+        const dir = m.matchDir(path);
+        return [m.match(path), dir.matches(), dir.mayMatchBelow()];
+      };
+      const any = each.map(answers).reduce((a, b) => a.map((x, i) => x || b[i]));
+      assert.deepEqual(answers(union), any, `${n} ${path}`);
+    }
+  }
+}
+console.log("✓ a union of 32 states keeps its accept state in the sign bit");
 
 for (const bad of [
   { caseInsensitive: "false" },

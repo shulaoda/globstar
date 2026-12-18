@@ -446,6 +446,14 @@ for (const [pattern, path] of [
   assert.ok(m.match(path), pattern.slice(0, 7));
 }
 
+{
+  const m = compileMatcher("{a/,b/}".repeat(9000) + "x");
+  const path = "a/".repeat(100) + "x";
+  const start = performance.now();
+  for (let i = 0; i < 100; i++) assert.equal(m.match(path), false);
+  within(performance.now() - start, 50, "18,000 states, two active: 100 misses");
+}
+
 for (const unit of ["{**,a}/", "{**,*}/", "{a,}**/", "**{,a}/"]) {
   const path = "a/".repeat(16) + "x";
   const start = performance.now();

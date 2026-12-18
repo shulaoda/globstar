@@ -49,6 +49,15 @@ fn large_patterns_stay_small() {
             MB,
             32 * MB,
         ),
+        // A literal path keeps no list of the folders on its way.
+        (
+            "a literal path of 32,000 segments",
+            vec!["b".to_string(), format!("m0/{}a", "a/".repeat(31_990))],
+            "b",
+            true,
+            MB,
+            16 * MB,
+        ),
         (
             "20,000 dir/file members",
             names(20_000, |i| format!("dir{i}/file{i}")),
