@@ -18,6 +18,7 @@
 //
 //   node scripts/fuzz-walk.mjs                     # 20 trees × 60 walks, seed 1
 //   node scripts/fuzz-walk.mjs --seed 7 --trees 300
+//   node scripts/fuzz-walk.mjs --cases 30          # walks per tree
 //   node scripts/fuzz-walk.mjs --seed 7 --tree 12  # one tree again, as a failure names it
 //
 // A failure prints its tree as steps, its walk, and what differs.

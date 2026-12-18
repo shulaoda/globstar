@@ -113,8 +113,8 @@ function parse(pattern) {
   return { negated, body };
 }
 
-// Every expansion as a flat token list; null past `limit` expansions.
-function expand(tokens, limit) {
+// Every expansion as a flat token list; null past 512 expansions.
+function expand(tokens) {
   let acc = [[]];
   for (const tok of tokens) {
     if (tok.t !== BRACE) {
@@ -123,11 +123,11 @@ function expand(tokens, limit) {
     }
     const alts = [];
     for (const br of tok.branches) {
-      const sub = expand(br, limit);
+      const sub = expand(br);
       if (sub === null) return null;
       alts.push(...sub);
     }
-    if (acc.length * alts.length > limit) return null;
+    if (acc.length * alts.length > 512) return null;
     const next = [];
     for (const e of acc) for (const a of alts) next.push([...e, ...a]);
     acc = next;
@@ -219,9 +219,9 @@ function regexOfAll(exps, dot, ci) {
   return new RegExp(`^(?:${src})$`, "su");
 }
 
-export function compileRef(pattern, { dot = true, caseInsensitive = false } = {}, limit = 512) {
+export function compileRef(pattern, { dot = true, caseInsensitive = false } = {}) {
   const { negated, body } = parse(pattern);
-  const exps = expand(body, limit);
+  const exps = expand(body);
   if (exps === null) return null;
   const re = regexOfAll(exps, dot, caseInsensitive);
   return (path) => re.test(path.toWellFormed()) !== negated;
@@ -232,9 +232,9 @@ export function compileRef(pattern, { dot = true, caseInsensitive = false } = {}
 // whose last segment is stars alone, not a globstar, takes no empty name
 // there, so that segment is read as `?*`. Trailing `/`s are dropped,
 // and a path of them alone keeps one (§15.3).
-export function compileRefDir(pattern, { dot = true, caseInsensitive = false } = {}, limit = 512) {
+export function compileRefDir(pattern, { dot = true, caseInsensitive = false } = {}) {
   const { negated, body } = parse(pattern);
-  const exps = expand(body, limit);
+  const exps = expand(body);
   if (exps === null) return null;
   const minus = (exp) => {
     let from = exp.length;

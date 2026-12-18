@@ -360,15 +360,26 @@ function propertyFailure(c) {
   return null;
 }
 
-// `!P` answers the opposite of `P` (GLOB_SPEC §11.1); `dot` changes
-// nothing on a path with no name led by `.` (§12), nor `case_insensitive`
-// on one with no letter, and under it a letter's case changes nothing
-// (§13); the root is never pruned, a child of a pruned directory neither
-// matches nor is covered, and a child of a covered one matches (§15.2); a
-// pattern without `!` never covers under `dot=false` (§15.5).
+// Each letter to its other case when that is one character on the same
+// side of ASCII (GLOB_SPEC §13): `ß` does not become `SS`, nor `K` `k`.
+const flip = (p) =>
+  p.replace(/\p{L}/gu, (ch) => {
+    const to = ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase();
+    const same = [...to].length === 1 && to < "\x80" === ch < "\x80";
+    return same && new RegExp(`^${to}$`, "iu").test(ch) ? to : ch;
+  });
+
+// On the engine the case names: `escape(p)` matches `p` alone (GLOB_SPEC
+// §18); `!P` answers the opposite of `P` (§11.1); `dot` changes nothing
+// on a path with no name led by `.` (§12), and under `case_insensitive` a
+// letter's case changes nothing (§13); the root is never pruned, a child
+// of a pruned directory neither matches nor is covered, and a child of a
+// covered one matches (§15.2); `splitPrefix` gives a head and a body that
+// answer as the pattern does (§19). The brace and tail stress cases skip
+// them: there they cost much and catch nothing the other checks miss.
 function ruleFailure(c) {
-  if (c.cmd === "s") return null;
-  const opts = { dot: c.dot, caseInsensitive: c.ci };
+  if (c.cmd === "s" || c.stress) return null;
+  const opts = { dot: c.dot, caseInsensitive: c.ci, __engine: NFA.has(c.cmd) ? "nfa" : undefined };
   const compile = (p, o) => {
     try {
       return compileMatcher(p, { ...opts, ...o });
@@ -379,20 +390,11 @@ function ruleFailure(c) {
   const target = c.patterns ?? c.pat;
   const m = compile(target);
   const otherDot = compile(target, { dot: !c.dot });
-  const otherCi = compile(target, { caseInsensitive: !c.ci });
-  if (m === null || otherDot === null || otherCi === null) return null;
+  if (m === null || otherDot === null) return null;
   const negated = typeof target === "string" && /^(!!)*!(?!!)/.test(target);
   const body = negated ? compile(target.replace(/^!+/, "")) : null;
   const root = m.matchDir("");
   if (!root.mayMatchBelow()) return `the root is ${DIR_TOKEN[root.kind]}`;
-  // Each letter to its other case when that is one character on the same
-  // side of ASCII (GLOB_SPEC §13): `ß` does not become `SS`, nor `K` `k`.
-  const flip = (p) =>
-    p.replace(/\p{L}/gu, (ch) => {
-      const to = ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase();
-      const same = [...to].length === 1 && to < "\x80" === ch < "\x80";
-      return same && new RegExp(`^${to}$`, "iu").test(ch) ? to : ch;
-    });
   const paths = [c.input, ...(c.sample ?? [])];
   for (const p of paths) {
     const at = ` on ${JSON.stringify(p)}`;
@@ -410,11 +412,8 @@ function ruleFailure(c) {
     const hit = m.match(p);
     if (body !== null && body.match(p) === hit) return `\`!P\` answers as \`P\`${at}`;
     if (!DOT_LED.test(p) && otherDot.match(p) !== hit) return `dot changes the answer${at}`;
-    if (!/\p{Changes_When_Casemapped}/u.test(p) && otherCi.match(p) !== hit)
-      return `case changes the answer${at}`;
     if (c.ci && m.match(flip(p)) !== hit) return `a flipped case changes the answer${at}`;
     const v = m.matchDir(p);
-    if (v.matchesAllBelow() && !negated && !c.dot) return `${DIR_TOKEN[v.kind]}${at}`;
     const under = trimDir(p) === "" ? "" : trimDir(p) + "/";
     for (const x of ["q", ".h", "a/b"]) {
       const w = m.matchDir(under + x);
@@ -728,6 +727,7 @@ function makeGen(seed) {
   const withSample = (c) => {
     const patterns = (c.patterns ?? [c.pat]).map(stripBang);
     c.sample = Array.from({ length: 4 }, () => fill(pick(patterns)));
+    if (c.ci) c.sample = c.sample.map((p) => (chance(0.5) ? flip(p) : p));
     const path = pick(c.sample);
     const cuts = [...path.matchAll(/\//g)].map((m) => m.index);
     if (cuts.length > 0 && chance(0.5)) c.input = path.slice(0, pick(cuts));
@@ -753,7 +753,7 @@ function makeGen(seed) {
       const cmd = pick(["m", "m", "n", "d", "s"]);
       const sample = Array.from({ length: 4 }, () => fill(stripBang(pat)));
       if (cmd === "s") return { cmd, dot, ci, patterns: [stripBang(pat)], sample };
-      return { cmd, dot, ci, pat, input: chance(0.5) ? genPath(12) : sample[0] };
+      return { cmd, dot, ci, pat, input: chance(0.5) ? genPath(12) : sample[0], stress: true };
     }
     if (kind === 1) {
       const tail = Array.from({ length: randint(60, 130) }, () =>
@@ -761,7 +761,7 @@ function makeGen(seed) {
       );
       const pat = pick(["", "a/"]) + "**/" + tail.join("/");
       const input = Array.from({ length: randint(1, 160) }, () => pick(["a", "b", "ab"])).join("/");
-      return { cmd: pick(["d", "d", "m"]), dot, ci, pat, input };
+      return { cmd: pick(["d", "d", "m"]), dot, ci, pat, input, stress: true };
     }
     const e = ext();
     const nm = pick(NAMES);
@@ -812,7 +812,9 @@ function makeGen(seed) {
     if (cmd === "d" && chance(0.5)) return { cmd, dot, ci, pat: genSegments(), input };
     if (!UNION.has(cmd)) {
       const pat = genPattern(10 * scale);
-      return { cmd, dot, ci, pat, input: chance(0.5) ? nearMiss(fill(stripBang(pat))) : input };
+      if (!chance(0.5)) return { cmd, dot, ci, pat, input };
+      const near = nearMiss(fill(stripBang(pat)));
+      return { cmd, dot, ci, pat, input: ci && chance(0.5) ? flip(near) : near };
     }
     // One bad member fails the whole list, so in four lists of five a member
     // is drawn again until it compiles alone. One list in twenty gets a

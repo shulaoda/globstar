@@ -2,8 +2,9 @@
 //! `scripts/fuzz-walk.mjs`): one request per line on stdin, one result
 //! token per line on stdout.
 //!
-//! Tab-separated. The first field is the command, the second two flag
-//! chars, `dot` then `case_insensitive` (`0`/`1`); every following field
+//! Tab-separated. The first field is the command, the second the flag
+//! chars, `dot` then `case_insensitive` (`0`/`1`), and for `w` then
+//! `follow_symlinks`; every following field
 //! is a byte-escaped token (`\\` a backslash, `\xHH` the byte `0xHH`).
 //!
 //! | line                                  | op                                       | output tokens                      |
