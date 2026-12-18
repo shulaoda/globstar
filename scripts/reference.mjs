@@ -138,9 +138,14 @@ function expand(tokens, limit) {
 const isLetter = (c) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
 const hex = (c) => `\\u{${c.toString(16)}}`;
 // Under `ci`, a character past ASCII matches the characters past ASCII
-// that Unicode simple case folding maps to the same one, which is what a
-// RegExp with the `i` and `u` flags compares (§13).
-const pastAscii = (re, ci) => (ci ? `(?=[^\\0-\\x7f])(?i:${re})` : re);
+// that Unicode simple case folding maps to the same one, which is what an
+// `(?i:…)` group compares with the `u` flag (§13). Two of them fold to
+// ASCII letters, the Kelvin sign to `k` and `ſ` to `s`, and §13 keeps
+// those apart: they match only themselves, and no other folds to ASCII.
+// (No lookahead marks a character past ASCII: V8 14.6 answers some
+// regexes with one and a few `(?i:…)` groups wrongly.)
+const FOLDS_TO_ASCII = [0x17f, 0x212a];
+const pastAscii = (re, ci) => (ci ? `(?i:${re})` : re);
 // A class as a RegExp: its ASCII members one by one (letters in both cases
 // under `ci`), its ranges past ASCII, and never a `/` (§8.2).
 function charSet(tok, ci) {
@@ -150,9 +155,19 @@ function charSet(tok, ci) {
     if (c !== 0x2f && (has(c) || (ci && isLetter(c) && has(c ^ 0x20)))) s += hex(c);
   }
   let wide = "";
-  for (const [lo, hi] of tok.ranges)
-    if (hi >= 0x80) wide += `${hex(Math.max(lo, 0x80))}-${hex(hi)}`;
-  const alts = [s && `[${s}]`, wide && pastAscii(`[${wide}]`, ci)].filter(Boolean);
+  let exact = "";
+  for (const [lo, hi] of tok.ranges) {
+    let from = Math.max(lo, 0x80);
+    for (const c of ci ? FOLDS_TO_ASCII : []) {
+      if (c < from || c > hi) continue;
+      if (from < c) wide += `${hex(from)}-${hex(c - 1)}`;
+      exact += hex(c);
+      from = c + 1;
+    }
+    if (from <= hi) wide += `${hex(from)}-${hex(hi)}`;
+  }
+  const parts = [s && `[${s}]`, wide && pastAscii(`[${wide}]`, ci), exact && `[${exact}]`];
+  const alts = parts.filter(Boolean);
   if (tok.neg) return alts.length === 0 ? "[^/]" : `(?!${alts.join("|")})[^/]`;
   return alts.length === 0 ? "(?!)" : `(?:${alts.join("|")})`;
 }
@@ -179,7 +194,7 @@ function regexOf(exp, dot, ci) {
     if (tok.t === LIT) {
       const c = tok.c;
       if (ci && isLetter(c)) re += `[${hex(c | 0x20)}${hex(c & ~0x20)}]`;
-      else re += c >= 0x80 ? pastAscii(hex(c), ci) : hex(c);
+      else re += c >= 0x80 && !FOLDS_TO_ASCII.includes(c) ? pastAscii(hex(c), ci) : hex(c);
       segStart = false;
     } else if (tok.t === SEP) {
       re += "/";

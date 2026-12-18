@@ -261,7 +261,7 @@ The bounds count each hash-table operation as `O(1)`. Three kinds of table hash 
 
 The bounds also count the room as `O(W)`, and its floor of 64 KiB (§9) is a constant they hide: a pattern that weighs less than 16 KiB may expand as far as the floor allows. `k/`, then `{x/,y*,}` 32 times, then `{,/*}`, 263 bytes, keeps 577 KB, and a call on a 66-byte path takes 2.6 million instructions; at 519 bytes it keeps 599 KB. Past the floor the cost grows with the pattern again.
 
-`tools/memory-check/tests/scaling.rs` checks the theorems on 27 shapes: four times the pattern, from about 16 KiB to 64 KiB and so above the floor, costs at most five times the memory and eight times the time, and four times the path at most eight times the time.
+`tools/memory-check/tests/scaling.rs` checks the theorems on 32 shapes: four times the pattern, from about 16 KiB to 64 KiB and so above the floor, costs at most five times the memory and eight times the time, and four times the path at most eight times the time.
 
 ## 12. Execution in JS
 

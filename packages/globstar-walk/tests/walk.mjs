@@ -564,12 +564,15 @@ await check("followSymlinks: false names the folders of a long head in little me
   assert.equal(found, 0);
 });
 
-await check("a seed with an empty segment is dropped", async () => {
-  const root = tmpTree("emptyseg", ["a/x", "a/b/x", "b/x"]);
+await check("a seed with an empty, `.` or `..` segment is dropped", async () => {
+  const root = tmpTree("emptyseg", ["x", "a/x", "a/y", "a/b/x", "b/x"]);
   await expectBoth(root, ["{a,/b}/x"], {}, ["a/x"], "{a,/b}/x");
   await expectBoth(root, ["{/a,/b}/x"], {}, [], "{/a,/b}/x");
   await expectBoth(root, ["{a//b,b}/x"], {}, ["a/b/x", "b/x"], "{a//b,b}/x");
   await expectBoth(root, ["{/src,x}/m.js", "a/x"], {}, ["a/x"], "no doubled seed");
+  await expectBoth(root, ["{a/..,b}/x"], {}, ["b/x"], "{a/..,b}/x");
+  await expectBoth(root, ["{a/.,b}/y"], {}, [], "{a/.,b}/y");
+  await expectBoth(root, ["a/{b,}/y"], {}, [], "a/{b,}/y");
 });
 
 await check("seed errors follow the root walk", async () => {

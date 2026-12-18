@@ -397,9 +397,12 @@ function genCase(t) {
       patterns.push(
         pick(["**/*.txt", "**/x.txt", "*", "**", "**/*", "*/*", "**/.env", "[a-z]*/**"]),
       );
-    else if (how === 10)
-      patterns.push(`{${anyDir()},${anyDir()}}/${pick(["*", "x.txt", "**/*.ts"])}`);
-    else if (how === 11) patterns.push(pick(["./", ".//", "", "zz/../"]) + d + "/" + pick(FN));
+    else if (how === 10) {
+      // A branch may end in `..`, `.` or an empty segment: no walked path
+      // holds that seed.
+      const side = () => anyDir() + (chance(0.3) ? pick(["/..", "/.", "/"]) : "");
+      patterns.push(`{${side()},${side()}}/${pick(["*", "x.txt", "**/*.ts"])}`);
+    } else if (how === 11) patterns.push(pick(["./", ".//", "", "zz/../"]) + d + "/" + pick(FN));
     else if (how === 12) patterns.push(d + "/" + pick(DN) + "/" + pick(FN));
     else if (how === 13) patterns.push("x�/" + pick(["*", "in.txt"]));
     else if (how === 14 && chance(0.1))

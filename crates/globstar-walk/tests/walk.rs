@@ -1033,14 +1033,18 @@ fn walker_bad_cwd_fails_for_every_pattern_shape() {
     }
 }
 
-// `{a,/b}/x` gives the prefix `/b/x`, which no walked path holds.
+// `{a,/b}/x` gives the prefix `/b/x`, and `{a/..,b}/x` the prefix
+// `a/../x`, which no walked path holds.
 #[test]
-fn walker_seed_with_an_empty_segment_is_dropped() {
-    let t = TmpTree::new("empty_seg", &["a/x", "a/b/x", "b/x"]);
+fn walker_seed_with_an_empty_or_dot_segment_is_dropped() {
+    let t = TmpTree::new("empty_seg", &["x", "a/x", "a/y", "a/b/x", "b/x"]);
     assert_eq!(t.walk(&["{a,/b}/x"]), set(&["a/x"]));
     assert_eq!(t.walk(&["{/a,/b}/x"]), set(&[]));
     // A written `//` is collapsed first (WALKER_SPEC §4.3).
     assert_eq!(t.walk(&["{a//b,b}/x"]), set(&["a/b/x", "b/x"]));
+    assert_eq!(t.walk(&["{a/..,b}/x"]), set(&["b/x"]));
+    assert_eq!(t.walk(&["{a/.,b}/y"]), set(&[]));
+    assert_eq!(t.walk(&["a/{b,}/y"]), set(&[]));
 }
 
 // A looping link, a name too long, a name with a NUL: a root walk lists

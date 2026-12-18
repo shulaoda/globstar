@@ -143,8 +143,9 @@ const CALLS: [(&str, usize, Shape); 6] = [
     }),
 ];
 
-/// Called on a path of `k` and `4k` segments, more than the pattern's.
-const PATHS: [(&str, usize, Shape); 3] = [
+/// Called on a path of `k` and `4k` units, more than the pattern's:
+/// segments, or the characters of one long segment.
+const PATHS: [(&str, usize, Shape); 8] = [
     ("**/a/ x 64, k segments", 256, |k| {
         one("**/a/".repeat(64) + "b", format!("{}c", "a/".repeat(k)))
     }),
@@ -159,6 +160,26 @@ const PATHS: [(&str, usize, Shape); 3] = [
             }),
             format!("{}c", "kabc/".repeat(k)),
         )
+    }),
+    ("**/a//b/**, k empty segments", 256, |k| {
+        one("**/a//b/**".into(), "a//".repeat(k))
+    }),
+    ("**/ + a/ x 64 + c/**, k segments", 256, |k| {
+        one(format!("**/{}c/**", "a/".repeat(64)), "a/".repeat(k))
+    }),
+    // One long segment against an in-segment NFA, against the glue, and
+    // past ASCII.
+    ("{a*,b*} x 64, a segment of k", 256, |k| {
+        one("{a*,b*}".repeat(64) + "c", "ab".repeat(k))
+    }),
+    ("k/{x/,y*,} x 64, a segment of k", 256, |k| {
+        one(
+            format!("k/{}{{,/*}}", "{x/,y*,}".repeat(64)),
+            format!("k/{}", "y".repeat(k)),
+        )
+    }),
+    ("{?*,[!a]*} x 64, a segment of k", 256, |k| {
+        one("{?*,[!a]*}".repeat(64) + "c", "é中".repeat(k))
     }),
 ];
 
