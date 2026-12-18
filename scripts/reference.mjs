@@ -232,7 +232,7 @@ export function compileRefDir(pattern, { dot = true, caseInsensitive = false } =
   const whole = regexOfAll(exps, dot, caseInsensitive);
   const named = regexOfAll(exps.map(minus), dot, caseInsensitive);
   return (path) => {
-    const dir = path.toWellFormed().replace(/(?<=.)\/+$/, "");
+    const dir = path.toWellFormed().replace(/(?<=[^])\/+$/, "");
     const hit = whole.test(dir) || (dir !== "" && named.test(dir + "/"));
     return hit !== negated;
   };

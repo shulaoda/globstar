@@ -276,7 +276,7 @@ const WINDOWS = process.platform === "win32";
 const isSep = (b) => b === 0x2f || (WINDOWS && b === 0x5c);
 const DOT_LED = WINDOWS ? /(^|[/\\])\./ : /(^|\/)\./;
 // A directory's path without its trailing separators (GLOB_SPEC §15.3).
-const trimDir = (p) => p.replace(WINDOWS ? /(?<=.)[/\\]+$/ : /(?<=.)\/+$/, "");
+const trimDir = (p) => p.replace(WINDOWS ? /(?<=[^])[/\\]+$/ : /(?<=[^])\/+$/, "");
 
 const UNION = new Set(["u", "un", "ud"]);
 const NFA = new Set(["n", "un"]);
