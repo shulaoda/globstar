@@ -99,11 +99,12 @@ impl Walk {
         let mut negatives: Vec<(String, String)> = Vec::new();
         for pattern in patterns {
             let raw = pattern.as_ref();
-            check_length(raw)?;
+            check_length(raw, raw)?;
             let bangs = raw.bytes().take_while(|&b| b == b'!').count();
             let Some(body) = normalize_pattern(raw, bangs)? else {
                 continue;
             };
+            check_length(raw, &body)?;
             let entry = (raw.to_string(), body);
             if bangs & 1 == 1 {
                 negatives.push(entry);
@@ -113,13 +114,14 @@ impl Walk {
         }
 
         for raw in &opts.ignore {
-            check_length(raw)?;
+            check_length(raw, raw)?;
             if raw.starts_with('!') {
                 return Err(refused(raw, "ignore entries cannot start with `!`"));
             }
             let Some(body) = normalize_pattern(raw, 0)? else {
                 continue;
             };
+            check_length(raw, &body)?;
             negatives.push((raw.clone(), body));
         }
 
@@ -584,12 +586,14 @@ fn refused(raw: &str, reason: &str) -> WalkError {
     }
 }
 
-fn check_length(raw: &str) -> Result<(), WalkError> {
-    if raw.len() <= MAX_PATTERN_LEN {
+/// `text` is `raw` as written or as read, and an error names `raw`
+/// (WALKER_SPEC §9.2).
+fn check_length(raw: &str, text: &str) -> Result<(), WalkError> {
+    if text.len() <= MAX_PATTERN_LEN {
         return Ok(());
     }
     let source = GlobError::TooLong {
-        len: raw.len(),
+        len: text.len(),
         max: MAX_PATTERN_LEN,
     };
     let head: String = raw.chars().take(64).collect();

@@ -22,7 +22,7 @@ The unit of work is a *frame*: a directory's absolute path, its path relative to
 
 **The `!` split** (`splitBangs`, WALKER_SPEC §4.2). The pattern's leading `!`s are counted and removed, and the rest is normalized; a body that then starts with `!` gets it escaped, since only the leading `!`s count. The parity of the count routes the body to the positive or the ignore set. Each body keeps the text it came from, for error messages.
 
-**Length** (`check_length`, WALKER_SPEC §9.2). A written pattern or ignore entry longer than 65,536 bytes is refused before it is normalized, and named by its first 64 characters. The JS walker measures UTF-8 bytes only for a string that could be that long (more than a third of the limit in UTF-16 units).
+**Length** (`check_length`, WALKER_SPEC §9.2). A written pattern or ignore entry longer than 65,536 bytes is refused before it is normalized, and named by its first 64 characters. The normalized text is held to the same limit, as a trailing `/` adds `**`. The JS walker measures UTF-8 bytes only for a string that could be that long (more than a third of the limit in UTF-16 units).
 
 **Compilation** (`compile_union`). The positive set, then the ignore set with `dot` on (WALKER_SPEC §4.4), each as one union; an ignore entry that starts with `!` as written is refused before it is normalized. A member that does not compile is reported as the caller wrote it, with the matcher's error (`InMember` names the member of a union) and, when normalization changed the member, a note naming the text the error's offsets refer to. The base is resolved and validated before the empty-positive-set return, so a bad base is reported whatever the patterns.
 

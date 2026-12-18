@@ -107,7 +107,7 @@ try {
 Nothing else is limited. Every pattern within these two limits compiles, and the time and memory it takes grow in step with its length, however many braces it has. Patterns in a list do not share the limits.
 
 - The size counts bytes of UTF-8, not characters, so an `é` counts as 2.
-- The walkers check the size of a pattern as you wrote it, before they drop a leading `!` or `./`.
+- The walkers check the size of a pattern as you wrote it, before they drop a leading `!` or `./`, and again as they read it, where a trailing `/` counts as `/**`.
 - Nesting counts braces inside braces. `{a,{b,c}}` has 2 levels, and `{a,b}{c,d}` has 1. A `{` counts even when the brace is plain text, as in `{a}`.
 
 ## Walker errors

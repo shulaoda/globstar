@@ -340,17 +340,20 @@ await check("a later bang is part of the name", async () => {
   await expectBoth(root, ["*"], { ignore: ["./!x"] }, ["x"], "ignore ./!x");
 });
 
-await check("a pattern too long as written is refused", async () => {
+await check("a pattern too long as written or as read is refused", async () => {
   const root = tmpTree("toolong", ["x"]);
   const max = 65536;
   const huge = "/[" + "a".repeat(1 << 20);
   const padded = "./".repeat(max / 2) + "x";
   const wide = "é".repeat(max / 2) + "x";
-  for (const [written, inIgnore] of [
+  const slash = "a".repeat(max - 1) + "/";
+  for (const [written, inIgnore, len = Buffer.byteLength(written)] of [
     [huge, false],
     [padded, false],
     [wide, false],
     [huge, true],
+    [slash, false, max + 2],
+    [slash, true, max + 2],
   ]) {
     const patterns = inIgnore ? ["**"] : ["**", written];
     const options = { cwd: root, ignore: inIgnore ? [written] : [] };
@@ -362,13 +365,13 @@ await check("a pattern too long as written is refused", async () => {
         e instanceof WalkError &&
         e.kind === "InvalidPattern" &&
         e.pattern === written.slice(0, 64) + "…" &&
-        e.reason === `pattern too long: ${Buffer.byteLength(written)} > ${max}` &&
+        e.reason === `pattern too long: ${len} > ${max}` &&
         e.cause?.kind === "TooLong" &&
         e.message.length < 200,
     );
     assert.ok(performance.now() - start < 500, `${written.length} chars took too long to refuse`);
   }
-  const fits = ["./".repeat(max / 2 - 1) + "x", "é".repeat(max / 2)];
+  const fits = ["./".repeat(max / 2 - 1) + "x", "é".repeat(max / 2), "a".repeat(max - 3) + "/"];
   await expectBoth(root, fits, {}, ["x"], "at the limit");
   const commas = ",".repeat(40000) + "/*";
   const named = { followSymlinks: false };

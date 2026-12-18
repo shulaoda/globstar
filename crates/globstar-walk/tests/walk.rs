@@ -1292,21 +1292,25 @@ fn walker_reads_a_later_bang_as_part_of_the_name() {
 }
 
 // Counted in bytes as written, before the `!` split and normalizing, so a
-// `./` run cannot hide the length, and the message quotes a head only.
+// `./` run cannot hide the length, and again as read, where a trailing `/`
+// is `/**`. The message quotes a head only.
 #[test]
-fn walker_refuses_a_pattern_too_long_as_written() {
+fn walker_refuses_a_pattern_too_long_as_written_or_read() {
     use globstar::error::MAX_PATTERN_LEN;
     let t = TmpTree::new("too_long", &["x"]);
     let huge = format!("/[{}", "a".repeat(1 << 20));
     let padded = "./".repeat(MAX_PATTERN_LEN / 2) + "x";
     let wide = "é".repeat(MAX_PATTERN_LEN / 2) + "x";
+    let slash = "a".repeat(MAX_PATTERN_LEN - 1) + "/";
     let cases = [
-        (&huge, false),
-        (&padded, false),
-        (&wide, false),
-        (&huge, true),
+        (&huge, false, huge.len()),
+        (&padded, false, padded.len()),
+        (&wide, false, wide.len()),
+        (&huge, true, huge.len()),
+        (&slash, false, MAX_PATTERN_LEN + 2),
+        (&slash, true, MAX_PATTERN_LEN + 2),
     ];
-    for (written, in_ignore) in cases {
+    for (written, in_ignore, len) in cases {
         let mut patterns = vec!["**"];
         let mut opts = WalkOptions::new(t.root());
         if in_ignore {
@@ -1320,16 +1324,16 @@ fn walker_refuses_a_pattern_too_long_as_written() {
         let (pattern, reason, source) = invalid(&err);
         let head: String = written.chars().take(64).collect();
         assert_eq!(pattern, head + "…");
-        let len = written.len();
         assert_eq!(reason, format!("pattern too long: {len} > 65536"));
         assert!(matches!(source, Some(globstar::GlobError::TooLong { .. })));
         assert!(err.to_string().len() < 200, "{err}");
     }
     let fits = "./".repeat(MAX_PATTERN_LEN / 2 - 1) + "x";
     let wide_fits = "é".repeat(MAX_PATTERN_LEN / 2);
-    assert_eq!(t.walk(&[&fits, &wide_fits]), set(&["x"]));
-    // A named path is written with no escape its pattern lacks: a `,`
-    // takes none, so `follow_symlinks: false` refuses no pattern that fits.
+    let slash_fits = "a".repeat(MAX_PATTERN_LEN - 3) + "/";
+    assert_eq!(t.walk(&[&fits, &wide_fits, &slash_fits]), set(&["x"]));
+    // A named path escapes only what its own pattern needs: a `,` takes no
+    // escape, so a path of 40,000 of them still fits.
     let commas = ",".repeat(40_000) + "/*";
     let opts = WalkOptions {
         follow_symlinks: false,

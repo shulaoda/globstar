@@ -92,6 +92,7 @@ function prepare(patterns, optsInput) {
     if (split.refused) {
       throw new WalkError("InvalidPattern", { pattern: raw, reason: REFUSED[split.refused] });
     }
+    checkLength(raw, split.body);
     (split.bangs & 1 ? negatives : positives).push({ raw, body: split.body });
   }
 
@@ -108,6 +109,7 @@ function prepare(patterns, optsInput) {
     if (n.refused) {
       throw new WalkError("InvalidPattern", { pattern: raw, reason: REFUSED[n.refused] });
     }
+    checkLength(raw, n.body);
     negatives.push({ raw, body: n.body });
   }
 
@@ -363,9 +365,9 @@ const REFUSED = {
   DotDotAfterWildcard: "`..` must follow a name without wildcards",
 };
 
-function checkLength(raw) {
-  if (raw.length <= MAX_PATTERN_LEN / 3) return;
-  const len = Buffer.byteLength(raw);
+function checkLength(raw, text = raw) {
+  if (text.length <= MAX_PATTERN_LEN / 3) return;
+  const len = Buffer.byteLength(text);
   if (len <= MAX_PATTERN_LEN) return;
   let head = "";
   let shown = 0;

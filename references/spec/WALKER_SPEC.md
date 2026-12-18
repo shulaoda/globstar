@@ -499,7 +499,7 @@ Raised before `cwd` is resolved and before any directory is read. `pattern` is t
 | an `ignore` entry starts with `!` (§4.2)        | ``ignore entries cannot start with `!` ``           | none                               |
 | does not compile (§4.4)                         | the message of the cause, then the text read (§4.4) | the matcher's error (GLOB_SPEC §6) |
 
-**Length.** A pattern or `ignore` entry longer than 65,536 bytes of UTF-8 as written is refused before the split of §4.2 and the normalization of §4.3, which could hide its length: `./` repeated 50,000 times and then `x` normalizes to `x`. The `pattern` field holds the first 64 characters of the text followed by `…`. Every pattern an error quotes is therefore within the limit.
+**Length.** A pattern or `ignore` entry longer than 65,536 bytes of UTF-8 as written is refused before the split of §4.2 and the normalization of §4.3, which could hide its length: `./` repeated 50,000 times and then `x` normalizes to `x`. The text read is held to the same limit, since a trailing `/` reads as `/**` (§4.3): `a` repeated 65,535 times and then `/` is refused. The `pattern` field holds the first 64 characters of the written text followed by `…`. Every pattern an error quotes is therefore within the limit.
 
 **Order.** When several patterns are invalid, the error is the first that this sequence meets:
 
