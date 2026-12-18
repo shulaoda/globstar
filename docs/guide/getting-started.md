@@ -93,7 +93,7 @@ import { globstar } from "@globstar/core";
 import { glob } from "@globstar/walk";
 
 const walkOpts = { dot: true };
-const all = await glob("**/*", walkOpts); // .env and .github too
+const all = await glob("**/*", walkOpts); // .env and the files in .github too
 
 const matchOpts = { caseInsensitive: true };
 globstar("*.MD", matchOpts)("readme.md"); // true
@@ -104,7 +104,7 @@ use globstar::{CompileOptions, Glob};
 use globstar_walk::{Walk, WalkOptions};
 
 let walk_opts = WalkOptions { dot: true, ..WalkOptions::new(".") };
-let all = Walk::new("**/*", walk_opts)?; // .env and .github too
+let all = Walk::new("**/*", walk_opts)?; // .env and the files in .github too
 
 let match_opts = CompileOptions::default().case_insensitive(true);
 assert!(Glob::new_with("*.MD", match_opts)?.is_match(b"readme.md"));

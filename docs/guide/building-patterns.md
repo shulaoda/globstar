@@ -68,7 +68,11 @@ fn move_to(dir: &str, pattern: &str) -> Result<String, GlobError> {
         }
     }
     let bang = if split.negated { "!" } else { "" };
-    let slash = if split.rest.is_empty() { "" } else { "/" };
+    let slash = if split.prefix.is_empty() || split.prefix.ends_with('/') {
+        "/"
+    } else {
+        ""
+    };
     Ok(format!("{bang}{}{slash}{}", escape(&names.join("/")), split.rest))
 }
 

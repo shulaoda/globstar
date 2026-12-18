@@ -339,7 +339,7 @@ combine(false, true,  false) = Descend
 combine(false, false, false) = Pruned
 ```
 
-`prefix` is over-approximated and `all_below` under-approximated, each on the consumer's safe side. At the root the engine reports `prefix` as true for every pattern. `Pruned` is the only result that lets a walker skip the directory; the two `DescendAll…` results let a consumer that excludes files by pattern skip the directory whole.
+`prefix` is over-approximated and `all_below` under-approximated, each on the consumer's safe side. At the root the engine reports `prefix` as true for every pattern. `may_match_below = false`, that is `Pruned` or `Match`, lets a walker that returns files skip the directory; the two `DescendAll…` results let a consumer that excludes files by pattern skip the directory whole.
 
 ### 15.2 Realization
 
@@ -377,17 +377,17 @@ Tokens move right along a sequence or stay on a globstar, so the loop ends withi
 
 Under `dot = false` the answer is `false` without simulation: `**` does not match a dot-led name, so some `d/.x` escapes.
 
-One case is not provable: branches that split the names by length, `?/**/?` with `**/??*`, accept every name together, but the rule asks each `Wild` to accept every length on its own and answers `false`. A brace written within one segment (`**/{?,??*}`) is one `Wild` and is proven; union members are not merged there, so `**/?` with `**/??*` keeps two branches, as `{**/?,**/??*}` does, and is not.
+One case is not provable: branches that split the names by length, `**/?` with `**/??*`, accept every name together, but the rule asks each `Wild` to accept every length on its own and answers `false`. A brace written within one segment (`**/{?,??*}`) is one `Wild` and is proven; union members are not merged there, so `**/?` with `**/??*` keeps two branches, as `{**/?,**/??*}` does, and is not.
 
 ### 15.5 Soundness
 
-**Proposition 3 (no false pruning).** For every `P`, `d` and `w ∈ Σ⁺`, `match_dir(P, d) = Pruned` implies `d ∉ L(P)` and `d · "/" · w ∉ L(P)`.
+**Proposition 3 (no false pruning).** For every `P`, `d` and `w ∈ Σ⁺`, `may_match_below(P, d) = false` implies `d · "/" · w ∉ L(P)`, and `match_dir(P, d) = Pruned` implies `d ∉ L(P)` as well.
 
-*Proof.* `Pruned` is returned only when `matches` and `prefix` are both false. `matches` holds whenever `d` is accepted, so `matches = false` excludes `d`. `prefix = false` means that no active state can consume a separator and a non-empty continuation to an accepting state. Neither `d` nor any path below it is accepted. ∎
+*Proof.* `may_match_below` is `prefix`, and `prefix = false` means that no active state can consume a separator and a non-empty continuation to an accepting state, so no path below `d` is accepted. `Pruned` adds `matches = false`, and `matches` holds whenever `d` is accepted, so `d` is not accepted either. ∎
 
-**Proposition 4 (no false cover).** For every `P`, `d` and `s ∈ R`, `match_dir(P, d) ∈ { DescendAll, DescendAllAndMatch }` implies `d · "/" · s ∈ L(P)`.
+**Proposition 4 (no false cover).** For every `P`, `d` and `s ∈ R`, `match_dir(P, d) ∈ { DescendAll, DescendAllAndMatch }` implies `(d = "" ? s : d · "/" · s) ∈ L(P)`.
 
-*Proof.* Take any `s ∈ R` and the wildcard-only path `s'` of the same shape: the same number of segments, each of as many characters. Every transition a wildcard-only character fires, a non-separator character of `s` fires as well (`dot = true`, so no wildcard is dot-protected), and separators fire the same transitions in both. By induction the state set after `s` contains the state set after `s'`. The simulation visited `s'`, since it covers every shape, and found an accepting state there. ∎
+*Proof.* Take any `s ∈ R` and the wildcard-only path `s'` of the same shape: the same number of segments, each of as many characters. Every transition a wildcard-only character fires, a non-separator character of `s` fires as well (`dot = true`, so no wildcard is dot-protected), and separators fire the same transitions in both. By induction the state set after `s` contains the state set after `s'`. The simulation visited `s'`, since it covers every shape, and found an accepting state there. A negated pattern `!P` reports the cover where `may_match_below(P, d)` is false, under either `dot`, and by Proposition 3 no path below `d` is then in `L(P)`, so every one matches `!P`. ∎
 
 Proposition 3 is what a walker relies on when it skips a directory; Proposition 4 is what a consumer that excludes files relies on when it skips one whole.
 

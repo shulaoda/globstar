@@ -83,7 +83,7 @@ assert!(!keep(b"lib/b.js"));
 
 :::
 
-The walkers do exactly this, and one thing more: a folder that `exclude` matches leaves out everything inside it. See [Finding files](./walking.md#leave-files-out).
+The walkers do exactly this, file by file. See [Finding files](./walking.md#leave-files-out).
 
 ## Folders and starting points
 

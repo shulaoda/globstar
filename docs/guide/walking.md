@@ -80,7 +80,7 @@ Patterns are relative to that folder, and they cannot leave it. These are `Inval
 - A pattern that goes above the folder with `..`, like `../shared/*.ts`.
 - A `..` after a wildcard, like `*/../a.ts`.
 
-A `..` after a name without wildcards is allowed, so `src/../*.ts` is read as `*.ts`.
+A `..` after a name without wildcards is allowed, so `src/../*.ts` is read as `*.ts`. `./src/*.ts`, `src//*.ts` and `src/./*.ts` all mean `src/*.ts`.
 
 To walk `/etc` or the folder above, pass it as `cwd`. A `cwd` that does not exist, or that is a file, is an error.
 
@@ -164,7 +164,7 @@ A pattern that starts with `**` or a wildcard starts at the top. `**/*.ts` reads
 
 Patterns, `!` patterns included, match the path the walk took. That path holds the link's own name, never the place the link points to. If `d2` is a link to a folder named `dist` that holds `a.js`, the walk returns `d2/a.js`, and `!**/dist/**` does not leave it out.
 
-**Not following links.** With `followSymlinks: false` (in Rust, `follow_symlinks: false`), the walk does not go into links. A link that matches is returned as itself, even one that points to nothing: `*` returns the link `dist`.
+**Not following links.** With `followSymlinks: false` (in Rust, `follow_symlinks: false`), the walk does not go into links. A link that matches is returned as itself, even one that points to nothing: `*` returns the link `dist`. It is matched as a file, so `!dist/**` does not leave it out, but `!dist` does.
 
 A link that a pattern writes out is still followed:
 

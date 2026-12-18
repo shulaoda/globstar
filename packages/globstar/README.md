@@ -20,7 +20,7 @@ import { compileMatcher } from "@globstar/core";
 const exclude = compileMatcher(["**/node_modules/**", "**/*.log"]);
 // Everything below is excluded: skip the directory whole.
 exclude.matchDir("/p/node_modules").matchesAllBelow(); // true
-// The directory matches, the files in it don't: keep it.
+// The directory matches, but not every file in it does: keep it.
 exclude.matchDir("/p/foo.log").matchesAllBelow(); // false
 ```
 

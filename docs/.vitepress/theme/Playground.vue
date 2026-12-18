@@ -209,20 +209,19 @@ function parse(line: string) {
   return { names, dir: line.endsWith("/") };
 }
 
-// In the list each line stands alone, so the folders on its way come first.
+// A walk skips a folder only when it could keep no file inside, so a file
+// line gets the file's own verdict, and a folder line the first skip on
+// its way.
 const results = computed(() =>
   pathLines.value.map((line): Verdict => {
     const { names, dir } = parse(line);
     if (compiled.value.selector === null || names.length === 0) return "";
-    const path = names.join("/");
-    const folders = dir ? names.length : names.length - 1;
-    for (let i = 1; i <= folders; i++) {
+    if (!dir) return file(names.join("/"));
+    for (let i = 1; i <= names.length; i++) {
       const why = folder(names.slice(0, i).join("/"));
-      if (why === "") continue;
-      if (dir) return why;
-      return why === "excluded" && file(path) !== "" ? "excluded" : "";
+      if (why !== "") return why;
     }
-    return dir ? "" : file(path);
+    return "";
   }),
 );
 

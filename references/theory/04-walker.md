@@ -18,7 +18,7 @@ The unit of work is a *frame*: a directory's absolute path, its path relative to
 
 ## 2. Preprocessing
 
-**Normalization** (`normalize_pattern`, WALKER_SPEC §4.3). A pattern that starts with `/` is refused. Runs of `/` collapse, `.` segments are dropped, a `..` takes back the segment before it (refused when there is none, or when that segment has a wildcard), and a trailing `/` becomes `/**`, or `**` when no segment is left. A pattern that normalizes to nothing else selects nothing and is dropped; the written empty string is kept for the matcher to refuse.
+**Normalization** (`normalize_pattern`, WALKER_SPEC §4.3). A pattern that starts with `/` is refused. Runs of `/` collapse, `.` segments are dropped, a `..` takes back the segment before it (refused when there is none, or when that segment has a wildcard), and a trailing `/` becomes `/**`, or `**` when no segment is left. A pattern with no segment left and no trailing `/` (`.`, `d/..`) selects nothing and is dropped; the written empty string is kept for the matcher to refuse.
 
 **The `!` split** (`splitBangs`, WALKER_SPEC §4.2). The pattern's leading `!`s are counted and removed, and the rest is normalized; a body that then starts with `!` gets it escaped, since only the leading `!`s count. The parity of the count routes the body to the positive or the ignore set. Each body keeps the text it came from, for error messages.
 

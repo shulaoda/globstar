@@ -122,7 +122,7 @@ A folder matches when its path does: the folder `src` matches the pattern `src`.
 
 A pattern with braces counts each choice: `src/{,a}` matches the folder `src`, since one choice gives `src/`.
 
-This is a question about the folder, not about the text `src/`. `compileMatcher("src/*").match("src/")` is true, since `*` may match an empty name, but `matchDir("src")` says the folder does not match.
+This is a question about the folder, not about the text `src/`. `compileMatcher("src/*").match("src/")` is true, since `*` may match an empty name, but `matchDir("src")` says the folder does not match. The other way round, `match("src")` is false for `src/**`, while the folder `src` matches it.
 
 ## Patterns that pick files
 

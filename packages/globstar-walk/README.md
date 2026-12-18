@@ -2,7 +2,10 @@
 
 Filesystem walker powered by [`@globstar/core`]. Static-prefix
 jump-start, `matchDir` subtree pruning, symlink cycle breaking,
-`!`-pattern auto-split into the ignore set.
+`!`-pattern auto-split into the ignore set. It yields the files that
+match and that no ignore entry matches, as the Rust twin does. A pattern
+that ends in `/` stands for every file below that folder, and a folder
+whose files are all left out, as with `dist/**`, is skipped unread.
 
 ```js
 import { glob } from "@globstar/walk";

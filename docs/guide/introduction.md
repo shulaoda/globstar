@@ -19,7 +19,7 @@ Use the walker to get a list of files from disk. Use the matcher when you alread
 
 ## Why one set of rules
 
-Glob libraries differ in small details: whether `a/**` matches the folder `a`, whether `{a}` is a brace, whether `*` matches `.env`. A tool that matches in Rust with one library and in JavaScript with another can get two different lists of files from the same pattern.
+Glob libraries differ in small details: whether `a/**` matches the path `a`, whether `{a}` is a brace, whether `*` matches `.env`. A tool that matches in Rust with one library and in JavaScript with another can get two different lists of files from the same pattern.
 
 globstar defines one set of rules in a [specification](https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md), and the Rust and JavaScript packages are tested against each other on the same cases.
 

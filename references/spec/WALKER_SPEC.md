@@ -156,7 +156,7 @@ The rest follows from this rule:
 
 - No pattern brings an ignored file back, and the order of the patterns does not matter.
 - A pattern leaves out what it matches and nothing more. `dist` leaves out a file named `dist`, and none of the files in a directory `dist`. `**/*.log` leaves out the files whose names end in `.log`, and not the files in a directory named `old.log`. With `ignore: ["dist"]`, the pattern `dist/a.js` returns `dist/a.js`.
-- `dist/*` leaves out the files directly in `dist`, the same files that the positive pattern `dist/*` selects. `dist/sub/b.js` stays.
+- `dist/*` leaves out the files directly in `dist`, and `dist/sub/b.js` stays.
 - `dist/**` leaves out every file below `dist`, whatever its name, and the walk does not read the directory. `dist/` is read as `dist/**` (§4.3).
 - The wildcards of an ignore pattern match dot-led names under either `dot` (§4.4). Under `dot: false`, `ignore: ["**/*.yml"]` takes `.github/ci.yml`, which the pattern `.github/*.yml` names, and `dist/**` takes `dist/.cache/x`.
 - Like every pattern, an ignore pattern is anchored at `cwd`. `dist/**` is the `dist` in `cwd`, and `**/dist/**` is one at any depth.
@@ -190,7 +190,7 @@ Each pattern and each `ignore` entry is first checked for length as written (§9
 Each pattern of the input is routed by its leading run of `!`:
 
 1. The `!`s at the very start are counted and removed. What is left is the *body*.
-2. The body is normalized (§4.3). `!./x` therefore reads as `!x`. A pattern whose body normalizes to nothing (`!./`, `!.`) is dropped.
+2. The body is normalized (§4.3). `!./x` therefore reads as `!x`. A pattern whose body normalizes to nothing (`!.`, `!d/..`) is dropped.
 3. A body that starts with `!` after normalization gets it escaped. Only the `!`s at the very start count, so the `!` of `./!x` is part of a name, and the body is `\!x`.
 4. An odd count sends the body to the ignore set, and an even count to the positive set. This is the parity rule of GLOB_SPEC §11.1.
 

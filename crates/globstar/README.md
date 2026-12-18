@@ -22,7 +22,7 @@ use globstar::Glob;
 let exclude = Glob::union(["**/node_modules/**", "**/*.log"])?;
 // Everything below is excluded: skip the directory whole.
 assert!(exclude.match_dir(b"/p/node_modules").matches_all_below());
-// The directory matches, the files in it don't: keep it.
+// The directory matches, but not every file in it does: keep it.
 assert!(!exclude.match_dir(b"/p/foo.log").matches_all_below());
 ```
 
