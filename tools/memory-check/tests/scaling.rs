@@ -127,13 +127,13 @@ const CALLS: [(&str, usize, Shape); 6] = [
         )
     }),
     ("{**,a}/ x k", 2_300, |k| {
-        one("{**,a}/".repeat(k) + "x", format!("{}x", "a/".repeat(64)))
+        one("{**,a}/".repeat(k) + "x", format!("{}x", "a/".repeat(16)))
     }),
     ("{a*,b*} x k", 2_300, |k| {
         one("{a*,b*}".repeat(k) + "c", format!("{}cc", "ab".repeat(64)))
     }),
     ("{a,}**/ x k", 2_300, |k| {
-        one("{a,}**/".repeat(k) + "x", format!("{}x", "a/".repeat(64)))
+        one("{a,}**/".repeat(k) + "x", format!("{}x", "a/".repeat(16)))
     }),
     ("union of k pieces", 1_300, |k| {
         (

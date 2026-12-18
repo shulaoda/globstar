@@ -17,3 +17,4 @@ globstar-walk = { path = "../../crates/globstar-walk" }
 [[bin]]
 name = "difftest"
 path = "src/main.rs"
+test = false

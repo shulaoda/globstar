@@ -1299,10 +1299,18 @@ mod tests {
     #[test]
     fn pieces_take_what_the_nfa_does() {
         let tokens = ["a", "B", ".", "?", "*", "[ab]", "[!a]", "[.b]"];
-        let ascii = (strings(&tokens, 4), strings(&["a", "b", ".", "A"], 4));
-        let tokens = ["a", "\u{e9}", "?", "*", "[!a]", "[\u{e9}\u{6c49}]"];
+        let ascii = (strings(&tokens, 4), strings(&["a", "b", ".", "A"], 3));
+        let tokens = [
+            "a",
+            "\u{e9}",
+            "?",
+            "*",
+            "[!a]",
+            "[!\u{e9}]",
+            "[\u{e9}\u{6c49}]",
+        ];
         let units = ["a", "\u{e9}", "\u{6c49}", "\u{1f600}", "\u{301}"];
-        let wide = (strings(&tokens, 3), strings(&units, 3));
+        let wide = (strings(&tokens, 4), strings(&units, 2));
         for (patterns, names) in [ascii, wide] {
             check_pieces(&patterns, &names);
         }

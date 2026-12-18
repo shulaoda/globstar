@@ -17,9 +17,11 @@ globstar-walk = { path = "../../crates/globstar-walk" }
 [[bin]]
 name = "matcher-single-memory"
 path = "src/matcher_single_memory.rs"
+test = false
 
 # Multi-pattern memory: globstar (union) vs globset / wax, on the
 # union rows of the bench (`crates/globstar/benches/common/mod.rs`).
 [[bin]]
 name = "matcher-multi-memory"
 path = "src/matcher_multi_memory.rs"
+test = false

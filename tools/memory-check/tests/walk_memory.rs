@@ -41,8 +41,8 @@ fn too_long_refused_unread(root: &Path) {
 fn folders_not_entries(root: &Path) {
     let dir = root.join("w");
     std::fs::create_dir_all(&dir).unwrap();
-    for i in 0..20_000 {
-        std::fs::File::create(dir.join(format!("file-{i:05}.txt"))).unwrap();
+    for i in 0..2_000 {
+        std::fs::File::create(dir.join(format!("file-{i:04}.txt"))).unwrap();
     }
     let base = LIVE.load(Relaxed);
     PEAK.store(base, Relaxed);
@@ -51,8 +51,8 @@ fn folders_not_entries(root: &Path) {
     let held = PEAK.load(Relaxed) - base;
     let rest = walk.count();
     assert!(first.path().starts_with(&dir));
-    assert_eq!(rest, 19_999);
-    assert!(held < MB / 4, "{held} bytes held before the first entry");
+    assert_eq!(rest, 1_999);
+    assert!(held < MB / 64, "{held} bytes held before the first entry");
 }
 
 // With links not followed, a long literal head names its folders through

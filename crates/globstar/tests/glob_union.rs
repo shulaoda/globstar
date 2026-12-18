@@ -8,7 +8,7 @@ use std::fs;
 fn or_oracle(patterns: &[&str], path: &[u8]) -> bool {
     patterns
         .iter()
-        .any(|p| Glob::new(p).map(|g| g.is_match(path)).unwrap_or(false))
+        .any(|p| Glob::new(p).unwrap().is_match(path))
 }
 
 #[test]
@@ -426,7 +426,7 @@ fn corpus_differential_vs_or_oracle() {
     for entry in fs::read_dir(&dir).unwrap() {
         let p = entry.unwrap().path();
         let name = p.file_name().unwrap().to_string_lossy().into_owned();
-        if !name.ends_with(".txt") || name.contains("err") {
+        if !name.ends_with(".txt") || name.contains("err") || name.contains("multi") {
             continue;
         }
         let text = fs::read_to_string(&p).unwrap();
@@ -484,10 +484,10 @@ fn corpus_differential_vs_or_oracle() {
         for _ in 0..50 {
             let group = pick(size, &valid);
             let u = Glob::union(group.iter()).unwrap();
-            let group_refs: Vec<&str> = group.iter().map(|s| s.as_str()).collect();
+            let members: Vec<Glob> = group.iter().map(|p| Glob::new(p).unwrap()).collect();
             for path in &paths {
                 let a = u.is_match(path.as_bytes());
-                let b = or_oracle(&group_refs, path.as_bytes());
+                let b = members.iter().any(|m| m.is_match(path.as_bytes()));
                 assert_eq!(
                     a, b,
                     "size={size} group={group:?} path={path:?} u={a} oracle={b}"

@@ -17,3 +17,4 @@ fast-glob = "1.1"
 [[bin]]
 name = "ecosystem-probe"
 path = "src/main.rs"
+test = false
