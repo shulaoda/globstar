@@ -84,11 +84,11 @@ A path with two globstars around a block (`**/x/**`, `src/**/{a,b}/**`) is walke
 
 ### 4.3 The literal set
 
-The literal paths, a union of file names, are kept apart as one sorted set of whole paths and searched once by binary search, however many there are; only their bytes are bounded. A union whose paths are all literal keeps the set alone, no elements and no NFA, and answers `match_dir` from it too: `d` matches when the set holds it, something below may match when a path starts with `d/` and goes on past it (one more binary search; `d/` itself names `d`, GLOB_SPEC §15.2), and nothing covers all below.
+The literal paths, a union of file names, are kept apart as one sorted set of whole paths and searched once by binary search, however many there are; only their bytes are bounded. A union whose paths are all literal keeps the set alone, no elements and no NFA, and answers `match_dir` from it too, with one more binary search: something below may match when a path starts with `d/` and goes on past it, `d` matches when the set holds `d`, or `d/`, which names `d` (GLOB_SPEC §15.2) and sorts just before the paths below it, and nothing covers all below.
 
 ### 4.4 `match_dir` from a lone line
 
-One line with at most one globstar answers `match_dir` by the same anchored comparisons, reading from the line the tokens the NFA would hold after the directory: a head position when the directory ends inside the head, the globstar when it has taken everything after the head, and a tail position when the tail's first elements take the last segments. A position counts only when more than a last empty segment is left after it, since `d/` names `d` itself (GLOB_SPEC §15.2); the globstar, alive, takes one more segment and needs no such test. Each tail alignment is a run of its own, so the runs are budgeted at 4,096 element comparisons (`MAX_TAIL_CHECKS`; tails of up to 91 elements stay exact), past which the answer is the safe one. Such a matcher keeps no NFA.
+One line with at most one globstar answers `match_dir` by the same anchored comparisons, reading from the line the tokens the NFA would hold after the directory: a head position when the directory ends inside the head, the globstar when it has taken everything after the head, and a tail position when the tail's first elements take the last segments. A position counts only when more than a last empty segment is left after it, since `d/` names `d` itself (GLOB_SPEC §15.2); the globstar, alive, takes one more segment and needs no such test. `d` matches when the line takes it whole, or when the last element takes the empty name of `d/` (`Elem::names_dir`: an empty literal, a globstar, or a segment a brace can leave empty, §7.4) and the elements before it take `d`: the head with at most a `G0` left after it, or the globstar and the tail without its last element. A line that ends in its globstar names `d` wherever the globstar is alive. Each tail alignment is a run of its own, so the runs are budgeted at 4,096 element comparisons (`MAX_TAIL_CHECKS`; tails of up to 91 elements stay exact), past which the answer is the safe one. Such a matcher keeps no NFA.
 
 ## 5. Selecting a union's chains
 
@@ -111,7 +111,7 @@ The NFA over the graph has one state per node and an accepting state, and it ste
 
 The sparse NFA keeps, per position, its successors in three parts, the literal ones sorted by literal, the nullable ones, the rest, and its active set lists states and whole positions ("every successor of `p` is entered"), so a step costs what it tests (one binary search for a position's literals) and the tables are linear in the graph. Entering a join enters its successors, as a `G0` does without staying. A step enters each position once, and each element has one position before it (§3.3), so a step tests each element at most once; a globstar the set holds fires once more, on the dot rule alone.
 
-The prefix bit of `match_dir` is `active ∩ below`, where `below[s]` holds when some continuation from `s` reaches accept and is more than one empty segment: `d/` names `d` itself (GLOB_SPEC §15.2). The dense NFA reads it backwards from `reach1[s]`, a continuation of at least one segment: `s` is in `below` when it reaches accept through a later segment, or by one segment of its own that is not an empty literal. The sparse NFA, whose joins reach accept through no segment, keeps one level per element instead: how far its best continuation goes, through no segment, through one empty segment, or further. Each level holds the ones under it, and `below` is the top one. The all-below bit steps the active set over wildcard-only segments until it settles (§15.4), and gives up past its cap with the safe answer (GLOB_SPEC §15.5).
+The prefix bit of `match_dir` is `active ∩ below`, where `below[s]` holds when some continuation from `s` reaches accept and is more than one empty segment: `d/` names `d` itself (GLOB_SPEC §15.2). The dense NFA reads it backwards from `reach1[s]`, a continuation of at least one segment: `s` is in `below` when it reaches accept through a later segment, or by one segment of its own that is not an empty literal. The sparse NFA, whose joins reach accept through no segment, keeps one level per element instead: how far its best continuation goes, through no segment, through one empty segment, or further. Each level holds the ones under it, and `below` is the top one. The match bit is the accepting state or `active ∩ names`, off the root, where `names[s]` holds when `s` takes the empty name of `d/` (§4.4) and then reaches accept through no segment. The dense NFA reads it from the closure after `s`; the sparse NFA keeps `quiet[s]`, accept through nullable elements alone, and asks the glue for a piece (§7.5). The all-below bit steps the active set over wildcard-only segments until it settles (§15.4), and gives up past its cap with the safe answer (GLOB_SPEC §15.5).
 
 ## 7. In-segment matchers
 
@@ -150,9 +150,11 @@ Under `dot = false` a protected leading `.` is taken only by a literal `.` or a 
 
 For the all-below bit of `match_dir`, each element knows whether its wildcards alone take every non-empty segment (`any_seg`). An affix or a suffix set reads it from its shape (`*`, `?*`, a suffix that may be empty); pieces never have it, since each holds a literal, a class, or `?`s that ask for an exact number of characters or for two at least; and the in-segment NFA finds it in one pass over its states in order, since every edge but a star's loop points to a later state: the pass computes the lengths its wildcards take, one bit for each length below 64 and every length from a tail on.
 
+For the match bit, each element knows as well whether a brace can leave its segment empty with no `*` taking that empty name (`names_dir`): an affix or a suffix set with no prefix, star or `?` and an empty suffix; never pieces; and the in-segment NFA when its entry reaches the exit through splits alone, the same backward pass as satisfiability with every character state off.
+
 ### 7.5 Glued pieces
 
-One more NFA of the same states holds every glued piece of the graph (`GlueNfa`): a piece's states, then a fan of ε-edges to the pieces glued after it, and an `Exit` where its segment may end. Nodes are laid out in graph order and a piece is glued only to later ones, so every ε-edge still points to a later state. The sparse graph NFA notes the entry state of each piece a step holds, matches the segment from all of them at once, and continues from the nodes whose exits it reaches. For `match_dir`, the same pass over its states tells each exit whether the wildcards alone take every segment from the entries to it, so a cut pattern proves all-below wherever the copied segments would. It may prove more: the pieces a step holds are read in one pass, so two of them can cover a segment together by length, where each copied segment is judged by itself (GLOB_SPEC §15.5).
+One more NFA of the same states holds every glued piece of the graph (`GlueNfa`): a piece's states, then a fan of ε-edges to the pieces glued after it, and an `Exit` where its segment may end. Nodes are laid out in graph order and a piece is glued only to later ones, so every ε-edge still points to a later state. The sparse graph NFA notes the entry state of each piece a step holds, matches the segment from all of them at once, and continues from the nodes whose exits it reaches. For `match_dir`, the same pass over its states tells each exit whether the wildcards alone take every segment from the entries to it, so a cut pattern proves all-below wherever the copied segments would; the pass through splits alone tells which entries take an empty name to an exit, for the match bit (§6). It may prove more: the pieces a step holds are read in one pass, so two of them can cover a segment together by length, where each copied segment is judged by itself (GLOB_SPEC §15.5).
 
 ## 8. Unions
 
@@ -326,7 +328,7 @@ a{b,c}d/x          →  { "abd/x", "acd/x" }
 
 ### 15.1 Definition
 
-GLOB_SPEC §15.2 and §15.5 define, for a pattern `P` and a directory `d`, the three facts `exact(P, d) = d ∈ L(P)`, `prefix(P, d) = below(d) ∩ L(P) ≠ ∅` and `all_below(P, d)`, and the result as their combination:
+GLOB_SPEC §15.2 and §15.5 define, for a pattern `P` and a directory `d`, the three facts `matches(P, d)` (`d ∈ L(P)`, or `d ≠ ""` and `P` names `d · "/"`), `prefix(P, d) = below(d) ∩ L(P) ≠ ∅` and `all_below(P, d)`, and the result as their combination:
 
 ```
 combine(true,  _,     true)  = DescendAllAndMatch
@@ -341,14 +343,14 @@ combine(false, false, false) = Pruned
 
 ### 15.2 Realization
 
-A matcher with one chain and at most one globstar answers from the chain (§4.4), and one that keeps the literal set alone answers from the set (§4.3). Every other matcher splits `d` at separators and runs its NFA over the graph (§6); the active set is then classified with the accepting bit and the precomputed `below` mask (§6):
+A matcher with one chain and at most one globstar answers from the chain (§4.4), and one that keeps the literal set alone answers from the set (§4.3). Every other matcher splits `d` at separators and runs its NFA over the graph (§6); the active set is then classified with the accepting bit and the precomputed `names` and `below` masks (§6):
 
 ```
 S       ← the state set after the segments of d
-exact   ← S holds an accepting state
+matches ← S holds an accepting state, or d ≠ "" and S intersects names
 prefix  ← d = "" or S intersects below
 all     ← dot and prefix and covers_below(S)
-result  ← combine(exact, prefix, all)
+result  ← combine(matches, prefix, all)
 ```
 
 The chain path and the one-word NFA allocate nothing per call. Past that, Rust allocates the NFA's sets per call and JS keeps them on the matcher.
@@ -381,7 +383,7 @@ One case is not provable: branches that split the names by length, `?/**/?` with
 
 **Proposition 3 (no false pruning).** For every `P`, `d` and `w ∈ Σ⁺`, `match_dir(P, d) = Pruned` implies `d ∉ L(P)` and `d · "/" · w ∉ L(P)`.
 
-*Proof.* `Pruned` is returned only when `exact` and `prefix` are both false. `exact = false` excludes `d`. `prefix = false` means that no active state can consume a separator and a non-empty continuation to an accepting state. Neither `d` nor any path below it is accepted. ∎
+*Proof.* `Pruned` is returned only when `matches` and `prefix` are both false. `matches` holds whenever `d` is accepted, so `matches = false` excludes `d`. `prefix = false` means that no active state can consume a separator and a non-empty continuation to an accepting state. Neither `d` nor any path below it is accepted. ∎
 
 **Proposition 4 (no false cover).** For every `P`, `d` and `s ∈ R`, `match_dir(P, d) ∈ { DescendAll, DescendAllAndMatch }` implies `d · "/" · s ∈ L(P)`.
 

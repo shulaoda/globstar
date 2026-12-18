@@ -1,8 +1,9 @@
-/// What a pattern says about a directory `d`, asked by its path without
-/// a trailing `/`: whether `d` matches, and whether some or every path
-/// `d/…` below it does, with `…` not empty. `d/`, the directory's other spelling, is not answered
-/// here: ask [`Glob::is_match`](crate::Glob::is_match) with it
-/// (GLOB_SPEC §15.1).
+/// What a pattern says about a directory `d`: whether `d` matches, and
+/// whether some or every path `d/…` below it does, with `…` not empty.
+/// `d` matches when its path does, or when `d/` does with the empty name
+/// after the `/` left by a written `/` or a `**`: `src/` and `src/**`
+/// match the directory `src`, and `src/*` does not. Trailing separators
+/// of the path are ignored (GLOB_SPEC §15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DirMatch {
     /// `d` matches; nothing below it can.

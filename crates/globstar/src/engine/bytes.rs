@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 
 /// `/`, and `\` on Windows (GLOB_SPEC §2.2).
 #[inline(always)]
-pub(super) fn is_sep(b: u8) -> bool {
+pub(crate) fn is_sep(b: u8) -> bool {
     std::path::is_separator(char::from(b))
 }
 

@@ -16,6 +16,7 @@ pub(super) struct Nfa<B: Bits> {
     after: Box<[B]>,
     init: B,
     below: B,
+    names: B,
 }
 
 #[derive(Debug, Clone)]
@@ -25,6 +26,7 @@ pub(super) struct SparseNfa {
     succ: Box<[u32]>,
     ends: Wide,
     below: Wide,
+    names: Wide,
     glue: Option<Box<GlueNfa>>,
 }
 
@@ -95,6 +97,9 @@ fn dense_nfa<B: Bits>(elems: &[Elem], edges: Option<&Edges>) -> Nfa<B> {
     let mut after: Vec<B> = (0..=n).map(|_| B::zero(0)).collect();
     let mut reach1 = B::zero(words);
     let mut below = B::zero(words);
+    // Elements that take the empty name of `d/` and then accept, so `d`
+    // matches (GLOB_SPEC §15.2).
+    let mut names = B::zero(words);
     let mut wild = B::zero(words);
     let closure_of = |targets: &mut dyn Iterator<Item = u32>, after: &[B]| {
         let mut c = B::zero(words);
@@ -123,6 +128,9 @@ fn dense_nfa<B: Bits>(elems: &[Elem], edges: Option<&Edges>) -> Nfa<B> {
                 below.set(i);
             }
         }
+        if el.names_dir() && c.test(accept) {
+            names.set(i);
+        }
         if el.is_globstar() {
             c.set(i);
         }
@@ -137,6 +145,7 @@ fn dense_nfa<B: Bits>(elems: &[Elem], edges: Option<&Edges>) -> Nfa<B> {
         after: after.into_boxed_slice(),
         init,
         below,
+        names,
     }
 }
 
@@ -152,27 +161,40 @@ fn sparse_nfa(
     // 2 through one empty segment, 3 to a path below (GLOB_SPEC §15.2).
     let mut level = vec![0u8; n];
     let mut below = Wide::zero(Wide::words(2 * n + 2));
-    let mut glue_reach = None;
+    // `quiet[i]`: past element `i` the pattern accepts with no segment
+    // more. An element that takes the empty name of `d/` and is quiet
+    // names `d` (GLOB_SPEC §15.2); a piece asks the glue.
+    let mut quiet = vec![false; n];
+    let mut names = Wide::zero(Wide::words(2 * n + 2));
+    let mut glue_sets = None;
     for i in (0..n).rev() {
         let next = succ_of(elems, edges, i)
             .map(|t| if t == ACCEPT { 1 } else { level[t as usize] })
             .max()
             .unwrap_or(0);
-        level[i] = match &elems[i] {
-            Elem::Piece(entry) => {
-                let glue = glue.as_deref().expect("pieces have a glue NFA");
-                let good = glue_reach.get_or_insert_with(|| glue.set());
-                if glue.reach(i, next > 0, good) && *entry != INNER {
-                    3
-                } else {
-                    0
-                }
+        quiet[i] = succ_of(elems, edges, i)
+            .any(|t| t == ACCEPT || elems[t as usize].nullable() && quiet[t as usize]);
+        let e = &elems[i];
+        if let Elem::Piece(entry) = e {
+            let glue = glue.as_deref().expect("pieces have a glue NFA");
+            let (good, empty) = glue_sets.get_or_insert_with(|| (glue.set(), glue.set()));
+            if glue.reach(i, next > 0, false, good) && *entry != INNER {
+                level[i] = 3;
             }
-            Elem::Join => next,
-            e if next == 0 || !e.satisfiable() => 0,
-            e if next == 1 && e.is_empty_lit() => 2,
-            _ => 3,
-        };
+            if glue.reach(i, quiet[i], true, empty) && *entry != INNER {
+                names.set(i);
+            }
+        } else {
+            if e.names_dir() && quiet[i] {
+                names.set(i);
+            }
+            level[i] = match e {
+                Elem::Join => next,
+                _ if next == 0 || !e.satisfiable() => 0,
+                _ if next == 1 && e.is_empty_lit() => 2,
+                _ => 3,
+            };
+        }
         if level[i] == 3 {
             below.set(i);
         }
@@ -190,6 +212,9 @@ fn sparse_nfa(
             }
             if below.test(t as usize) {
                 below.set(n + 1 + p);
+            }
+            if names.test(t as usize) {
+                names.set(n + 1 + p);
             }
             let e = &elems[t as usize];
             if matches!(e, Elem::Lit(_)) {
@@ -217,6 +242,7 @@ fn sparse_nfa(
         succ: succ.into_boxed_slice(),
         ends,
         below,
+        names,
         glue,
     }
 }
@@ -259,9 +285,10 @@ impl<B: Bits> Nfa<B> {
             let exact = active.test(self.accept());
             (active, next, exact)
         };
+        let matches = exact || !root && active.intersects(&self.names);
         let prefix = root || active.intersects(&self.below);
         let all = m.dot && prefix && self.covers_below(&mut active, &mut next);
-        DirMatch::new(exact, prefix, all)
+        DirMatch::new(matches, prefix, all)
     }
 
     fn run(&self, m: &SegmentMatcher, path: &[u8]) -> (B, B) {
@@ -380,9 +407,11 @@ impl SparseNfa {
             let exact = active.has(self.accept());
             (active, next, exact)
         };
-        let prefix = root || active.items.iter().any(|&i| self.below.test(i as usize));
+        let any = |set: &Wide| active.items.iter().any(|&i| set.test(i as usize));
+        let matches = exact || !root && any(&self.names);
+        let prefix = root || any(&self.below);
         let all = m.dot && prefix && self.covers_below(m, &mut active, &mut next);
-        DirMatch::new(exact, prefix, all)
+        DirMatch::new(matches, prefix, all)
     }
 
     fn init(&self) -> Active {

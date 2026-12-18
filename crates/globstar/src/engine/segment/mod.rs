@@ -139,14 +139,7 @@ impl SegmentMatcher {
         match &self.kind {
             Kind::Line(line) => self.chain_dir(line, dir_path),
             Kind::Union(union) => match union.as_ref() {
-                Union::Set(set) => {
-                    let ci = self.case_insensitive;
-                    DirMatch::new(
-                        set.contains(dir_path, ci),
-                        dir_path.is_empty() || set.any_below(dir_path, ci),
-                        false,
-                    )
-                }
+                Union::Set(set) => set.match_dir(dir_path, self.case_insensitive),
                 Union::Graph { nfa, .. } => nfa.match_dir(self, dir_path),
             },
         }

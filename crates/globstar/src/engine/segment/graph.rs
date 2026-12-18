@@ -129,6 +129,18 @@ impl Elem {
         matches!(self, Elem::Lit(lit) if lit.is_empty())
     }
 
+    /// Taking the last, empty name of `d/`, it names the directory `d`:
+    /// an empty literal (a written trailing `/`), a globstar, or a segment
+    /// a brace can leave empty (GLOB_SPEC §15.2). A piece asks its glue.
+    pub(super) fn names_dir(&self) -> bool {
+        match self {
+            Elem::Lit(lit) => lit.is_empty(),
+            Elem::Wild(w) => w.names_dir(),
+            Elem::G0 | Elem::G1 => true,
+            Elem::Join | Elem::Piece(_) => false,
+        }
+    }
+
     #[inline]
     pub(super) fn satisfiable(&self) -> bool {
         match self {

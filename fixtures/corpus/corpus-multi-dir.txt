@@ -10,8 +10,8 @@
 # ============================================================================
 
 ## union.disjoint.roots
-["src/**","tests/**"]	src	descend
-["src/**","tests/**"]	tests	descend
+["src/**","tests/**"]	src	descend-match
+["src/**","tests/**"]	tests	descend-match
 ["src/**","tests/**"]	lib	pruned
 ["src/**","tests/**"]	src/a	descend-match
 ["src/**","tests/**"]	tests/a/b	descend-match
@@ -28,7 +28,7 @@
 ["a","a/b"]	b	pruned
 
 ## union.one.branch.prunes
-["x/y","a/**"]	a	descend
+["x/y","a/**"]	a	descend-match
 ["x/y","a/**"]	x	descend
 ["x/y","a/**"]	b	pruned
 ["x/y","a/**"]	a/q	descend-match
@@ -62,17 +62,17 @@
 ["a","b/c"]		descend
 
 ## union.three.branches
-["a/**","b/**","c/**"]	b	descend
+["a/**","b/**","c/**"]	b	descend-match
 ["a/**","b/**","c/**"]	d	pruned
 ["a/**","b/**","c/**"]	c/x	descend-match
 
 ## union.all-below.one.member.covers
-["**/node_modules/**","/p/*.log"]	/p/node_modules	descend-all	dot=true
+["**/node_modules/**","/p/*.log"]	/p/node_modules	descend-all-match	dot=true
 ["**/node_modules/**","/p/*.log"]	/p/node_modules/pkg	descend-all-match	dot=true
 ["**/node_modules/**","/p/*.log"]	/p/src	descend	dot=true
 ["**/node_modules/**","/p/*.log"]	/p/foo.log	descend-match	dot=true
-["**/node_modules/**","/p/*.log"]	/p/node_modules	descend
-["a/**","b/**","c/**"]	b	descend-all	dot=true
+["**/node_modules/**","/p/*.log"]	/p/node_modules	descend-match
+["a/**","b/**","c/**"]	b	descend-all-match	dot=true
 ["a/**","b/**","c/**"]	c/x	descend-all-match	dot=true
 
 ## union.all-below.members.cover.together
@@ -102,11 +102,11 @@
 ["src/**/*.ts","docs/**/*.md"]	src	descend	dot=true
 ["src/**/*.ts","docs/**/*.md"]	docs/guide	descend	dot=true
 ["src/**/*.ts","docs/**/*.md"]	node_modules	pruned	dot=true
-["**/node_modules/**","**/*.log"]	node_modules	descend-all	dot=true
-["**/node_modules/**","**/*.log"]	a/b/node_modules	descend-all	dot=true
+["**/node_modules/**","**/*.log"]	node_modules	descend-all-match	dot=true
+["**/node_modules/**","**/*.log"]	a/b/node_modules	descend-all-match	dot=true
 ["**/node_modules/**","**/*.log"]	src	descend	dot=true
 ["dist/**","build/**"]	src	pruned	dot=true
-["dist/**","build/**"]	dist	descend-all	dot=true
+["dist/**","build/**"]	dist	descend-all-match	dot=true
 
 ## big.dot_false
 ["k0{/,*x/**/y}","k1{/,*x/**/y}","k2{/,*x/**/y}","k3{/,*x/**/y}","k4{/,*x/**/y}","k5{/,*x/**/y}","k6{/,*x/**/y}","k7{/,*x/**/y}","k8{/,*x/**/y}","k9{/,*x/**/y}","k10{/,*x/**/y}","k11{/,*x/**/y}","k12{/,*x/**/y}","k13{/,*x/**/y}","k14{/,*x/**/y}","k15{/,*x/**/y}","k16{/,*x/**/y}","k17{/,*x/**/y}","k18{/,*x/**/y}","k19{/,*x/**/y}","k20{/,*x/**/y}","k21{/,*x/**/y}","k22{/,*x/**/y}","k23{/,*x/**/y}","k24{/,*x/**/y}","k25{/,*x/**/y}","k26{/,*x/**/y}","k27{/,*x/**/y}","k28{/,*x/**/y}","k29{/,*x/**/y}","k30{/,*x/**/y}","k31{/,*x/**/y}","k32{/,*x/**/y}","k33{/,*x/**/y}","k34{/,*x/**/y}","k35{/,*x/**/y}","k36{/,*x/**/y}","k37{/,*x/**/y}","k38{/,*x/**/y}","k39{/,*x/**/y}","k40{/,*x/**/y}","k41{/,*x/**/y}","k42{/,*x/**/y}","k43{/,*x/**/y}","k44{/,*x/**/y}","k45{/,*x/**/y}","k46{/,*x/**/y}","k47{/,*x/**/y}","k48{/,*x/**/y}","k49{/,*x/**/y}","k50{/,*x/**/y}","k51{/,*x/**/y}","k52{/,*x/**/y}","k53{/,*x/**/y}","k54{/,*x/**/y}","k55{/,*x/**/y}","k56{/,*x/**/y}","k57{/,*x/**/y}","k58{/,*x/**/y}","k59{/,*x/**/y}"]	k5ax/.h	pruned

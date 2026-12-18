@@ -25,7 +25,7 @@ src/**/*.ts	target	pruned
 src/**/*.ts	dist	pruned
 
 # An escaped byte is its own byte in the prefix.
-a\*b/**	a*b	descend
+a\*b/**	a*b	descend-match
 
 ## simple.suffix.match_dir
 # Single-`*` (no globstar) — pattern matches exactly one segment after
@@ -36,20 +36,20 @@ src/*.ts	tests	pruned
 src/*.ts	node_modules	pruned
 
 ## brace.prefix.multiple.starts
-{src,lib}/**	src	descend
-{src,lib}/**	lib	descend
+{src,lib}/**	src	descend-match
+{src,lib}/**	lib	descend-match
 {src,lib}/**	docs	pruned
 # `**` matches any non-empty content, so `src/a` itself is in L({src,lib}/**)
 # AND `src/a/b...` continues to match — descend-and-match (GLOB_SPEC §15.6).
 {src,lib}/**	src/a	descend-match
 {src,lib}/**	lib/a/b	descend-match
-{src,lib,tests}/**	tests	descend
+{src,lib,tests}/**	tests	descend-match
 {src,lib,tests}/**	node_modules	pruned
 
 ## deep.nested.prefix
 src/components/ui/**	src	descend
 src/components/ui/**	src/components	descend
-src/components/ui/**	src/components/ui	descend
+src/components/ui/**	src/components/ui	descend-match
 # Trailing `/**` accepts `button` AND deeper — descend-and-match.
 src/components/ui/**	src/components/ui/button	descend-match
 src/components/ui/**	src/pages	pruned
@@ -70,24 +70,25 @@ src/components	src/components/ui	pruned
 src/components	src/pages	pruned
 src/components	lib	pruned
 
-## trailing.globstar.requires.descent
+## trailing.globstar.names.the.directory
+# The globstar takes no segment after `src/components/` (GLOB_SPEC §15.2).
 src/components/**	src	descend
-src/components/**	src/components	descend
+src/components/**	src/components	descend-match
 src/components/**	src/components/a	descend-match
 src/components/**	src/components/a/b	descend-match
 src/components/**	src/other	pruned
 
 ## ignore.style.paths
-**/node_modules/**	node_modules	descend
-**/node_modules/**	a/node_modules	descend
+**/node_modules/**	node_modules	descend-match
+**/node_modules/**	a/node_modules	descend-match
 **/node_modules/**	a/node_modules/pkg	descend-match
 **/node_modules/**	src	descend
-**/target/**	target	descend
+**/target/**	target	descend-match
 **/target/**	src	descend
 
 ## charclass.in.prefix
-[ab]oo/**	aoo	descend
-[ab]oo/**	boo	descend
+[ab]oo/**	aoo	descend-match
+[ab]oo/**	boo	descend-match
 [ab]oo/**	coo	pruned
 [ab]oo/**	foo	pruned
 [ab]oo/**	aoo/x	descend-match
@@ -105,11 +106,11 @@ src/*	src/.hidden	match	dot=true
 
 ## negation.prefix.cannot.prune
 # Anything below may match, and where the body prunes, everything does
-# (§15.4). `matches` is exact: none of these dirs is in `foo/**` or
-# `src/**`, so each matches the negation.
+# (§15.4). `matches` is the opposite of the body's: `foo/**` and `src/**`
+# name the directories `foo` and `src`, and no other directory here.
 !foo/**	anywhere	descend-all-match
-!foo/**	foo	descend-match
-!src/**	src	descend-match
+!foo/**	foo	descend
+!src/**	src	descend
 !src/**	lib	descend-all-match
 !src/**	src/a	descend
 
@@ -126,30 +127,39 @@ a/**/b	other	pruned
 a/**/b	/a	pruned
 
 ## a.directory.and.its.slash
-# `src/` names `src` itself, not a path below it (GLOB_SPEC §15.2). One
-# pattern per route: the literal, the literal set, a lone chain, the
+# `src/` names the directory `src`, not a path below it (GLOB_SPEC §15.2).
+# One pattern per route: the literal, the literal set, a lone chain, the
 # graph NFA.
-src/	src	pruned
+src/	src	match
 src/	src/	match
-{src/,lib/a}	src	pruned
-{src/,src/a}	src	descend
-src/**/	src	descend
-{*/,b/*}	a	pruned
-{*/,b/*}	b	descend
-# A trailing `/` is kept: `a/` asks about the paths below `a//` (§15.3).
-a/b	a/	pruned
+{src/,lib/a}	src	match
+{src/,src/a}	src	descend-match
+src/**/	src	descend-match
+{*/,b/*}	a	match
+{*/,b/*}	b	descend-match
+# A star alone does not name the directory, an empty brace branch does.
+src/*	src	descend
+src/**/*	src	descend
+src/{,a}	src	descend-match
+src/{*,a}	src	descend
+{src/,src/?*}	src	descend-match
+# Trailing separators are removed, and `/` keeps its first (§15.3).
+src	src/	match
+src/*	src/	descend
+src/*	src//	descend
+/	//	match
+a/b	a/	descend
 /p/**	/	pruned	dot=true
 a/**	a/	descend-match
 a/**	a/	descend-all-match	dot=true
 src/*/	src	descend
 
 ## trailing.wildcard.segment.dot_protection
-# `a/` names `a` itself and is not below it (GLOB_SPEC §15.2), so a
-# pattern that ends in a wildcard segment and a `/` prunes at the
-# directory it names. Under dot=false a wildcard segment followed by `/`
+# `*/` names the directory its wildcard takes, and nothing below it
+# (GLOB_SPEC §15.2). Under dot=false a wildcard segment followed by `/`
 # still descends into a plain directory and prunes a dot-led one.
-*/	a	pruned
-*/	a	pruned	dot=true
+*/	a	match
+*/	a	match	dot=true
 */*/	a	descend
 */*/	a	descend	dot=true
 ?*/*/	a	descend
@@ -157,14 +167,14 @@ src/*/	src	descend
 x*/*/	x	descend
 {a,b}*/*/	foo	pruned
 */*/	.hidden	pruned
-**/	a	descend
+**/	a	descend-match
 
 ## brace.globstar-expansion dir rows (dot=false walker default)
 {**,x}/b	q	descend
 a{**,x}b	q	pruned
 src/**{/*.ts,/*.tsx}	src/x/y	descend
 **{/a,b}	x	descend
-{a/,b}**	a	descend
+{a/,b}**	a	descend-match
 {a,}**	x	descend-match
 x{/,/}{**,a}/y	x/	descend
 {a/**,b}/x	a/p	descend
@@ -181,23 +191,23 @@ x{/,/}{**,a}/y	x/	descend
 
 ## keeps-the-mandatory-separator (§9.3, dir view §15.3)
 # x/{**,a}/** : x itself no match but all below does, deeper matches, wrong root prunes.
-x/{**,a}/**	x	descend-all	dot=true
+x/{**,a}/**	x	descend-all-match	dot=true
 x/{**,a}/**	x/y	descend-all-match	dot=true
 x/{**,a}/**	x/a	descend-all-match	dot=true
 x/{**,a}/**	y	pruned	dot=true
 x/{**,a}/**	xy	pruned	dot=true
 # {a/**,b}/** — BOTH branches cover their subtree, deeper matches, non-a/b prunes.
-{a/**,b}/**	a	descend-all	dot=true
+{a/**,b}/**	a	descend-all-match	dot=true
 {a/**,b}/**	a/x	descend-all-match	dot=true
-{a/**,b}/**	b	descend-all	dot=true
+{a/**,b}/**	b	descend-all-match	dot=true
 {a/**,b}/**	b/x	descend-all-match	dot=true
 {a/**,b}/**	c	pruned	dot=true
 {a/**,b}/**	ab	pruned	dot=true
 
 ## globstar-boundary-chained-outward-across-brace (§10.5, dir view)
-{src/,lib/}**	src	descend-all	dot=true
+{src/,lib/}**	src	descend-all-match	dot=true
 {src/,lib/}**	src/a	descend-all-match	dot=true
-{src/,lib/}**	lib	descend-all	dot=true
+{src/,lib/}**	lib	descend-all-match	dot=true
 {src/,lib/}**	srcx	pruned	dot=true
 {src/,lib/}**	docs	pruned	dot=true
 
@@ -217,7 +227,7 @@ x/{**,a}/**	xy	pruned	dot=true
 # Covering where the body prunes, never pruned; `matches` is the
 # negation's own answer.
 !src/**	docs	descend-all-match	dot=true
-!src/**	src	descend-match	dot=true
+!src/**	src	descend	dot=true
 !src/**	src/x	descend	dot=true
 !a	a	descend-all	dot=true
 !a	b	descend-all-match	dot=true
@@ -297,13 +307,13 @@ a/b/c/d	x	pruned
 
 ## trailing.slash.globstar.dirs
 # Strict `/**`: the head dir itself never matches, everything below does.
-src/**	src	descend
+src/**	src	descend-match
 src/**	src/a	descend-match
 src/**	src/.a	pruned
 src/**	src/.a	descend-all-match	dot=true
 src/**	other	pruned
 a/b/**	a	descend
-a/b/**	a/b	descend
+a/b/**	a/b	descend-match
 a/b/**	a/b/c	descend-match
 {src,lib}/**	other	pruned
 
@@ -319,7 +329,7 @@ a/b/**	a/b/c	descend-match
 .a/*	.a	descend
 .a/*	a	pruned
 .a/*	.a/b	match
-.a/**	.a	descend
+.a/**	.a	descend-match
 .a/**	.a/b	descend-match
 */.a/b	a	descend
 */.a/b	a/.a	descend
@@ -344,9 +354,9 @@ A*/b	a	pruned
 {a/b,c}/d	c/d	match
 
 ## sandwiched.globstar.dirs
-**/a/**	a	descend
+**/a/**	a	descend-match
 **/a/**	b	descend
-**/a/**	b/a	descend
+**/a/**	b/a	descend-match
 **/a/**	a/b	descend-match
 **/a/**	.b	pruned
 **/a/**	.b	descend	dot=true
@@ -362,7 +372,7 @@ x{a/b}y*	xa	pruned
 
 ## nested.brace.globstar.dirs
 {a/{**,},x}/y	a	descend
-{a/{**,},x}/**	a	descend
+{a/{**,},x}/**	a	descend-match
 {a/{**,},x}/**	a/	descend-match
 **/a/b	/a	descend
 
@@ -390,8 +400,8 @@ x{a/b}y*	xa	pruned
 /p/*.log	/p/src	pruned	dot=true
 /p/dist	/p/dist	match	dot=true
 /p/src/**/*.js	/p/src	descend	dot=true
-/p/dist/**	/p/dist	descend-all	dot=true
-**/node_modules/**	/p/node_modules	descend-all	dot=true
+/p/dist/**	/p/dist	descend-all-match	dot=true
+**/node_modules/**	/p/node_modules	descend-all-match	dot=true
 **/node_modules/**	/p/node_modules/pkg	descend-all-match	dot=true
 **	/p/a	descend-all-match	dot=true
 
@@ -401,8 +411,8 @@ x{a/b}y*	xa	pruned
 /p/dist/**	/p/src	pruned	dot=true
 **/node_modules/**	/p	descend	dot=true
 **/node_modules/**	/p/src	descend	dot=true
-/p/{dist,build}/**	/p/build	descend-all	dot=true
-**/{node_modules,.git}/**	/p/.git	descend-all	dot=true
+/p/{dist,build}/**	/p/build	descend-all-match	dot=true
+**/{node_modules,.git}/**	/p/.git	descend-all-match	dot=true
 
 ## all-below.globstar.then.any.segment
 # `**/*` and `**/?*` take every non-empty name, so they cover like `**`.
@@ -424,7 +434,7 @@ x{a/b}y*	xa	pruned
 /p/dist/**/*.js	/p/dist	descend	dot=true
 # /p/dist/a — `*/**` needs two segments
 /p/dist/*/**	/p/dist	descend	dot=true
-/p/dist/*/**	/p/dist/a	descend-all	dot=true
+/p/dist/*/**	/p/dist/a	descend-all-match	dot=true
 # /p/dist/a/b — `*` is one segment
 /p/dist/*	/p/dist	descend	dot=true
 # /p/dist/ab — `?` is one character
@@ -444,16 +454,16 @@ x{a/b}y*	xa	pruned
 
 ## all-below.dot.false.never.covers
 # /p/dist/.cache escapes every wildcard under dot=false.
-/p/dist/**	/p/dist	descend
+/p/dist/**	/p/dist	descend-match
 /p/dist/**/*	/p/dist	descend
-**/node_modules/**	/p/node_modules	descend
+**/node_modules/**	/p/node_modules	descend-match
 **	/p/a	descend-match
 
 ## all-below.case.insensitive
-/P/Dist/**	/p/dist	descend-all	dot=true,case_insensitive=true
+/P/Dist/**	/p/dist	descend-all-match	dot=true,case_insensitive=true
 Café/*/x	CAFÉ	descend	case_insensitive=true
 Café/*/x	CAFE	pruned	case_insensitive=true
-Café/**	CAFÉ	descend-all	dot=true,case_insensitive=true
+Café/**	CAFÉ	descend-all-match	dot=true,case_insensitive=true
 /P/Dist/**	/p/dist	pruned	dot=true
 
 ## all-below.empty.dir.is.the.walk.root
@@ -484,11 +494,11 @@ a/**/*/*/*	a/x/y/z	descend-all-match	dot=true
 # repeat, and gives up past 65: beside a `**`, a chain of 64 such
 # segments is proven and one of 65 gets the safe `descend`, in graphs of
 # any size.
-d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d	descend-all	dot=true
-d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d	descend	dot=true
-d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/a}	d	descend-all	dot=true
-d/{**,?*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d	descend-all	dot=true
-d/{**,?*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d	descend	dot=true
+d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d	descend-all-match	dot=true
+d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d	descend-match	dot=true
+d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/a}	d	descend-all-match	dot=true
+d/{**,?*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d	descend-all-match	dot=true
+d/{**,?*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d	descend-match	dot=true
 d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d/q	descend-all-match	dot=true
 d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d/q	descend-match	dot=true
 {**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}		descend-all-match	dot=true
@@ -504,9 +514,9 @@ src/**/*.ts	lib	pruned	dot=true
 src	src	match	dot=true
 src/**/*.ts	src	descend	dot=true
 src{,/**/*.ts}	src	descend-match	dot=true
-dist/**	dist	descend-all	dot=true
+dist/**	dist	descend-all-match	dot=true
 **	a	descend-all-match	dot=true
-src/**	src	descend-all	dot=true
+src/**	src	descend-all-match	dot=true
 # A file pattern matching the folder's own path says nothing about the
 # files below it.
 **/*.log	x.log	descend-match	dot=true

@@ -51,6 +51,12 @@ export function makeWild(kind, fields) {
   };
 }
 
+export function wildNamesDir(w) {
+  if (w.kind === WK_GENERIC) return w.matcher.namesDir;
+  const plain = !w.variable && w.minLen === 0;
+  return w.kind === WK_AFFIX ? plain : w.kind === WK_SUFFIXES && plain && w.suffixEmpty;
+}
+
 export function compileWild(nodes, dot, ci, pools) {
   let idx = 0;
   while (idx < nodes.length && nodes[idx].tag === N_LITERAL) idx++;
@@ -389,11 +395,16 @@ function compileSegNfa(nodes, dot, ci) {
   const entry = builder.compileNodes(nodes);
   const accept = builder.alloc(S_EXIT, 0, UNSET);
   for (const t of builder.tails) builder.patch(t, accept);
+  const plain = new Uint8Array(builder.kinds.length);
+  reach(builder, entry, plain.length, true, true, plain);
+  const namesDir = plain[entry] === 1;
   const small = builder.kinds.length <= 32;
-  const nfa = small ? new SegNfaSmall(builder, entry, dot) : new SegNfaWide(builder, entry, dot);
+  const nfa = small
+    ? new SegNfaSmall(builder, entry, dot, namesDir)
+    : new SegNfaWide(builder, entry, dot, namesDir);
   const test = small ? (a, s) => (a & (1 << s)) !== 0 : bitTest;
   const good = new Uint8Array(builder.kinds.length);
-  reach(builder, entry, good.length, true, good);
+  reach(builder, entry, good.length, true, false, good);
   return {
     matcher: nfa,
     minLen: good[entry] ? 0 : NEVER_LEN,
@@ -420,14 +431,15 @@ function takesLitDot(builder, initDotBlocked, test) {
   return false;
 }
 
-function reach(nfa, lo, hi, exitOn, good) {
+function reach(nfa, lo, hi, exitOn, empty, good) {
   const { kinds, nexts, splitBs, clsRefs } = nfa;
   const to = (s, t) => t !== UNSET && t !== s && good[t] === 1;
   for (let s = hi - 1; s >= lo; s--) {
     const k = kinds[s];
     let on;
     if (k === S_EXIT) on = exitOn;
-    else if (k === S_CLASS && setEmpty(clsRefs[s])) on = false;
+    else if (k === S_SPLIT) on = to(s, nexts[s]) || to(s, splitBs[s]);
+    else if (empty || (k === S_CLASS && setEmpty(clsRefs[s]))) on = false;
     else on = to(s, nexts[s]) || to(s, splitBs[s]);
     if (on) good[s] = 1;
   }
@@ -481,7 +493,7 @@ function closeWide(nfa, set, block) {
 }
 
 class SegNfaSmall {
-  constructor(builder, entry, dot) {
+  constructor(builder, entry, dot, namesDir) {
     this.kinds = exact(builder.kinds);
     this.byteVals = exact(builder.byteVals);
     this.nexts = exact(builder.nexts);
@@ -503,6 +515,7 @@ class SegNfaSmall {
     this.initDotBlocked = dot ? this.init : closeSmall(builder, 1 << entry, true);
     this.acceptMask = 1 << (n - 1);
     this.wide = builder.wide;
+    this.namesDir = namesDir;
   }
 
   matchesChars(str, s0, e0) {
@@ -625,7 +638,7 @@ function allNonEmpty(lo, hi, tail) {
 }
 
 class SegNfaWide {
-  constructor(builder, entry, dot) {
+  constructor(builder, entry, dot, namesDir) {
     this.kinds = Uint8Array.from(builder.kinds);
     this.byteVals = Uint8Array.from(builder.byteVals);
     this.nexts = Int32Array.from(builder.nexts);
@@ -644,6 +657,7 @@ class SegNfaWide {
     this.initDotBlocked = dot ? this.init : entrySet(true);
     this.accept = n - 1;
     this.wide = builder.wide;
+    this.namesDir = namesDir;
   }
 
   matches(str, s0, e0) {
@@ -866,10 +880,10 @@ export class GlueNfa {
     }
   }
 
-  reach(node, exitOn, good) {
+  reach(node, exitOn, empty, good) {
     const lo = this.spanLo[node];
     const hi = this.spanHi[node];
-    reach(this, lo, hi, exitOn, good);
+    reach(this, lo, hi, exitOn, empty, good);
     return lo < hi && good[lo] === 1;
   }
 }

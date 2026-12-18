@@ -15,7 +15,8 @@
 // among them that `escape` turns each path into a pattern matching that
 // path alone, and that a pattern's `splitPrefix` parts give it back.
 // A single pattern answers as `reference.mjs`, a matcher written from the
-// spec alone, off Windows: a bug in both twins passes every check but this.
+// spec alone, off Windows, on a path and on whether a directory matches: a
+// bug in both twins passes every check but this.
 // Half the union and prefix cases are variants of one member, and their
 // paths instances of a member with one segment swapped, which is where
 // factoring merges. One union case in ten is an ignore list of 20 to 400
@@ -46,7 +47,7 @@ import { fileURLToPath } from "node:url";
 import { compileMatcher } from "../packages/globstar/src/glob.js";
 import { GlobError } from "../packages/globstar/src/error.js";
 import { escape, splitPrefix } from "../packages/globstar/src/parse/parser.js";
-import { compileRef } from "./reference.mjs";
+import { compileRef, compileRefDir } from "./reference.mjs";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 process.chdir(ROOT);
@@ -274,6 +275,8 @@ const TAILS = ["q", "Q", ".h", ".", "..", "x.ts", "é", "É", "a/b", ".git/x/y",
 const WINDOWS = process.platform === "win32";
 const isSep = (b) => b === 0x2f || (WINDOWS && b === 0x5c);
 const DOT_LED = WINDOWS ? /(^|[/\\])\./ : /(^|\/)\./;
+// A directory's path without its trailing separators (GLOB_SPEC §15.3).
+const trimDir = (p) => p.replace(WINDOWS ? /(?<=.)[/\\]+$/ : /(?<=.)\/+$/, "");
 
 const UNION = new Set(["u", "un", "ud"]);
 const NFA = new Set(["n", "un"]);
@@ -301,8 +304,8 @@ function jsResult(c) {
 
 // A matched path lies under a static prefix (theory 03, Proposition 2);
 // a union's answer is its members' together; a directory matches as its
-// path does, is pruned only above no match and covered only above
-// matches (GLOB_SPEC §15.2, §15.5).
+// members say and whenever its path does, is pruned only above no match
+// and covered only above matches (GLOB_SPEC §15.2, §15.5, §16.2).
 function propertyFailure(c) {
   if (c.sample === undefined && !UNION.has(c.cmd)) return null;
   const opts = { dot: c.dot, caseInsensitive: c.ci };
@@ -334,10 +337,16 @@ function propertyFailure(c) {
     if (path !== undefined) return `${JSON.stringify(path)} under no static prefix`;
   }
   if (DIR.has(c.cmd)) {
-    const dir = c.input;
-    const v = union.matchDir(dir);
-    const said = `matchDir ${DIR_TOKEN[v.kind]} on ${JSON.stringify(dir)}`;
-    if (v.matches() !== hit(dir)) return `${said}, whose match is ${hit(dir)}`;
+    const dir = trimDir(c.input);
+    const v = union.matchDir(c.input);
+    const said = `matchDir ${DIR_TOKEN[v.kind]} on ${JSON.stringify(c.input)}`;
+    // A directory matches `P` when its path does, and `!P` only then.
+    const negated = c.patterns === undefined && /^(!!)*!(?!!)/.test(c.pat);
+    if (hit(dir) !== negated && v.matches() === negated) {
+      return `${said}, whose path ${negated ? "does not match" : "matches"}`;
+    }
+    const named = members.some((m) => m.matchDir(c.input).matches());
+    if (v.matches() !== named) return `${said}, its members say ${named}`;
     const under = dir === "" ? "" : dir + "/";
     if (!v.mayMatchBelow()) {
       const path = c.sample.find((p) => p.length > under.length && p.startsWith(under) && hit(p));
@@ -406,7 +415,7 @@ function ruleFailure(c) {
     if (c.ci && m.match(flip(p)) !== hit) return `a flipped case changes the answer${at}`;
     const v = m.matchDir(p);
     if (v.matchesAllBelow() && !negated && !c.dot) return `${DIR_TOKEN[v.kind]}${at}`;
-    const under = p === "" ? "" : p + "/";
+    const under = trimDir(p) === "" ? "" : trimDir(p) + "/";
     for (const x of ["q", ".h", "a/b"]) {
       const w = m.matchDir(under + x);
       const said = `${DIR_TOKEN[v.kind]}${at}, yet ${JSON.stringify(under + x)} is ${DIR_TOKEN[w.kind]}`;
@@ -441,6 +450,7 @@ function ruleFailure(c) {
 // The reference knows `/` alone as a separator and no budget, and gives up
 // past 512 expansions.
 function referenceFailure(c) {
+  if (c.cmd === "d" && !WINDOWS) return referenceDirFailure(c);
   if (c.cmd !== "m" || WINDOWS) return null;
   const js = jsResult(c);
   let want;
@@ -452,6 +462,20 @@ function referenceFailure(c) {
     want = `err:${e.kind}${e.at === undefined ? "" : `@${e.at}`}`;
   }
   return js === want ? null : `the reference answers ${want}, JS ${js}`;
+}
+
+function referenceDirFailure(c) {
+  const opts = { dot: c.dot, caseInsensitive: c.ci };
+  let got;
+  let ref;
+  try {
+    got = compileMatcher(c.pat, opts).matchDir(c.input).matches();
+    ref = compileRefDir(c.pat, opts);
+  } catch {
+    return null;
+  }
+  if (ref === null || ref(c.input) === got) return null;
+  return `the reference says the directory matches: ${!got}, JS ${got}`;
 }
 
 const failure = (c) => propertyFailure(c) ?? ruleFailure(c) ?? referenceFailure(c);

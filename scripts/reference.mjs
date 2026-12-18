@@ -2,7 +2,8 @@
 // parse (§4, §5, §8, §10), expand braces as token lists (§10.1), judge
 // each `**` on its expansion (§9.1), and build one RegExp per expansion
 // over the path's characters, a lone surrogate read as U+FFFD (§2.1, §7,
-// §9, §12, §13). Error offsets count bytes of UTF-8 (§6).
+// §9, §12, §13). Error offsets count bytes of UTF-8 (§6). A directory
+// matches as §15.2 and §15.3 have it.
 class RefError extends Error {
   constructor(kind, at) {
     super(kind);
@@ -198,11 +199,41 @@ function regexOf(exp, dot, ci) {
   return re;
 }
 
+function regexOfAll(exps, dot, ci) {
+  const src = exps.map((e) => `(?:${regexOf(e, dot, ci)})`).join("|");
+  return new RegExp(`^(?:${src})$`, "su");
+}
+
 export function compileRef(pattern, { dot = true, caseInsensitive = false } = {}, limit = 512) {
   const { negated, body } = parse(pattern);
   const exps = expand(body, limit);
   if (exps === null) return null;
-  const src = exps.map((e) => `(?:${regexOf(e, dot, caseInsensitive)})`).join("|");
-  const re = new RegExp(`^(?:${src})$`, "su");
+  const re = regexOfAll(exps, dot, caseInsensitive);
   return (path) => re.test(path.toWellFormed()) !== negated;
+}
+
+// Whether a directory matches (§15.2): its path does, or `d/` does with
+// its last, empty name left by a written `/` or a globstar. An expansion
+// whose last segment is stars alone, not a globstar, takes no empty name
+// there, so that segment is read as `?*`. Trailing `/`s are dropped,
+// and a path of them alone keeps one (§15.3).
+export function compileRefDir(pattern, { dot = true, caseInsensitive = false } = {}, limit = 512) {
+  const { negated, body } = parse(pattern);
+  const exps = expand(body, limit);
+  if (exps === null) return null;
+  const minus = (exp) => {
+    let from = exp.length;
+    while (from > 0 && exp[from - 1].t !== SEP) from--;
+    const last = exp.slice(from);
+    const globstar = last.length === 1 && last[0].n === 2;
+    if (last.length === 0 || globstar || !last.every((t) => t.t === STAR)) return exp;
+    return [...exp.slice(0, from), { t: ANY }, { t: STAR, n: 1 }];
+  };
+  const whole = regexOfAll(exps, dot, caseInsensitive);
+  const named = regexOfAll(exps.map(minus), dot, caseInsensitive);
+  return (path) => {
+    const dir = path.toWellFormed().replace(/(?<=.)\/+$/, "");
+    const hit = whole.test(dir) || (dir !== "" && named.test(dir + "/"));
+    return hit !== negated;
+  };
 }

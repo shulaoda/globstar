@@ -490,7 +490,7 @@ Under `dot = false` a globstar takes no dot-led segment (§12).
 | `a/b`   | true       |                                     |
 | `a/b/c` | true       |                                     |
 
-A directory together with everything below it is `{a,a/**}`. §15.3 gives the `match_dir` results for the same forms.
+As a set of strings, a directory together with everything below it is `{a,a/**}`. As a directory, `a` already matches `a/**` (§15.2), and §15.3 gives the `match_dir` results for the forms of `a`.
 
 ### 9.4 A leading `**/`
 
@@ -704,7 +704,7 @@ For a pattern `P` and the path `d` of a directory, `match_dir(P, d)` answers thr
 
 | Question                     | Name                | Meaning                                      |
 | ---------------------------- | ------------------- | -------------------------------------------- |
-| does `d` match?              | `matches`           | `d ∈ L(P)`                                   |
+| does the directory match?    | `matches`           | `d ∈ L(P)`, or `P` names `d · "/"` (§15.2)   |
 | may something below match?   | `may_match_below`   | some path below `d` may be in `L(P)` (§15.2) |
 | does everything below match? | `matches_all_below` | every path below `d` is in `L(P)` (§15.5)    |
 
@@ -721,16 +721,16 @@ The third implies the second.
 
 `DescendAll` and `DescendAllAndMatch` are the *covering results*: they state that every path below `d` matches.
 
-`d` is the path of the directory without a trailing `/`. The directory has a second spelling, `d · "/"`, and a pattern can name it: `src/` and `**/node_modules/` match that spelling only. `match_dir` gives no answer for it. `is_match(P, d · "/")` does.
+`d` is the path of the directory, without trailing separators (§15.3). A directory has two spellings, `d` and `d · "/"`, and `matches` speaks of the directory: `src`, `src/` and `src/**` match the directory `src`, and `src/*` does not.
 
-*Remark.* The two spellings are kept apart because consumers read the second one differently. `src/*` and `src/**` both match `src/`, since `*` and `**` match the empty string. A consumer that selects directories does not take `src` for `src/*`, which names what is inside `src`. A consumer that ignores paths skips `src` whole for both patterns.
+*Remark.* `src/*` matches the string `src/`, since `*` matches the empty string (§7.3), yet it stands for what is inside `src`. A written trailing `/` and a globstar that takes no segment stand for the directory itself, as node-glob and Node's `fs.glob` read them when they return directories. So `matches` can differ from `is_match(P, d)`: `src/**` matches the directory `src` and not the string `src`.
 
 The names of the results read from the side of the pattern. Each use reads the three facts its own way:
 
 - Selecting files: descend into `d` while `may_match_below` holds.
-- Selecting directories: the same, and take `d` when `d` matches, or when `d · "/"` matches a pattern written with a trailing `/`.
+- Selecting directories: the same, and take `d` when it matches.
 - Excluding files: skip `d` whole once `matches_all_below` holds. Once `may_match_below` is false, no test below `d` is needed. The walker reads its ignore set this way (WALKER_SPEC §3.2).
-- Ignoring paths, where an ignored directory hides what is inside it, as in a `.gitignore`: as for excluding files, and skip `d` whole when `d` or `d · "/"` matches.
+- Ignoring paths, where an ignored directory hides what is inside it, as in a `.gitignore`: as for excluding files, and skip `d` whole when it matches.
 
 ### 15.2 Semantics
 
@@ -738,12 +738,21 @@ The names of the results read from the side of the pattern. Each use reads the t
 below(d)         :=  Σ⁺                               if d = ""   (the root of a walk)
                      { d · "/" · w : w ∈ Σ⁺ }         otherwise
 
-matches(P, d)    :=  d ∈ L(P)
+matches(P, d)    :=  d ∈ L(P), or d ≠ "" and P names d · "/"
 may_below(P, d)  :=  some path of below(d) is in L(P)
 all_below(P, d)  :=  see §15.5
 ```
 
-`d · "/"` is not below `d`: it is the other spelling of `d` (§15.1). So `match_dir("src/", "src")` is `Pruned`. `match_dir("src/*/", "src")` is `Descend`, because `src/a/` is below `src`.
+`P` names `d · "/"` when it matches that string with the empty name after the last `/` taken in one of two ways:
+
+- the pattern ends right after a written `/`: `src/`, `src/**/`, `*/`;
+- a globstar that owns a segment takes no segment there: `src/**`, `**/node_modules/**`.
+
+A segment written with stars alone does not take that empty name, so `src/*` and `src/**/*` do not name `src/`. A brace is read through its expansions (§10.1): `src/{,a}` holds `src/` and names it, while `src/{*,a}` does not. A negated pattern matches the directories that its body does not (§15.4).
+
+The rule reads how the pattern is written, not only its language. `src/*` and `{src/,src/?*}` match the same strings, and only the second names `src/`.
+
+`d · "/"` is not below `d`: it is the other spelling of `d` (§15.1). So `match_dir("src/", "src")` is `Match`. `match_dir("src/*/", "src")` is `Descend`, because `src/a/` is below `src`.
 
 `matches` is exact. The two flags about "below" are guarantees in one direction:
 
@@ -754,27 +763,28 @@ The two flags read "below" differently, each in the way that keeps its guarantee
 
 ### 15.3 The query path
 
-`d` is taken as the bytes given and is never normalized.
+`d` is taken as the bytes given, with one change: trailing separators are removed, since they spell the same directory (§15.1).
 
-- A directory is passed without a trailing separator, as a listing names it: `a`, not `a/`, and a drive as `C:`, not `C:/`. `match_dir("src", "src")` is `Match`.
+- `match_dir(P, "src/")` is `match_dir(P, "src")`. On Windows a trailing `\` is removed as well (§14.4). A drive `C:/` is the segment `C:`.
 - The root of a walk is passed as `""`. There `may_match_below` is `true` for every pattern (§15.2), and a covering result speaks of the paths of §15.5, which begin with a non-empty segment. The root of the filesystem has no form of its own: at `""`, `{?*,?*/**}` is `DescendAll` under `dot = true`, yet `/a` does not match it.
-- A trailing separator is not removed, so `d = "a/"` asks about the paths that start with `a//`. So `match_dir("a/b", "a/")` is `Pruned`, and so is `match_dir("/p/**", "/")`, where `/` asks about the paths that start with `//`.
+- A path of separators alone keeps its first, so `/` and `//` are both `/`, never `""`. It asks about the paths that start with `//`: `match_dir("/p/**", "/")` is `Pruned`.
+- Nothing else is changed. A `//` inside `d`, a `.` and a `..` stay as written (§14.2).
 
 The forms of `a` against `a/**`, under `dot = false`:
 
 | Directory | `match_dir("a/**", d)` | Reason                                                        |
 | --------- | ---------------------- | ------------------------------------------------------------- |
-| `a`       | `Descend`              | `a` does not match; `a/x` may                                 |
-| `a/`      | `DescendAndMatch`      | `a/` matches; `a//x` matches, the globstar taking `/x` (§9.5) |
+| `a`       | `DescendAndMatch`      | the globstar takes no segment after `a/` (§15.2); `a/x` may   |
+| `a/`      | `DescendAndMatch`      | the directory `a`                                             |
 | `a/b`     | `DescendAndMatch`      |                                                               |
 
-Under `dot = true` every path below matches, and the three results are `DescendAll`, `DescendAllAndMatch` and `DescendAllAndMatch` (§15.5).
+Under `dot = true` every path below matches, and the three results are `DescendAllAndMatch` (§15.5).
 
 ### 15.4 Negated patterns
 
 A negated pattern `!P` answers from the answer of `P` at `d`:
 
-- `matches` is the opposite of the one of `P`, and exact (§15.2).
+- `matches` is the opposite of the one of `P`, and exact (§15.2). So `!src/**` does not match the directory `src`, though it matches the string `src`.
 - `may_match_below` is always `true`.
 - `matches_all_below` is the opposite of `may_match_below` of `P`. Where no path of `below(d)` matches `P`, every path below `d` matches `!P`.
 
@@ -788,7 +798,8 @@ The rows use `dot = true`:
 | `!dist/**`        | `src`     | `DescendAllAndMatch` | every path below `src` matches                                    |
 | `!a`              | `a`       | `DescendAll`         | `a` does not match, every path below does                         |
 | `!src/{?*,?*/**}` | `src`     | `DescendAndMatch`    | `src//x` matches                                                  |
-| `!src/**`         | `src`     | `DescendAndMatch`    | nothing below matches, which the answer of `src/**` does not show |
+| `!src/**`         | `src`     | `Descend`            | nothing below matches, which the answer of `src/**` does not show |
+| `!src/`           | `src`     | `DescendAll`         | `src/` names `src`, and nothing below matches it                  |
 
 Under `dot = false` the results are the same. `!dist/**` still covers `src`, since the dot-led names that `dist/**` leaves out are names that `!dist/**` matches.
 
@@ -826,8 +837,8 @@ A union is judged as the brace of its members, so `["**/?", "**/??*"]` receives 
 
 | Pattern                      | Directory             | Result               | A path below that escapes |
 | ---------------------------- | --------------------- | -------------------- | ------------------------- |
-| `/p/dist/**`                 | `/p/dist`             | `DescendAll`         | none                      |
-| `**/node_modules/**`         | `/p/node_modules`     | `DescendAll`         | none                      |
+| `/p/dist/**`                 | `/p/dist`             | `DescendAllAndMatch` | none                      |
+| `**/node_modules/**`         | `/p/node_modules`     | `DescendAllAndMatch` | none                      |
 | `**/node_modules/**`         | `/p/node_modules/pkg` | `DescendAllAndMatch` | none                      |
 | `**`                         | `/p/a`                | `DescendAllAndMatch` | none                      |
 | `/p/dist/**/*`               | `/p/dist`             | `DescendAll`         | none                      |
@@ -838,7 +849,7 @@ A union is judged as the brace of its members, so `["**/?", "**/??*"]` receives 
 | `/p/dist/*`                  | `/p/dist`             | `Descend`            | `/p/dist/a/b`             |
 | `/p/dist/**/?`               | `/p/dist`             | `Descend`            | `/p/dist/ab`              |
 | `**/*.log`                   | `/p/foo.log`          | `DescendAndMatch`    | `/p/foo.log/a`            |
-| `/p/dist/**` (`dot = false`) | `/p/dist`             | `Descend`            | `/p/dist/.cache`          |
+| `/p/dist/**` (`dot = false`) | `/p/dist`             | `DescendAndMatch`    | `/p/dist/.cache`          |
 
 ### 15.6 Examples
 
@@ -851,15 +862,16 @@ The results under `dot = false`:
 | `src/**/*.ts`       | `tests`                        | `Pruned`          | not under `src`                         |
 | `src/**/*.ts`       | `src/main.ts` (as a directory) | `DescendAndMatch` | matches; `src/main.ts/x.ts` would match |
 | `src/components`    | `src`                          | `Descend`         |                                         |
-| `src/`              | `src`                          | `Pruned`          | `src/` names `src` itself (§15.2)       |
+| `src/`              | `src`                          | `Match`           | `src/` names `src` itself (§15.2)       |
+| `src/*`             | `src`                          | `Descend`         | `*` does not name `src/` (§15.2)        |
 | `src/components`    | `src/components`               | `Match`           | exact; nothing continues below          |
-| `src/components/**` | `src/components`               | `Descend`         | `**` requires the `/` before it         |
+| `src/components/**` | `src/components`               | `DescendAndMatch` | the globstar takes no segment (§15.2)   |
 | `src/components/**` | `src/components/a`             | `DescendAndMatch` |                                         |
-| `{src,lib}/**`      | `src`                          | `Descend`         |                                         |
+| `{src,lib}/**`      | `src`                          | `DescendAndMatch` |                                         |
 | `{src,lib}/**`      | `docs`                         | `Pruned`          |                                         |
 | `**/*.ts`           | `any/dir`                      | `Descend`         | `**` allows any depth                   |
 
-Under `dot = true` three of these rows become covering results, because a trailing `/**` then takes every path below (§15.5). `src/components/**` gives `DescendAll` at `src/components` and `DescendAllAndMatch` at `src/components/a`, and `{src,lib}/**` gives `DescendAll` at `src`. The other rows stay as they are.
+Under `dot = true` three of these rows become covering results, because a trailing `/**` then takes every path below (§15.5). `src/components/**` gives `DescendAllAndMatch` at `src/components` and at `src/components/a`, and `{src,lib}/**` gives `DescendAllAndMatch` at `src`. The other rows stay as they are.
 
 ## 16. Unions
 

@@ -198,6 +198,16 @@ fn wildcard_lengths_cost_one_pass() {
     within(start, 2000, "compile and match_dir");
 }
 
+// Past the copy room a brace cuts the segment before it, and when the
+// brace may be empty, a join stands between that segment and the end.
+// With every brace left empty the pattern is `k/`, which names `k`.
+#[test]
+fn a_folder_named_through_a_join_after_a_cut_matches() {
+    let g = Glob::new(&format!("k/{}{{,/}}", "{/,a,}".repeat(40))).unwrap();
+    assert!(g.shape().contains("nfa sparse"), "{}", g.shape());
+    assert_eq!(g.match_dir(b"k"), globstar::DirMatch::DescendAndMatch);
+}
+
 // A suffix product is counted before it is built: one that a class
 // after it refuses costs what one refused at once does.
 #[test]
@@ -559,4 +569,6 @@ fn match_dir_takes_a_backslash_as_a_separator_on_windows() {
     );
     let all = Glob::new_with("a/**", CompileOptions::default().dot(false)).unwrap();
     assert_eq!(all.match_dir(b"a\\"), DirMatch::DescendAndMatch);
+    let star = Glob::new("src/*").unwrap();
+    assert_eq!(star.match_dir(b"src/\\"), DirMatch::Descend);
 }

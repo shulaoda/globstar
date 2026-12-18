@@ -4,6 +4,7 @@ import {
   EL_G0,
   EL_JOIN,
   elemAnySeg,
+  elemNamesDir,
   elemSatisfiable,
   exact,
   isGlobstar,
@@ -155,8 +156,9 @@ export function chainMatches(m, chain, str) {
   if (g === NO_G) return fixedRun(m, ids, 0, chainLen(m.elems, ids), str, 0);
   const midStart = run(m, ids, 0, g, str, 0);
   if (midStart < 0) return false;
-  if (chain.g2 < 0) return tailAndGlobstar(m, ids, g, str, midStart);
-  const split = tailSplit(m, ids, chain.g2, str, midStart);
+  const n = chainLen(m.elems, ids);
+  if (chain.g2 < 0) return tailAndGlobstar(m, ids, g, n, str, midStart);
+  const split = tailSplit(m, ids, chain.g2, n, str, midStart);
   return split >= 0 && blockBetween(m, ids, g, chain.g2, str, midStart, split);
 }
 
@@ -181,7 +183,8 @@ export function hasLiteral(m, literals, str) {
   return false;
 }
 
-export function anyBelow(m, literals, dir) {
+export function literalsDir(m, literals, dir) {
+  const root = dir.length === 0;
   let lo = 0;
   let hi = literals.length;
   while (lo < hi) {
@@ -189,7 +192,14 @@ export function anyBelow(m, literals, dir) {
     if (cmpBelow(literals[mid], dir, m.ci) < 0) lo = mid + 1;
     else hi = mid;
   }
-  return lo < literals.length && cmpBelow(literals[lo], dir, m.ci) === 0;
+  const prev = lo > 0 ? literals[lo - 1] : "";
+  const named =
+    !root &&
+    prev.length === dir.length + 1 &&
+    prev.charCodeAt(dir.length) === 0x2f &&
+    cmpFolded(prev, dir, 0, dir.length, m.ci) === 1;
+  const below = root || (lo < literals.length && cmpBelow(literals[lo], dir, m.ci) === 0);
+  return dirMatch(hasLiteral(m, literals, dir) || named, below, false);
 }
 
 function cmpBelow(lit, dir, ci) {
@@ -236,14 +246,13 @@ function run(m, ids, from, to, str, pos) {
   return pos;
 }
 
-function tailAndGlobstar(m, ids, g, str, midStart) {
-  const split = tailSplit(m, ids, g, str, midStart);
+function tailAndGlobstar(m, ids, g, n, str, midStart) {
+  const split = tailSplit(m, ids, g, n, str, midStart);
   return split >= 0 && absorbs(m, elemAt(m.elems, ids, g).kind, str, midStart, split);
 }
 
-function tailSplit(m, ids, g, str, midStart) {
+function tailSplit(m, ids, g, n, str, midStart) {
   const elems = m.elems;
-  const n = chainLen(elems, ids);
   let split = str.length + 1;
   let end = str.length;
   for (let j = n - 1; j > g; j--) {
@@ -328,14 +337,21 @@ export function chainDir(m, str) {
       const k = i + 1;
       const all = m.dot && g < n && k === g && tailLen <= 1 && tailAny;
       const below = k + 1 < n || (k < n && elemAt(elems, ids, k).litStr !== "");
-      return dirMatch(k === n, below && k >= openFrom, all);
+      const last = n - k === 2 && elemAt(elems, ids, k).kind === EL_G0 ? k + 1 : k;
+      const named = last === n - 1 && elemNamesDir(elemAt(elems, ids, last));
+      return dirMatch(k === n || named, below && k >= openFrom, all);
     }
     midStart = end + 1;
   }
   if (g === n) return PRUNED;
   const kind = elemAt(elems, ids, g).kind;
-  const matched = tailAndGlobstar(m, ids, g, str, midStart);
   const globstarAlive = absorbs(m, kind, str, midStart, str.length + 1);
+  const matched =
+    tailAndGlobstar(m, ids, g, n, str, midStart) ||
+    (tailLen === 0
+      ? globstarAlive
+      : elemNamesDir(elemAt(elems, ids, n - 1)) &&
+        tailAndGlobstar(m, ids, g, n - 1, str, midStart));
   let mayBelow = globstarAlive && g + 1 >= openFrom;
   let all = m.dot && globstarAlive && tailAny;
   if ((!mayBelow || all) && tailLen > 1) {

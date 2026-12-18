@@ -211,6 +211,19 @@ impl Wild {
             WildKind::Generic(nfa) => nfa.states(),
         }
     }
+
+    /// A brace can leave the segment empty with no `*` taking that empty
+    /// name, so as the last element it names the directory before it
+    /// (GLOB_SPEC §15.2).
+    pub(super) fn names_dir(&self) -> bool {
+        let plain = !self.variable && self.min_len == 0;
+        match &self.kind {
+            WildKind::Affix(_) => plain,
+            WildKind::Suffixes(set) => plain && set.has_empty(),
+            WildKind::Pieces(_) => false,
+            WildKind::Generic(nfa) => nfa.names_dir(),
+        }
+    }
 }
 
 impl Affix {
@@ -575,6 +588,8 @@ pub(super) struct SegNfaImpl<B: Bits> {
     closures: Box<[B]>,
     accept: usize,
     words: usize,
+    /// The entry reaches the exit through splits alone.
+    names_dir: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -667,8 +682,10 @@ impl SegNfa {
             _ => {}
         });
         let mut good = B::zero(words);
-        reach(&states, entry..n, true, &mut good);
+        reach(&states, entry..n, true, false, &mut good);
         let satisfiable = good.test(entry);
+        let mut plain = B::zero(words);
+        reach(&states, entry..n, true, true, &mut plain);
         let nfa = SegNfaImpl {
             states,
             init,
@@ -676,6 +693,7 @@ impl SegNfa {
             closures,
             accept: n - 1,
             words,
+            names_dir: plain.test(entry),
         };
         Wild {
             min_len: if satisfiable { 0 } else { NEVER },
@@ -698,6 +716,13 @@ impl SegNfa {
         match self {
             SegNfa::Small(n) => n.states.len(),
             SegNfa::Wide(n) => n.states.len(),
+        }
+    }
+
+    fn names_dir(&self) -> bool {
+        match self {
+            SegNfa::Small(n) => n.names_dir,
+            SegNfa::Wide(n) => n.names_dir,
         }
     }
 }
@@ -818,14 +843,24 @@ fn wild_lengths<B: Bits>(states: &[SegState], entry: &B) -> Vec<Lengths> {
     at
 }
 
-fn reach<B: Bits>(states: &[SegState], span: Range<usize>, exit_on: bool, good: &mut B) {
+/// The states of `span` that reach an exit, through no character when
+/// `empty`.
+fn reach<B: Bits>(
+    states: &[SegState],
+    span: Range<usize>,
+    exit_on: bool,
+    empty: bool,
+    good: &mut B,
+) {
     for s in span.rev() {
         let to = |t: u32| t != UNSET && t as usize != s && good.test(t as usize);
         let on = match &states[s] {
             SegState::Exit(_) => exit_on,
+            SegState::Split(a, b) => to(*a) || to(*b),
+            _ if empty => false,
             SegState::Class(cls, _) if cls.is_empty() => false,
             SegState::Byte(_, n) | SegState::Class(_, n) => to(*n),
-            SegState::Any(a, b) | SegState::Split(a, b) => to(*a) || to(*b),
+            SegState::Any(a, b) => to(*a) || to(*b),
         };
         if on {
             good.set(s);
@@ -1107,9 +1142,9 @@ impl GlueNfa {
         }
     }
 
-    pub(super) fn reach(&self, node: usize, exit_on: bool, good: &mut Wide) -> bool {
+    pub(super) fn reach(&self, node: usize, exit_on: bool, empty: bool, good: &mut Wide) -> bool {
         let (lo, hi) = self.spans[node];
-        reach(&self.states, lo as usize..hi as usize, exit_on, good);
+        reach(&self.states, lo as usize..hi as usize, exit_on, empty, good);
         lo < hi && good.test(lo as usize)
     }
 }

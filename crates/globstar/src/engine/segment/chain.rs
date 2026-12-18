@@ -196,7 +196,8 @@ impl Literals {
         false
     }
 
-    pub(super) fn any_below(&self, dir: &[u8], ci: bool) -> bool {
+    pub(super) fn match_dir(&self, dir: &[u8], ci: bool) -> DirMatch {
+        let root = dir.is_empty();
         let (mut lo, mut hi) = (0usize, self.len());
         while lo < hi {
             let mid = lo + (hi - lo) / 2;
@@ -206,11 +207,24 @@ impl Literals {
                 hi = mid;
             }
         }
-        lo < self.len() && self.cmp_below(lo, dir, ci) == Ordering::Equal
+        // `dir/` names `dir` (GLOB_SPEC §15.2), and it is the last of the
+        // paths that sort before those below.
+        let named = !root && lo > 0 && {
+            let lit = self.at(lo - 1);
+            lit.len() == dir.len() + 1
+                && lit[dir.len()] == b'/'
+                && cmp_folded(&lit[..dir.len()], dir, ci) == Ordering::Equal
+        };
+        let below = root || lo < self.len() && self.cmp_below(lo, dir, ci) == Ordering::Equal;
+        DirMatch::new(self.contains(dir, ci) || named, below, false)
+    }
+
+    fn at(&self, k: usize) -> &[u8] {
+        &self.bytes[self.bounds[k] as usize..self.bounds[k + 1] as usize]
     }
 
     fn cmp_below(&self, k: usize, dir: &[u8], ci: bool) -> Ordering {
-        let lit = &self.bytes[self.bounds[k] as usize..self.bounds[k + 1] as usize];
+        let lit = self.at(k);
         let n = lit.len().min(dir.len());
         match cmp_folded(&lit[..n], &dir[..n], ci) {
             Ordering::Equal => match lit[n..] {
@@ -502,7 +516,13 @@ impl SegmentMatcher {
                     let all = self.dot && g < n && k == g && tail_len <= 1 && tail_any;
                     // `d/` alone is `d`, not below it (GLOB_SPEC §15.2).
                     let below = k + 1 < n || k < n && !elems.at(k).is_empty_lit();
-                    return DirMatch::new(k == n, below && open(k), all);
+                    // `d/` matches when its empty name is taken by the
+                    // last element, a `G0` before it taking no segment.
+                    let named = match &self.elems[k..] {
+                        [e] | [Elem::G0, e] => e.names_dir(),
+                        _ => false,
+                    };
+                    return DirMatch::new(k == n || named, below && open(k), all);
                 }
                 None => return DirMatch::Pruned,
             }
@@ -513,12 +533,20 @@ impl SegmentMatcher {
         let kind = elems.at(g);
         let exact = self.tail_and_globstar(elems, g, dir, mid_start);
         let globstar_alive = self.absorbs(kind, dir, mid_start, dir.len() + 1, None);
+        let matches = exact
+            || match tail_len {
+                0 => globstar_alive,
+                _ => {
+                    elems.at(n - 1).names_dir()
+                        && self.tail_and_globstar(&&elems[..n - 1], g, dir, mid_start)
+                }
+            };
         let mut prefix = globstar_alive && open(g + 1);
         let mut all = self.dot && globstar_alive && tail_any;
         if (!prefix || all) && tail_len > 1 {
             (prefix, all) = self.tail_tokens(line, dir, mid_start, prefix, all);
         }
-        DirMatch::new(exact, prefix, all)
+        DirMatch::new(matches, prefix, all)
     }
 
     #[inline(never)]

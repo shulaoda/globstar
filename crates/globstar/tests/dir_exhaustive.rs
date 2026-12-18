@@ -1,11 +1,13 @@
 //! Every pattern of a fixed segment alphabet (14 tokens at 1–2 segments,
 //! 8 at 3) against every path of a fixed universe, for the properties that
 //! define `match_dir` relative to `is_match`: the match flag is
-//! `is_match(dir)`; a directory with a matching path strictly below it
-//! descends; `Pruned` means no descendant matches; the anchored chains
-//! and the NFA agree on every `is_match`; the all-below flag is set
-//! exactly when every path up to three levels below matches (deeper than
-//! any pattern, so such a path matches only through a `**`).
+//! `is_match(dir)`, or `is_match(dir/)` with no star-only last segment
+//! taking the empty name (`naming`); a directory with a matching path
+//! strictly below it descends; `Pruned` means no descendant matches; the
+//! anchored chains and the NFA agree on every `is_match` and
+//! `match_dir`; the all-below flag is set exactly when every path up to
+//! three levels below matches (deeper than any pattern, so such a path
+//! matches only through a `**`).
 
 use globstar::{CompileOptions, Glob};
 
@@ -52,6 +54,28 @@ fn universe() -> Vec<String> {
         out.extend(enumerate(PSEG, d));
     }
     out
+}
+
+/// The pattern that matches `d/` exactly when the pattern names the
+/// directory `d`: a last segment of stars alone, or such a branch of a
+/// brace that is the whole segment, takes no empty name (GLOB_SPEC §15.2).
+fn naming(pattern: &str) -> String {
+    let star = |s: &str| !s.is_empty() && s != "**" && s.bytes().all(|b| b == b'*');
+    let minus = |seg: &str| match seg.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+        Some(inner) => {
+            let alts: Vec<&str> = inner
+                .split(',')
+                .map(|a| if star(a) { "?*" } else { a })
+                .collect();
+            format!("{{{}}}", alts.join(","))
+        }
+        None if star(seg) => "?*".to_string(),
+        None => seg.to_string(),
+    };
+    match pattern.rsplit_once('/') {
+        Some((head, last)) => format!("{head}/{}", minus(last)),
+        None => minus(pattern),
+    }
 }
 
 fn all_below(is_match: impl Fn(&[u8]) -> bool, dir: &str, suffixes: &[String]) -> bool {
@@ -103,7 +127,16 @@ fn check_below(patterns: &[String], paths: &[String], suffixes: &[String], dot: 
         let opts = CompileOptions::default().dot(dot).case_insensitive(ci);
         let glob = Glob::new_with(pattern, opts).expect("compile");
         let nfa = Glob::new_with(pattern, opts.force_nfa(true)).expect("compile");
-        check_glob(pattern, [&glob, &nfa], paths, suffixes, &below, dot, ci);
+        let named = Glob::new_with(&naming(pattern), opts).expect("compile");
+        check_glob(
+            pattern,
+            [&glob, &nfa, &named],
+            paths,
+            suffixes,
+            &below,
+            dot,
+            ci,
+        );
     }
 }
 
@@ -114,13 +147,22 @@ fn check_union(sets: &[Vec<&'static str>], paths: &[String], dot: bool, ci: bool
         let opts = CompileOptions::default().dot(dot).case_insensitive(ci);
         let glob = Glob::union_with(set.iter().copied(), opts).expect("union");
         let nfa = Glob::union_with(set.iter().copied(), opts.force_nfa(true)).expect("union");
-        check_glob(set, [&glob, &nfa], paths, &suffixes, &below, dot, ci);
+        let named = Glob::union_with(set.iter().map(|p| naming(p)), opts).expect("union");
+        check_glob(
+            set,
+            [&glob, &nfa, &named],
+            paths,
+            &suffixes,
+            &below,
+            dot,
+            ci,
+        );
     }
 }
 
 fn check_glob(
     label: &dyn std::fmt::Debug,
-    [glob, nfa]: [&Glob; 2],
+    [glob, nfa, named]: [&Glob; 3],
     paths: &[String],
     suffixes: &[String],
     below: &[Vec<usize>],
@@ -134,19 +176,21 @@ fn check_glob(
     }
     for (i, dir) in paths.iter().enumerate() {
         let ctx = format!("{label:?} dir={dir:?} dot={dot} ci={ci}");
-        let nfa = nfa.is_match(dir.as_bytes());
+        let by_nfa = nfa.is_match(dir.as_bytes());
         assert_eq!(
-            matched[i], nfa,
-            "is_match disagreement: {ctx} chains={} nfa={nfa}",
+            matched[i], by_nfa,
+            "is_match disagreement: {ctx} chains={} nfa={by_nfa}",
             matched[i]
         );
 
         let dm = glob.match_dir(dir.as_bytes());
+        let want = matched[i] || named.is_match(format!("{dir}/").as_bytes());
         assert_eq!(
             dm.matches(),
-            matched[i],
-            "match flag != is_match: {ctx} dm={dm:?}"
+            want,
+            "match flag != the directory rule: {ctx} dm={dm:?}"
         );
+        assert_eq!(nfa.match_dir(dir.as_bytes()), dm, "chains != NFA: {ctx}");
 
         let any_below = below[i].iter().any(|&j| matched[j]);
         if any_below {
@@ -195,6 +239,18 @@ fn dir_exhaustive_unions() {
     let paths = universe();
     check_union(&sets, &paths, false, false);
     check_union(&sets, &paths, true, false);
+}
+
+/// Segments that leave the last name empty as written (`""`, `{a,}`), by
+/// a star alone (`*`, `{,*}`), or either way (`{*,a}` with `{a,}`).
+#[test]
+fn dir_exhaustive_named() {
+    const NAMING: &[&str] = &["a", "*", "**", "", "{a,}", "{*,a}", "{,*}", "a*"];
+    let mut pats = enumerate(NAMING, 2);
+    pats.extend(enumerate(NAMING, 3));
+    let paths = universe();
+    check(&pats, &paths, false, false);
+    check(&pats, &paths, true, false);
 }
 
 /// A globstar, then three elements: the chain's tail tokens take one or

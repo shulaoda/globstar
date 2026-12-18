@@ -19,7 +19,7 @@ for (const [pattern, dir, kind, facts] of [
   ["src", "src", "Match", [true, false, false]],
   ["src/**/*.ts", "src", "Descend", [false, true, false]],
   ["src{,/**/*.ts}", "src", "DescendAndMatch", [true, true, false]],
-  ["dist/**", "dist", "DescendAll", [false, true, true]],
+  ["dist/**/*", "dist", "DescendAll", [false, true, true]],
   ["**", "a", "DescendAllAndMatch", [true, true, true]],
 ]) {
   const d = compileMatcher(pattern).matchDir(dir);
@@ -47,11 +47,27 @@ console.log("✓ a negated pattern, the six DirMatch kinds, a list with a negate
 
 {
   const m = compileMatcher(Array.from({ length: 60 }, (_, i) => `k${i}{/,*x/y}`));
-  assert.equal(m.matchDir("k5").kind, "Pruned");
+  assert.equal(m.matchDir("k5").kind, "Match");
   assert.equal(m.matchDir("k5ax").kind, "Descend");
+  const cut = compileMatcher(`k/${"{/,a,}".repeat(40)}{,/}`);
+  assert.equal(cut.matchDir("k").kind, "DescendAndMatch");
 }
 
-console.log("✓ a sparse union prunes a folder whose slash alone matches");
+console.log("✓ the sparse NFA matches a folder named through a join");
+
+{
+  for (const d of ["src", "src/", "src//"]) {
+    assert.equal(compileMatcher("src/*").matchDir(d).kind, "Descend", d);
+    assert.equal(compileMatcher("src/**").matchDir(d).kind, "DescendAllAndMatch", d);
+    assert.equal(compileMatcher("src/").matchDir(d).kind, "Match", d);
+  }
+  assert.equal(compileMatcher("/").matchDir("//").kind, "Match");
+  assert.equal(compileMatcher("/p/**").matchDir("/").kind, "Pruned");
+  assert.equal(compileMatcher("src/").matchDir("").kind, "Descend");
+  assert.ok(!compileMatcher("src/**").match("src"));
+}
+
+console.log("✓ a folder's trailing separators are dropped, and src/** matches the folder src");
 
 if (process.platform === "win32") {
   assert.deepEqual(compileMatcher(["src\\\\sub/*.ts", "src/sub/*.ts"]).staticPrefixes(), [
@@ -63,5 +79,6 @@ if (process.platform === "win32") {
   assert.equal(compileMatcher("src/**/*.ts").matchDir("src\\a").kind, "Descend");
   assert.equal(compileMatcher("a/b").matchDir("a\\b").kind, "Match");
   assert.equal(compileMatcher("a/**", { dot: false }).matchDir("a\\").kind, "DescendAndMatch");
+  assert.equal(compileMatcher("src/*").matchDir("src/\\").kind, "Descend");
   console.log("✓ an escaped backslash is dead on Windows, and a folder's path may hold `\\`");
 }

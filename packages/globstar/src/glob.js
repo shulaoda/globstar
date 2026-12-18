@@ -6,6 +6,7 @@ import { factorBranches } from "./union.js";
 import { GlobError } from "./error.js";
 import { dirMatch } from "./dir-match.js";
 import { hasCased } from "./fold.js";
+import { isPathSep } from "./engine/bytes.js";
 
 const MATCHER_DEFAULTS = { dot: true, caseInsensitive: false, __engine: undefined };
 
@@ -109,7 +110,9 @@ function makeMatcher(engine, negated) {
 
   const matchDir = (input) => {
     requireStringInput(input);
-    const d = engine.matchDir(input);
+    let end = input.length;
+    while (end > 1 && isPathSep(input.charCodeAt(end - 1))) end--;
+    const d = engine.matchDir(input.slice(0, end));
     return negated ? dirMatch(!d.matches(), true, !d.mayMatchBelow()) : d;
   };
 

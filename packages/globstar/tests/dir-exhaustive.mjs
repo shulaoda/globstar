@@ -39,6 +39,19 @@ function enumerate(segs, depth) {
 const patterns = [...enumerate(SEGMENTS, 1), ...enumerate(SEGMENTS, 2), ...enumerate(CORE, 3)];
 const universe = [...enumerate(PSEG, 1), ...enumerate(PSEG, 2), ...enumerate(PSEG, 3)];
 
+function naming(pattern) {
+  const star = (s) => s !== "" && s !== "**" && /^\*+$/.test(s);
+  const minus = (seg) => {
+    if (seg.startsWith("{") && seg.endsWith("}")) {
+      const alts = seg.slice(1, -1).split(",");
+      return `{${alts.map((a) => (star(a) ? "?*" : a)).join(",")}}`;
+    }
+    return star(seg) ? "?*" : seg;
+  };
+  const cut = pattern.lastIndexOf("/");
+  return cut < 0 ? minus(pattern) : `${pattern.slice(0, cut)}/${minus(pattern.slice(cut + 1))}`;
+}
+
 const allBelow = (matcher, dir, set = universe) => set.every((s) => matcher.match(`${dir}/${s}`));
 
 function assertPrefixesCover(matcher, paths, matched) {
@@ -65,6 +78,10 @@ function check(pats, paths, dot, ci, set = universe) {
     const opts = { dot, caseInsensitive: ci };
     const def = compileMatcher(pattern, opts);
     const nfa = compileMatcher(pattern, { ...opts, __engine: "nfa" });
+    const named = compileMatcher(
+      Array.isArray(pattern) ? pattern.map(naming) : naming(pattern),
+      opts,
+    );
 
     const matched = paths.map((p) => def.match(p));
     if (!ci) assertPrefixesCover(def, paths, matched);
@@ -77,7 +94,9 @@ function check(pats, paths, dot, ci, set = universe) {
 
       const dm = def.matchDir(dir);
 
-      assert.equal(dm.matches(), matched[i], `match flag != match: ${ctx} dm=${dm.kind}`);
+      const want = matched[i] || named.match(`${dir}/`);
+      assert.equal(dm.matches(), want, `match flag != the directory rule: ${ctx} dm=${dm.kind}`);
+      assert.equal(nfa.matchDir(dir).kind, dm.kind, `chains != NFA: ${ctx}`);
 
       const anyBelow = below[i].some((j) => matched[j]);
       if (anyBelow) {
@@ -107,6 +126,13 @@ for (const a of UNION_CORE)
   for (const b of UNION_CORE) for (const c of UNION_CORE) unionSets.push([a, b, c]);
 total += check(unionSets, universe, false, false);
 total += check(unionSets, universe, true, false);
+
+{
+  const NAMING = ["a", "*", "**", "", "{a,}", "{*,a}", "{,*}", "a*"];
+  const pats = [...enumerate(NAMING, 2), ...enumerate(NAMING, 3)];
+  total += check(pats, universe, false, false);
+  total += check(pats, universe, true, false);
+}
 
 {
   const SEG = ["a", "b", ".a"];

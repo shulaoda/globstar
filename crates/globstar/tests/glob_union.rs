@@ -71,11 +71,11 @@ fn a_path_deep_in_shared_inner_keys_drops_repeated_picks() {
 // `k5/` names `k5` itself, not a path below it (GLOB_SPEC §15.2). In the
 // sparse NFA a join stands between `k5` and that empty segment.
 #[test]
-fn a_sparse_union_prunes_a_folder_whose_slash_alone_matches() {
+fn a_sparse_union_matches_a_folder_whose_slash_alone_matches() {
     let members: Vec<String> = (0..60).map(|i| format!("k{i}{{/,*x/y}}")).collect();
     let union = Glob::union(&members).unwrap();
     assert!(union.shape().contains("nfa sparse"), "{}", union.shape());
-    assert_eq!(union.match_dir(b"k5"), DirMatch::Pruned);
+    assert_eq!(union.match_dir(b"k5"), DirMatch::Match);
     assert_eq!(union.match_dir(b"k5ax"), DirMatch::Descend);
 }
 

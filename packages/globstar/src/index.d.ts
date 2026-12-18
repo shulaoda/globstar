@@ -46,12 +46,13 @@ export function globstar(
 
 /**
  * Result of {@link Matcher.matchDir} — what the pattern set says about a
- * directory `d`, asked by its path without a trailing `/`: whether `d`
- * matches, and whether some or every path `d/…` below it does, with `…`
- * not empty. `d/`, the directory's other spelling, is not answered here:
- * ask {@link Matcher.match} with it (GLOB_SPEC §15.1). A walker reads the
- * three facts according to the role the pattern plays. Mirrors the Rust
- * crate's `DirMatch`.
+ * directory `d`: whether `d` matches, and whether some or every path
+ * `d/…` below it does, with `…` not empty. `d` matches when its path
+ * does, or when `d/` does with the empty name after the `/` left by a
+ * written `/` or a `**`: `src/` and `src/**` match the directory `src`,
+ * and `src/*` does not (GLOB_SPEC §15). A walker reads the three facts
+ * according to the role the pattern plays. Mirrors the Rust crate's
+ * `DirMatch`.
  */
 export declare class DirMatch {
   private constructor();
@@ -63,7 +64,7 @@ export declare class DirMatch {
     | "DescendAndMatch"
     | "DescendAll"
     | "DescendAllAndMatch";
-  /** Does the directory's own path match? Its `/` form is `match(dir + "/")`. */
+  /** Does the directory match, by its path or by a written `/` or `**`? */
   matches(): boolean;
   /**
    * May some path below the directory match? `false` is a guarantee
@@ -77,8 +78,8 @@ export declare class DirMatch {
    * segments. `true` is a guarantee; `false` means "not all, or not
    * provable". Always `false` under `dot: false` for a pattern without
    * `!`, where no wildcard matches the dot-led names below. A walker
-   * excluding files may skip
-   * the directory whole only when this holds. Implies `mayMatchBelow`.
+   * excluding files may skip the directory whole only when this holds.
+   * Implies `mayMatchBelow`.
    */
   matchesAllBelow(): boolean;
 }
@@ -94,10 +95,10 @@ export interface Matcher {
   match(input: string): boolean;
   /**
    * Directory-level verdict for walker pruning (see {@link DirMatch}).
-   * Ask about a directory without a trailing separator (`src`, not
-   * `src/`; `""` for the root). The verdict does not cover `src/`
-   * itself: `match("src/")` does. A negated pattern always lets the walk go on,
-   * and covers a directory where its body prunes it. Throws a `TypeError` on non-string input.
+   * Trailing separators are ignored: `src`, `src/` and `src//` ask
+   * about the same directory, and `""` is the root. A negated pattern
+   * always lets the walk go on, and covers a directory where its body
+   * prunes it. Throws a `TypeError` on non-string input.
    */
   matchDir(input: string): DirMatch;
   /**

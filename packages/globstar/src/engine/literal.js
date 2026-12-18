@@ -26,7 +26,8 @@ export class LiteralMatcher {
     const dir = this.ascii ? dirPath : utf8Latin1(dirPath);
     const lit = this.litStr;
     const n = prefixLen(lit, dir, this.caseInsensitive);
-    if (n === dir.length && n === lit.length) return MATCH;
+    const slash = n > 0 && n + 1 === lit.length && lit.charCodeAt(n) === 0x2f;
+    if (n === dir.length && (n === lit.length || slash)) return MATCH;
     if (
       dir.length === 0 ||
       (n === dir.length && n + 1 < lit.length && lit.charCodeAt(n) === 0x2f)

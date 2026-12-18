@@ -11,7 +11,15 @@ import {
   seq,
 } from "../../parse/ast.js";
 import { hasEscapedSep } from "../bytes.js";
-import { WK_AFFIX, NEVER_LEN, GlueNfa, compileWild, concatLits, makeWild } from "./wild.js";
+import {
+  WK_AFFIX,
+  NEVER_LEN,
+  GlueNfa,
+  compileWild,
+  concatLits,
+  makeWild,
+  wildNamesDir,
+} from "./wild.js";
 
 export const EL_LIT = 0;
 export const EL_WILD = 1;
@@ -42,6 +50,12 @@ export const elemSatisfiable = (e) =>
   e.kind === EL_WILD ? e.wild.minLen !== NEVER_LEN : e.kind !== EL_JOIN && e.kind !== EL_PIECE;
 export const elemAnySeg = (e) =>
   e.kind === EL_WILD ? e.wild.anySeg : e.kind === EL_G0 || e.kind === EL_G1;
+export const elemNamesDir = (e) =>
+  e.kind === EL_LIT
+    ? e.litStr === ""
+    : e.kind === EL_WILD
+      ? wildNamesDir(e.wild)
+      : e.kind === EL_G0 || e.kind === EL_G1;
 
 export function exact(a) {
   return a.slice();

@@ -6,7 +6,6 @@ import {
   nextSep,
 } from "../bytes.js";
 import { fromUtf8Latin1, utf8Latin1 } from "../../utf8.js";
-import { dirMatch } from "../../dir-match.js";
 import {
   buildGraph,
   EL_LIT,
@@ -27,7 +26,7 @@ import {
   chainMatches,
   chainDir,
   hasLiteral,
-  anyBelow,
+  literalsDir,
   chainIndex,
   probe,
   probeMany,
@@ -263,9 +262,7 @@ export class SegmentMatcher {
   _matchDir(str) {
     if (this.nfa !== null) return nfaDir(this, str);
     if (this.chains.length > 0) return chainDir(this, str);
-    const set = this.literals;
-    const below = str.length === 0 || anyBelow(this, set, str);
-    return dirMatch(hasLiteral(this, set, str), below, false);
+    return literalsDir(this, this.literals, str);
   }
 }
 
