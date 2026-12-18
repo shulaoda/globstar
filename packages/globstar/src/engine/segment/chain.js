@@ -118,12 +118,14 @@ function chainOf(graph, nodes, lone, ci) {
       while (i > 0 && ok(elem(i - 1))) i--;
       return i;
     };
+    const named = n > 0 && elemNamesDir(elem(n - 1));
     return {
       nodes,
       globstar,
       g2,
       openFrom: firstFrom(elemSatisfiable),
       anyFrom: firstFrom(elemAnySeg),
+      namesFrom: !named ? n : n > 1 && elem(n - 2).kind === EL_G0 ? n - 2 : n - 1,
     };
   }
   const first = elem(0);
@@ -325,6 +327,7 @@ export function chainDir(m, str) {
   const g = chain.globstar === NO_G ? n : chain.globstar;
   const tailLen = g < n ? n - g - 1 : 0;
   const openFrom = chain.openFrom;
+  const namesFrom = chain.namesFrom;
   const tailAny = n - tailLen >= chain.anyFrom;
   if (str.length === 0) {
     const all = m.dot && g === 0 && tailLen <= 1 && tailAny;
@@ -340,9 +343,7 @@ export function chainDir(m, str) {
       const k = i + 1;
       const all = m.dot && g < n && k === g && tailLen <= 1 && tailAny;
       const below = k + 1 < n || (k < n && elemAt(elems, ids, k).litStr !== "");
-      const last = n - k === 2 && elemAt(elems, ids, k).kind === EL_G0 ? k + 1 : k;
-      const named = last === n - 1 && elemNamesDir(elemAt(elems, ids, last));
-      return dirMatch(k === n || named, below && k >= openFrom, all);
+      return dirMatch(k >= namesFrom, below && k >= openFrom, all);
     }
     midStart = end + 1;
   }
@@ -351,9 +352,7 @@ export function chainDir(m, str) {
   const globstarAlive = absorbs(m, kind, str, midStart, str.length + 1);
   const matched =
     tailAndGlobstar(m, ids, g, n, str, midStart) ||
-    (tailLen > 0 &&
-      elemNamesDir(elemAt(elems, ids, n - 1)) &&
-      tailAndGlobstar(m, ids, g, n - 1, str, midStart));
+    (tailLen > 0 && namesFrom < n && tailAndGlobstar(m, ids, g, n - 1, str, midStart));
   let mayBelow = globstarAlive && g + 1 >= openFrom;
   let all = m.dot && globstarAlive && tailAny;
   if ((!mayBelow || all) && tailLen > 1) {

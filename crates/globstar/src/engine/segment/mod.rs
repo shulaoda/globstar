@@ -25,6 +25,11 @@ pub(crate) struct SegmentMatcher {
     prefixes: Box<[Bytes]>,
     case_insensitive: bool,
     dot: bool,
+    /// On a lone line, where the elements that can take the empty last
+    /// name of `d/` begin (GLOB_SPEC §15.2): the last element when it
+    /// names the directory, or a `G0` just before it, which takes no
+    /// segment. The length when the last element does not.
+    names_from: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -102,6 +107,12 @@ impl SegmentMatcher {
                 }))
             }
         };
+        let n = graph.elems.len();
+        let names_from = match &graph.elems[..] {
+            [.., Elem::G0, e] if e.names_dir() => n - 2,
+            [.., e] if e.names_dir() => n - 1,
+            _ => n,
+        } as u32;
         Box::new(SegmentMatcher {
             suffix_last: ByteSketch::of_last_bytes(suffixes.iter().map(|s| &s[..]), ci),
             suffixes,
@@ -110,6 +121,7 @@ impl SegmentMatcher {
             prefixes,
             case_insensitive: ci,
             dot,
+            names_from,
         })
     }
 

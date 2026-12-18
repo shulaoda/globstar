@@ -112,7 +112,7 @@ function makeMatcher(engine, negated) {
     requireStringInput(input);
     let end = input.length;
     while (end > 1 && isPathSep(input.charCodeAt(end - 1))) end--;
-    const d = engine.matchDir(input.slice(0, end));
+    const d = engine.matchDir(end === input.length ? input : input.slice(0, end));
     return negated ? dirMatch(!d.matches(), true, !d.mayMatchBelow()) : d;
   };
 

@@ -505,6 +505,7 @@ impl SegmentMatcher {
         let g = line.g as usize;
         let open_from = line.open_from as usize;
         let any_from = line.any_from as usize;
+        let names_from = self.names_from as usize;
         let tail_len = n - g - usize::from(g < n);
         let open = |i: usize| i >= open_from;
         let tail_any = n - tail_len >= any_from;
@@ -521,13 +522,7 @@ impl SegmentMatcher {
                     let all = self.dot && g < n && k == g && tail_len <= 1 && tail_any;
                     // `d/` alone is `d`, not below it (GLOB_SPEC §15.2).
                     let below = k + 1 < n || k < n && !elems.at(k).is_empty_lit();
-                    // `d/` matches when its empty name is taken by the
-                    // last element, a `G0` before it taking no segment.
-                    let named = match &self.elems[k..] {
-                        [e] | [Elem::G0, e] => e.names_dir(),
-                        _ => false,
-                    };
-                    return DirMatch::new(k == n || named, below && open(k), all);
+                    return DirMatch::new(k >= names_from, below && open(k), all);
                 }
                 None => return DirMatch::Pruned,
             }
@@ -536,12 +531,20 @@ impl SegmentMatcher {
             return DirMatch::Pruned;
         }
         let kind = elems.at(g);
-        let exact = self.tail_and_globstar(elems, g, dir, mid_start);
+        // Written out, not through `tail_and_globstar`, so that
+        // `line_matches` stays its one caller on a lone line and keeps it
+        // inline.
+        let exact = self
+            .tail_split(elems, g, dir, mid_start)
+            .is_some_and(|split| self.absorbs(kind, dir, mid_start, split, None));
         let globstar_alive = self.absorbs(kind, dir, mid_start, dir.len() + 1, None);
+        // `d/` matches when the last element takes its empty name.
         let matches = exact
             || tail_len > 0
-                && elems.at(n - 1).names_dir()
-                && self.tail_and_globstar(&&elems[..n - 1], g, dir, mid_start);
+                && names_from < n
+                && self
+                    .tail_split(&&elems[..n - 1], g, dir, mid_start)
+                    .is_some_and(|split| self.absorbs(kind, dir, mid_start, split, None));
         let mut prefix = globstar_alive && open(g + 1);
         let mut all = self.dot && globstar_alive && tail_any;
         if (!prefix || all) && tail_len > 1 {

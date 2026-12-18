@@ -213,8 +213,13 @@ impl Glob {
     pub fn match_dir(&self, dir_path: &[u8]) -> DirMatch {
         // Trailing separators spell the same directory, and a path of
         // separators alone keeps its first (GLOB_SPEC §15.3).
-        let end = dir_path.iter().rposition(|&b| !is_sep(b));
-        let dir_path = &dir_path[..end.map_or(dir_path.len().min(1), |i| i + 1)];
+        let dir_path = match dir_path {
+            [.., last] if is_sep(*last) => {
+                let end = dir_path.iter().rposition(|&b| !is_sep(b));
+                &dir_path[..end.map_or(1, |i| i + 1)]
+            }
+            _ => dir_path,
+        };
         let d = match &self.engine {
             Engine::Literal(m) => m.match_dir(dir_path),
             Engine::Segment(m) => m.match_dir(dir_path),
