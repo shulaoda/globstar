@@ -1,5 +1,4 @@
 import { compileMatcher } from "../src/glob.js";
-import { GlobError } from "../src/error.js";
 
 {
   const buffer = globalThis.Buffer;
@@ -98,47 +97,40 @@ function genPath() {
 
 let tried = 0;
 let bad = 0;
-for (let i = 0; i < COUNT; i++) {
-  const pat = genPattern();
-  const dot = rand() < 0.5;
-  const ci = rand() < 0.25;
-  let seg;
-  try {
-    seg = compileMatcher(pat, { dot, caseInsensitive: ci });
-  } catch (e) {
-    if (!(e instanceof GlobError)) throw e;
-    continue;
-  }
+function check(pat, dot, ci, paths) {
+  const seg = compileMatcher(pat, { dot, caseInsensitive: ci });
   const ref = compileMatcher(pat, { dot, caseInsensitive: ci, __engine: "bytes" });
-  const path = genPath();
-  tried++;
-
-  const viaSeg = seg.match(path);
-  const viaRef = ref.match(path);
-  if (viaSeg !== viaRef) {
-    bad++;
-    console.error(
-      `MATCH DIVERGENCE pat=${JSON.stringify(pat)} path=${JSON.stringify(path)} dot=${dot} ci=${ci} str=${viaSeg} bytes=${viaRef}`,
-    );
+  for (const path of paths) {
+    tried++;
+    const viaSeg = seg.match(path);
+    const viaRef = ref.match(path);
+    if (viaSeg !== viaRef) {
+      bad++;
+      console.error(
+        `MATCH DIVERGENCE pat=${JSON.stringify(pat)} path=${JSON.stringify(path)} dot=${dot} ci=${ci} str=${viaSeg} bytes=${viaRef}`,
+      );
+    }
+    const dirSeg = seg.matchDir(path);
+    const dirRef = ref.matchDir(path);
+    if (dirSeg.kind !== dirRef.kind) {
+      bad++;
+      console.error(
+        `DIR DIVERGENCE pat=${JSON.stringify(pat)} dir=${JSON.stringify(path)} dot=${dot} ci=${ci} str=${dirSeg.kind} bytes=${dirRef.kind}`,
+      );
+    }
   }
-
-  const dirSeg = seg.matchDir(path);
-  const dirRef = ref.matchDir(path);
-  if (dirSeg.kind !== dirRef.kind) {
-    bad++;
-    console.error(
-      `DIR DIVERGENCE pat=${JSON.stringify(pat)} dir=${JSON.stringify(path)} dot=${dot} ci=${ci} str=${dirSeg.kind} bytes=${dirRef.kind}`,
-    );
-  }
-  if (bad > 20) break;
 }
+
+for (let i = 0; i < COUNT && bad <= 20; i++) {
+  check(genPattern(), rand() < 0.5, rand() < 0.25, [genPath()]);
+}
+// A glued segment past ASCII is read by its own code, which short random
+// patterns do not build.
+const pairs = PATH_TOKENS.flatMap((a) => PATH_TOKENS.map((b) => a + b));
+for (const dot of [false, true]) check("{/,a,}".repeat(40) + "?", dot, false, pairs);
 
 if (bad > 0) {
   console.error(`✗ ${bad} divergences over ${tried} cases`);
-  process.exit(1);
-}
-if (tried < COUNT * 0.9) {
-  console.error(`✗ only ${tried} of ${COUNT} cases ran`);
   process.exit(1);
 }
 console.log(`✓ string mode ≡ byte mode on ${tried} cases`);

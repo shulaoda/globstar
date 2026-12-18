@@ -123,7 +123,7 @@ fn wide_graphs_step_by_what_is_active() {
     for _ in 0..100 {
         assert!(!g.is_match(path.as_bytes()));
     }
-    within(start, 2000, "100 misses");
+    within(start, 50, "100 misses");
 }
 
 // Braces with a `**/` side by side chain their globstars: a few edges per
@@ -365,22 +365,17 @@ fn prefix_expansion_stays_within_the_budget() {
     assert!(p == [folder.as_bytes()], "{} prefixes", p.len());
 }
 
-// 30,000 items over 65,000 bytes, and 20,000 characters over 20,000.
+// A class of 20,000 characters apart, searched for across 20,000
+// characters it does not take.
 #[test]
 fn a_long_class_costs_one_lookup_per_character() {
-    let glob = Glob::new(&format!("*[{}]", "b".repeat(30_000))).unwrap();
-    let path = "a".repeat(65_000);
-    let start = timed();
-    assert!(!glob.is_match(path.as_bytes()));
-    assert!(glob.is_match(format!("{path}b").as_bytes()));
-    within(start, 300, "two matches");
     let members: String = ('\u{4e00}'..).step_by(2).take(20_000).collect();
-    let glob = Glob::new(&format!("*[{members}]")).unwrap();
-    let path = "\u{4e01}".repeat(20_000);
+    let glob = Glob::new(&format!("*[{members}]*q")).unwrap();
+    let path = "\u{ea3d}".repeat(20_000);
     let start = timed();
-    assert!(!glob.is_match(path.as_bytes()));
-    assert!(glob.is_match(format!("{path}\u{4e00}").as_bytes()));
-    within(start, 300, "two matches of characters");
+    assert!(!glob.is_match(format!("{path}q").as_bytes()));
+    assert!(glob.is_match(format!("{path}\u{4e00}q").as_bytes()));
+    within(start, 300, "two matches");
 }
 
 // Under `case_insensitive` a class takes the cases of a whole range at a

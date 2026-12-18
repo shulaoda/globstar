@@ -14,7 +14,7 @@ import {
   N_STAR,
 } from "../src/parse/ast.js";
 import { escape, parse, splitPrefix } from "../src/parse/parser.js";
-import { buildEngine, compileMatcher } from "../src/glob.js";
+import { buildEngine, compileMatcher, parsePatterns } from "../src/glob.js";
 import { utf8Latin1 } from "../src/utf8.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -227,19 +227,16 @@ for (const [a, b] of [
     assert.equal(union.matchDir(path), single.matchDir(path), `${a} ${b} ${path}`);
   }
 }
-const ciSet = buildEngine(
-  ["Src/A.ts", "src/a.ts", "LIB/b.ts", "x/*.md"].map((p) => parse(p)),
-  { dot: true, caseInsensitive: true },
-);
+const ciSet = buildEngine(parsePatterns(["Src/A.ts", "src/a.ts", "LIB/b.ts", "x/*.md"], true), {
+  dot: true,
+  caseInsensitive: true,
+});
 assert.ok(ciSet.shape().includes("literals 2"), ciSet.shape());
 console.log("✓ a member spelled two ways matches as that member");
 
 {
   const files = Array.from({ length: 10_000 }, (_, i) => `src/m${i % 100}/f${i}.ts`);
-  const engine = buildEngine(
-    files.map((p) => parse(p)),
-    { dot: true, caseInsensitive: false },
-  );
+  const engine = buildEngine(parsePatterns(files, true), { dot: true, caseInsensitive: false });
   assert.ok(engine.shape().includes("| literals 10000 |"), engine.shape());
   const m = compileMatcher(files);
   assert.ok(m.match("src/m7/f9907.ts") && !m.match("src/m7/f9908.ts"));
@@ -279,10 +276,10 @@ console.log("✓ a union of many file names keeps its literal set");
     [product, "| chains 0 |"],
     [roomy, "| chains 0 |"],
   ]) {
-    const engine = buildEngine(
-      members.map((p) => parse(p)),
-      { dot: false, caseInsensitive: false },
-    );
+    const engine = buildEngine(parsePatterns(members, true), {
+      dot: false,
+      caseInsensitive: false,
+    });
     assert.ok(engine.shape().includes(chains), engine.shape());
     const union = compileMatcher(members);
     const nfa = compileMatcher(members, { __engine: "nfa" });
@@ -496,10 +493,10 @@ console.log("✓ limits");
   for (const line of shapes.split("\n")) {
     if (line === "" || line.startsWith("#")) continue;
     const [want, ...patterns] = line.split("\t");
-    const engine = buildEngine(
-      [...new Set(patterns)].map((p) => parse(p)),
-      { dot: true, caseInsensitive: false },
-    );
+    const engine = buildEngine(parsePatterns(patterns, true), {
+      dot: true,
+      caseInsensitive: false,
+    });
     assert.equal(engine.shape(), want, patterns.join(" + ").slice(0, 60));
     rows++;
   }

@@ -21,9 +21,12 @@ export function compileMatcher(patterns, options) {
     !(patterns instanceof String) &&
     patterns != null &&
     typeof patterns[Symbol.iterator] === "function";
-  const given = isList ? [...patterns] : [patterns];
-  if (given.length === 0) throw new GlobError("EmptyPatternSet");
+  const asts = parsePatterns(isList ? [...patterns] : [patterns], isList);
+  return makeMatcher(buildEngine(asts, opts), !isList && asts[0].isNegated);
+}
 
+export function parsePatterns(given, isList) {
+  if (given.length === 0) throw new GlobError("EmptyPatternSet");
   const asts = [];
   const seen = given.length > 1 ? new Set() : null;
   for (let i = 0; i < given.length; i++) {
@@ -42,7 +45,7 @@ export function compileMatcher(patterns, options) {
     if (isList && ast.isNegated) throw new GlobError("NegatedInUnion", { index: i, pattern });
     asts.push(ast);
   }
-  return makeMatcher(buildEngine(asts, opts), !isList && asts[0].isNegated);
+  return asts;
 }
 
 function inMember(e, index) {

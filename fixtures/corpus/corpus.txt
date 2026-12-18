@@ -871,6 +871,7 @@ p?{a,b,c,d,e,f,g,h,ii}	pxii	match
 ?.{ts,js}	ab.ts	no-match
 a?{b,c}	axb	match
 a?{b,c}	ab	no-match
+a/**/c{d,e}/**/x	a/c/x	no-match
 {,**/}x	a/x	match
 {,**/}x	x	match
 {,**/}x	a/y	no-match
@@ -910,6 +911,7 @@ a/{{**/x,b},c}	a//a/x	match
 {.b,c}	.b	match	dot=false
 a/**	a/x/	match	dot=false
 *{.,x}[!.]	.a	no-match	dot=false
+*.{a,b}*	d.a.d	match	dot=false
 
 ## ci.class.ranges (§13)
 # Folding applies to letters only: `@`, `[`, `` ` `` and `{` sit next to

@@ -297,7 +297,8 @@ async function evenSteps(name, shape, from, to) {
   }
 }
 await evenSteps("segment NFA", (k) => `src/**/n*d{k,m}e?${"t".repeat(k)}`, 2, 20);
-await evenSteps("graph NFA", (k) => `**/a${"/**/a".repeat(k)}`, 1, 14);
+// From three globstars on: two are a chain beside the NFA.
+await evenSteps("graph NFA", (k) => `**/a${"/**/a".repeat(k)}`, 2, 14);
 
 {
   const start = performance.now();
@@ -415,14 +416,19 @@ await evenSteps("graph NFA", (k) => `**/a${"/**/a".repeat(k)}`, 1, 14);
   }
 }
 
+// A class of 20,000 characters apart, searched for across 20,000
+// characters it does not take.
 {
-  const m = compileMatcher(`*[${"b".repeat(30_000)}]`);
-  const path = "a".repeat(65_000);
+  const members = Array.from({ length: 20_000 }, (_, i) => 0x4e00 + 2 * i)
+    .map((c) => String.fromCodePoint(c < 0xd800 ? c : c + 0x800))
+    .join("");
+  const m = compileMatcher(`*[${members}]*q`);
+  const path = "\uea3d".repeat(20_000);
   const start = performance.now();
-  assert.equal(m.match(path), false);
-  assert.equal(m.match(path + "b"), true);
+  assert.equal(m.match(path + "q"), false);
+  assert.equal(m.match(path + "\u4e00q"), true);
   const ms = performance.now() - start;
-  within(ms, 300, `a 30,000-item class over 65,000 bytes`);
+  within(ms, 100, "a 20,000-character class across 20,000 characters");
 }
 
 for (const [pattern, path] of [
@@ -468,16 +474,30 @@ for (const unit of ["{**,a}/", "{**,*}/", "{a,}**/", "**{,a}/"]) {
   }
 }
 
+// A literal set looks a path up whatever its size: 10,000 matches in
+// 20,000 members take about as long as in 1,250, the median of five
+// turns each.
 {
-  const patterns = names(20_000, (i) => `dir${i}/file${i}`);
-  let start = performance.now();
-  const m = compileMatcher(patterns);
-  const compileMs = performance.now() - start;
-  within(compileMs, 1000, `20,000 members to compile`);
-  start = performance.now();
-  for (let i = 0; i < 10_000; i++) assert.ok(m.match(`dir${i}/file${i}`));
-  const ms = performance.now() - start;
-  within(ms, 500, `10,000 matches`);
+  const set = (n) => compileMatcher(names(n, (i) => `dir${i}/file${i}`));
+  const start = performance.now();
+  const big = set(20_000);
+  within(performance.now() - start, 1000, `20,000 members to compile`);
+  const small = set(1_250);
+  const lookups = (m, n) => {
+    const start = performance.now();
+    for (let i = 0; i < 10_000; i++) assert.ok(m.match(`dir${i % n}/file${i % n}`));
+    return performance.now() - start;
+  };
+  const turns = [[], []];
+  for (let r = 0; r < 5; r++) {
+    turns[0].push(lookups(big, 20_000));
+    turns[1].push(lookups(small, 1_250));
+  }
+  const [a, b] = turns.map((t) => t.sort((x, y) => x - y)[2]);
+  assert.ok(
+    a / b < 4,
+    `10,000 matches: ${a.toFixed(1)} ms in 20,000 members, ${b.toFixed(1)} in 1,250`,
+  );
 }
 
 {
@@ -562,14 +582,6 @@ for (const [name, ms, ok] of await onWorker(
   const ms = performance.now() - start;
   within(ms, 1000, `2 x 64 KB members`);
   assert.ok(union.match(x) && union.match(y) && !union.match("a/".repeat(32_000) + "z"));
-}
-
-{
-  const m = compileMatcher(names(20_000, (i) => `src/file${i}.ts`));
-  const start = performance.now();
-  for (let i = 0; i < 10_000; i++) assert.ok(m.match(`src/file${(i * 7) % 20_000}.ts`));
-  const ms = performance.now() - start;
-  within(ms, 1000, `10,000 matches`);
 }
 
 console.log("✓ large patterns stay small and fast");
