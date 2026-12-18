@@ -115,7 +115,7 @@ only the rows the library can be asked about.
 | fast-glob | 98.4% (1290) | 97.8% (1290) | 97.8% (1290) | 97.8% (1290) | 91.6% (1290) | 100% (1290) | 66% (1290) |
 | wax | 38.1% (168) | 36.3% (168) | 36.3% (168) | 42.3% (168) | 39.9% (168) | 41.1% (168) | 100% (168) |
 
-Versions run: globstar 0.0.8, picomatch 4.0.7, micromatch 4.0.8, minimatch 11.0.13, globset 0.4.22, fast-glob 1.1.2, wax 0.7.0.
+Versions run: picomatch 4.0.7, micromatch 4.0.8, minimatch 11.0.13, globset 0.4.22, fast-glob 1.1.2, wax 0.7.0.
 micromatch matches through picomatch 2, which is also what fast-glob (npm)
 and globby use; tinyglobby uses picomatch 4. wax refuses much of what the
 others accept (`a//b`, `**/**`, `***`), which is most of its distance

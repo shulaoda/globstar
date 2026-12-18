@@ -459,17 +459,14 @@ function combinedTable(rowLabelHeader, rowLabels, sources) {
 
 const empty = {};
 
-// The five matcher tables of one runtime. `batched`: the bench times the
-// whole batch of paths per iteration, and the cells are brought onto a
-// per-call basis.
-function matcherTables(data, mem, peak, key, cols, opts = {}) {
-  const { match = cols, batched = false } = opts;
+// The five matcher tables of one runtime. The bench times the whole batch
+// of paths per iteration, and the cells are brought onto a per-call basis.
+function matcherTables(data, mem, peak, key, cols, match = cols) {
   const src = (d, rowKey, libCols, cellOpts) => ({ data: d ?? empty, rowKey, libCols, cellOpts });
-  const perCall = (batch) => (batched ? { divideBy: batch.length } : undefined);
   return {
     build: src(data, (l) => key("build", l), cols),
     compile: src(data, (l) => key("compile", l), cols),
-    match: src(data, (l) => key("match", l), match, perCall(PATHS)),
+    match: src(data, (l) => key("match", l), match, { divideBy: PATHS.length }),
     mem: src(mem, (l) => l, cols, { isMem: true }),
     peak: src(peak, (l) => l, cols, { isMem: true }),
   };
@@ -480,7 +477,6 @@ const RUST_MATCH_COLS = libCols("Rust", ["globstar", "globset", "wax", "fast_glo
 const JS_COLS = libCols("JS", ["globstar", "picomatch", "minimatch", "micromatch"]);
 const rustKey = (phase, l) => `${phase}_${l}`;
 const jsKey = (phase, l) => `${phase}: ${l}`;
-const rustOpts = { match: RUST_MATCH_COLS, batched: true };
 
 const rustSingle = matcherTables(
   rust.matcherSingle,
@@ -488,26 +484,18 @@ const rustSingle = matcherTables(
   rust.singlePeak,
   rustKey,
   RUST_COLS,
-  rustOpts,
+  RUST_MATCH_COLS,
 );
-const jsOpts = { batched: true };
-const jsSingle = matcherTables(
-  js.matcherSingle,
-  js.singleMem,
-  js.singlePeak,
-  jsKey,
-  JS_COLS,
-  jsOpts,
-);
+const jsSingle = matcherTables(js.matcherSingle, js.singleMem, js.singlePeak, jsKey, JS_COLS);
 const rustMulti = matcherTables(
   rust.matcherMulti,
   rust.multiMem,
   rust.multiPeak,
   rustKey,
   RUST_COLS,
-  rustOpts,
+  RUST_MATCH_COLS,
 );
-const jsMulti = matcherTables(js.matcherMulti, js.multiMem, js.multiPeak, jsKey, JS_COLS, jsOpts);
+const jsMulti = matcherTables(js.matcherMulti, js.multiMem, js.multiPeak, jsKey, JS_COLS);
 
 const rustWalker = {
   data: rust.walker ?? empty,
