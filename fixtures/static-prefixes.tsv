@@ -7,6 +7,9 @@ src/*.ts	=>	src
 *.ts	=>	
 src/**/*.ts	=>	src
 **/*.ts	=>	
+# a leading `/` stays in the head, and alone it is the empty prefix
+/usr/*	=>	/usr
+/*	=>	
 a/b/**/c	=>	a/b
 # a strict trailing `/**` keeps the whole literal head
 src/**	=>	src
@@ -34,7 +37,7 @@ README.md	node_modules/lodash/README.md	=>	README.md	node_modules/lodash/README.
 src	src/**	=>	src
 docs/**	docs/*.md	=>	docs
 src/**/*.ts	test/*.ts	=>	src	test
-# a shorter prefix comes first, whatever its bytes
+# byte order, whatever the length
 {b,aa}/*.ts	=>	aa	b
 # a negated pattern seeds the root; a trailing `/` is no part of the head;
 # past the budget a brace whose branches all open a segment keeps the head

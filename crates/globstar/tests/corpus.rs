@@ -17,12 +17,10 @@ const FIXTURES_DIR: &str = "../../fixtures";
 
 const SPEC_FILES: &[&str] = &[
     "corpus/corpus.txt",
-    "corpus/corpus-realworld.txt",
     "corpus/corpus-utf8.txt",
     "corpus/corpus-absolute.txt",
     "corpus/corpus-case.txt",
     "corpus/corpus-class.txt",
-    "corpus/corpus-comprehensive.txt",
     "corpus/corpus-err.txt",
     #[cfg(windows)]
     "corpus/corpus-windows.txt",

@@ -5,11 +5,11 @@ implementation claiming spec conformance must pass every test here.
 
 ## Files
 
-Single-pattern `is_match` corpora: `corpus.txt` (core, spec-sourced),
-`corpus-class.txt`, `corpus-case.txt`, `corpus-utf8.txt`,
-`corpus-absolute.txt`, `corpus-comprehensive.txt`,
-`corpus-realworld.txt`, `corpus-err.txt` (the parse errors the others do
-not pin), plus the platform-gated `corpus-unix.txt` and
+Single-pattern `is_match` corpora, one topic each: `corpus.txt` (literals,
+wildcards, globstars, braces, escapes, negation, dot, separators, real-world
+patterns and engine routes), `corpus-class.txt`, `corpus-case.txt`,
+`corpus-utf8.txt`, `corpus-absolute.txt`, `corpus-err.txt` (the parse errors
+the others do not pin), plus the platform-gated `corpus-unix.txt` and
 `corpus-windows.txt`.
 
 Other surfaces: `corpus-dir.txt` (`match_dir`), `corpus-multi.txt` /
@@ -70,12 +70,11 @@ walker-layer default), case-sensitive everywhere.
 
 ## Provenance
 
-Each case in `corpus.txt` / `corpus-dir.txt` is sourced
-from a specific section of `GLOB_SPEC.md`. Cases from real-world repos
-live in `corpus-realworld.txt`, and the cases other glob libraries assert
+A section that pins a rule of `GLOB_SPEC.md` cites its §, and one written for
+an engine route names the route. Patterns from real projects sit in the
+`real.world.*` sections of `corpus.txt`. The cases other glob libraries assert
 in their own test suites, with where they differ from us, live in
-[`../ecosystem/`](../ecosystem/README.md), so the spec-authoritative
-corpus stays clean.
+[`../ecosystem/`](../ecosystem/README.md), so the spec corpus stays clean.
 
 ## Scope
 

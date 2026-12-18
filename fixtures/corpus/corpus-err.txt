@@ -29,8 +29,7 @@ foo[abc	-	err:UnterminatedClass@3
 # POSIX first-`]` rule (§8.5): a leading `]` is a member, so no closer
 # is left (`[]` itself is in corpus-class.txt).
 foo[]	-	err:UnterminatedClass@3
-# fast-glob divergence: fast-glob tolerates `[]` as literal text (line 25
-# upstream: the "webpack" pattern). We reject at parse via POSIX first-`]`.
+# The first `]` of `[]` is a member (§8.5), so the class stays open.
 \\/$^+?.()=!|{},[].*	-	err:UnterminatedClass@16
 
 ## unterminated.brace
@@ -39,9 +38,7 @@ foo[]	-	err:UnterminatedClass@3
 {a,b	-	err:UnterminatedBrace@0
 {a,{b,c}	-	err:UnterminatedBrace@0
 foo{a,b	-	err:UnterminatedBrace@3
-# fast-glob divergence: fast-glob tolerates unterminated braces as literal
-# text (lines 1253–1256 upstream). We reject at parse time. Also covers
-# the negated `!{a,b` variant (same structure after outer `!` strip).
+# Behind a `!` the brace is still open.
 !{a,b	-	err:UnterminatedBrace@1
 # A position counts bytes of the UTF-8 pattern (§6.3): `é` is two.
 é{a	-	err:UnterminatedBrace@2

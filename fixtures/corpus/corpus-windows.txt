@@ -55,6 +55,6 @@ a/*	a\.b	match	dot=true
 # literal content, so an escaped backslash cannot match on Windows.
 a\\b	a\b	no-match
 a\\b	a/b	no-match
-# fast-glob's metachar row, leading with an escaped backslash — see
+# Every metacharacter escaped, led by an escaped backslash: see
 # corpus-unix.txt for the matching side.
 \\/$^+.()=!|,.*	\/$^+.()=!|,.*	no-match

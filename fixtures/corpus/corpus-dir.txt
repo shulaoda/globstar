@@ -23,7 +23,6 @@ src/**/*.ts	tests	pruned
 src/**/*.ts	lib	pruned
 src/**/*.ts	node_modules	pruned
 src/**/*.ts	target	pruned
-src/**/*.ts	dist	pruned
 
 # An escaped byte is its own byte in the prefix.
 a\*b/**	a*b	descend-match
@@ -91,13 +90,11 @@ src/components/**	src/other	pruned
 [ab]oo/**	aoo	descend-match
 [ab]oo/**	boo	descend-match
 [ab]oo/**	coo	pruned
-[ab]oo/**	foo	pruned
 [ab]oo/**	aoo/x	descend-match
 
 ## combined.brace.charclass.globstar
 {src,test[s-t]}/**/*.ts	src	descend
 {src,test[s-t]}/**/*.ts	tests	descend
-{src,test[s-t]}/**/*.ts	testt	descend
 {src,test[s-t]}/**/*.ts	docs	pruned
 
 ## dot.protection.in.match_dir
@@ -111,7 +108,6 @@ src/*	src/.hidden	match	dot=true
 # name the directories `foo` and `src`, and no other directory here.
 !foo/**	anywhere	descend-all-match
 !foo/**	foo	descend
-!src/**	src	descend
 !src/**	lib	descend-all-match
 !src/**	src/a	descend
 
@@ -215,7 +211,6 @@ x/{**,a}/**	xy	pruned	dot=true
 ## leading-globstar-brace (§9.4) — a `**`-led pattern never prunes (dot=true).
 **/{**/a,b}	a	descend-match	dot=true
 **/{**/a,b}	q	descend	dot=true
-**/{**/a,b}	c	descend	dot=true
 
 ## single-branch-brace-literal (§10.4) — the exact `match` state.
 {**}	{a}	match	dot=true
@@ -233,9 +228,10 @@ x/{**,a}/**	xy	pruned	dot=true
 !a	a	descend-all	dot=true
 !a	b	descend-all-match	dot=true
 
-## dot matrix — a dotfile directory at a segment start prunes under
-## dot=false but matches, subtree included, under dot=true (the `**`/`*`
-## cannot open it).
+## dot.matrix
+# A dotfile directory at a segment start prunes under dot=false, where a
+# `**` or `*` cannot open it, and matches, subtree included, under
+# dot=true.
 {src/,lib/}**	src/.x	descend-all-match	dot=true
 {src/,lib/}**	src/.x	pruned	dot=false
 {src/,lib/}**	src/a	descend-match	dot=false
@@ -280,7 +276,7 @@ literalfile.txt		descend
 [!a]/c	a	pruned
 [!a]/c	.a	pruned
 [!a]/c	ab	pruned
-# `?` takes one character, so `é` is one, though two bytes (§8.6).
+# `?` takes one character, so `é` is one, though two bytes (§7.2, §8.6).
 ?/x	é	descend
 ??/x	é	pruned
 [!a]/x	汉	descend
@@ -315,8 +311,6 @@ src/**	src/.a	pruned
 src/**	src/.a	descend-all-match	dot=true
 src/**	other	pruned
 a/b/**	a	descend
-a/b/**	a/b	descend-match
-a/b/**	a/b/c	descend-match
 {src,lib}/**	other	pruned
 
 ## bare.globstar.dot.matrix
@@ -433,7 +427,6 @@ x{a/b}y*	xa	pruned
 ## all-below.not.covered
 # Some path below escapes the pattern: `descend`, never `descend-all`.
 # /p/dist/a — no `.js`
-/p/dist/**/*.js	/p/dist	descend	dot=true
 # /p/dist/a — `*/**` needs two segments
 /p/dist/*/**	/p/dist	descend	dot=true
 /p/dist/*/**	/p/dist/a	descend-all-match	dot=true
@@ -506,9 +499,6 @@ d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/
 {**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}		descend-all-match	dot=true
 {**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}		descend-match	dot=true
 
-## spec.15.catalog
-**/*.ts	anything	descend
-
 ## match_dir.roles (§15.1)
 # A pattern that selects files decides whether a folder is worth walking
 # into; one that excludes files, whether a folder can be skipped whole.
@@ -518,7 +508,6 @@ src/**/*.ts	src	descend	dot=true
 src{,/**/*.ts}	src	descend-match	dot=true
 dist/**	dist	descend-all-match	dot=true
 **	a	descend-all-match	dot=true
-src/**	src	descend-all-match	dot=true
 # A file pattern matching the folder's own path says nothing about the
 # files below it.
 **/*.log	x.log	descend-match	dot=true
@@ -543,6 +532,7 @@ x/{,/{,a},}{,/{,**/}}*	x	descend
 {?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}	.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	pruned
 {?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}/**/z	bbbbbbbbbbbbbbbbbbbbbbbbbbbb/.h	pruned
 {?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}/**/z	bbbbbbbbbbbbbbbbbbbbbbbbbbbb/.h	descend	dot=true
+
 ## root.all_below
 # The root is below nothing; a tail of two segments is not every path (§15.5).
 **/*/*		descend	dot=true

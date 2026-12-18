@@ -138,3 +138,29 @@ a	/a	no-match
 a/{**/x,**/y}	a/x	match
 a/{**/x,**/y}	a/sub/x	match
 a/{**/x,**/y}	/a/x	no-match
+
+## absolute.literal_anchored
+/foo/bar	/foo/baz	no-match
+/foo/bar/	/foo/bar/	match
+/foo/bar/	/foo/bar	no-match
+
+## absolute.with_wildcards
+/src/*	/src/main.rs	match
+/src/*	/src/sub/main.rs	no-match
+/src/*	src/main.rs	no-match
+/**/*.rs	/src/main.rs	match
+/**/*.rs	/main.rs	match
+/**/*.rs	src/main.rs	no-match
+
+## absolute.unc_paths
+# Pattern parser does NOT collapse `//`. Pattern `//server/share`
+# requires exactly two leading separator bytes in the path —
+# matches the UNC literal, rejects the single-`/` Unix-absolute form.
+# A leading `**/` accepts any run of root separators (§9.4), so UNC-style
+# `//server/share` paths still match the catch-all.
+//server/share	//server/share	match
+//server/share	/server/share	no-match
+//server/share	server/share	no-match
+**/share	//server/share	match
+**/share	server/share	match
+**/share	//share	match

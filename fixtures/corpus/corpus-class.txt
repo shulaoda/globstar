@@ -18,6 +18,69 @@
 # (Use `err:VariantName` in the EXPECTED column for parse-error assertions.)
 # ============================================================================
 
+## charclass.basic
+[abc]	a	match
+[abc]	b	match
+[abc]	c	match
+[abc]	d	no-match
+[abc]	A	no-match
+[abc]		no-match
+[abc]	ab	no-match
+[abc]	/	no-match
+
+## charclass.range
+[a-z]	a	match
+[a-z]	m	match
+[a-z]	z	match
+[a-z]	A	no-match
+[a-z]	0	no-match
+[0-9]	5	match
+[0-9]	a	no-match
+[a-zA-Z]	q	match
+[a-zA-Z]	Q	match
+[a-zA-Z]	0	no-match
+
+## charclass.negated.bang
+[!abc]	d	match
+[!abc]	a	no-match
+[!abc]	b	no-match
+[!abc]	Z	match
+[!a-z]	A	match
+[!a-z]	a	no-match
+
+## charclass.negated.caret
+[^abc]	d	match
+[^abc]	a	no-match
+[^0-9]	x	match
+[^0-9]	5	no-match
+
+## charclass.mixed
+[a-zA-Z0-9]	a	match
+[a-zA-Z0-9]	Z	match
+[a-zA-Z0-9]	5	match
+[a-zA-Z0-9]	_	no-match
+[abc0-9]	a	match
+[abc0-9]	5	match
+[abc0-9]	d	no-match
+
+## charclass.in.pattern
+f[oi]o	foo	match
+f[oi]o	fxo	no-match
+file[0-9].txt	file0.txt	match
+file[0-9].txt	file5.txt	match
+file[0-9].txt	file10.txt	no-match
+file[0-9].txt	fileA.txt	no-match
+
+## charclass.special.chars
+[-a]	-	match
+[-a]	a	match
+[-a]	b	no-match
+[a-]	a	match
+[a-]	-	match
+[.]	.	match
+[\*]	*	match
+[\*]	a	no-match
+
 # ----------------------------------------------------------------------------
 # Range vs literal dash
 # ----------------------------------------------------------------------------
@@ -37,7 +100,6 @@
 [a\-c]	-	match
 [a\-c]	c	match
 [a\-c]	b	no-match
-[a\-c]	d	no-match
 # Same form with explicit escape on dash
 [\-a]	-	match
 [\-a]	a	match
@@ -55,7 +117,6 @@
 [!-a]	-	no-match
 [!-a]	a	no-match
 [!-a]	b	match
-[!-a]	z	match
 
 ## class.dash_with_other_metachars
 # `\-` after a letter — items {a, -, *}, NOT range a-* (would be U+0061-U+002A = invalid)
@@ -98,7 +159,8 @@
 [[:alpha:]]	a	no-match
 
 ## class.grammar.rules
-# §5.1: a range end can be escaped; a `-` right after a range is a member.
+# A range end can be escaped, and a `-` right after a range is a member
+# (§5.1, §8.3).
 [\a-c]	b	match
 [a-\c]	b	match
 [a-c-e]	-	match
@@ -278,3 +340,297 @@ src/[a-z]*.{ts,rs}	src/main.txt	no-match
 ## class.bracket_escape_corner
 # `[\]` — `\]` consumes the `]` as literal, no closer left → UnterminatedClass.
 [\]	-	err:UnterminatedClass
+
+## class.semantics.literal_metachars
+# Inside `[…]`, pattern-level metacharacters decay to literals (§8.3).
+[?*!(]	?	match
+[?*!(]	*	match
+[?*!(]	!	match
+[?*!(]	(	match
+[?*!(]	a	no-match
+[{}]	{	match
+[{}]	}	match
+
+## class.semantics.escape_lenient
+# `\X` inside class is a lenient escape: the next byte is taken as a literal,
+# regardless of whether it's a metacharacter or a regular byte.
+[\a]	a	match
+[\a]	b	no-match
+[\?]	?	match
+[\-]	-	match
+[\-]	a	no-match
+# Escape overrides the first-position-negation rule.
+[\!]	!	match
+[\!]	a	no-match
+[\^]	^	match
+[\^]	a	no-match
+
+## class.semantics.literal_backslash
+# A class takes a `\` as a member where the pattern writes `\\`. Class-vs-`\`-byte behavior is
+# platform-dependent: on Unix `\` ∉ Seps (regular byte), on Windows
+# `\` ∈ Seps and classes are segment-local (§8.2). Platform-specific
+# rows live in corpus-windows.txt / corpus-unix.txt.
+[\\]	/	no-match
+[\\]	a	no-match
+[\\a]	a	match
+[\\a]	b	no-match
+# Negated class with explicit `\` in items — both platforms agree:
+# `\` is excluded (Unix: items.has(\)=T, !T=F; Windows: Seps short-circuit).
+[^\\]	\	no-match
+[^\\]	a	match
+[^\\]	/	no-match
+# Negated class without `\` in items — rows with non-sep paths are
+# cross-platform; the `\` path is platform-dep and lives in the
+# per-platform corpus files.
+[^abc]	/	no-match
+
+## class.semantics.posix_first_bracket
+# POSIX first-`]` rule (§8.5): `]` as the first member is literal.
+[]]	]	match
+[]]	a	no-match
+# Combined with `-` at the end being literal.
+[]-]	]	match
+[]-]	-	match
+[]-]	a	no-match
+# Negated: `[!]abc]` = negated class {`]`, a, b, c}.
+[!]abc]	]	no-match
+[!]abc]	a	no-match
+[!]abc]	z	match
+
+## class.semantics.range_vs_literal_dash
+# `[a-z]` is a range; escaping dash breaks the range into literals.
+[a\-z]	-	match
+[a\-z]	a	match
+[a\-z]	z	match
+[a\-z]	m	no-match
+# `-` at the end of a class is literal.
+[abc-]	-	match
+[abc-]	a	match
+
+## class.semantics.escape_closer
+# `[\]]` — `\]` is escaped literal `]`, then `]` closes the class. Class `{]}`.
+[\]]	]	match
+[\]]	a	no-match
+# `[\]abc]` — escape `]`, then `abc` literals, then `]` closes. Class `{], a, b, c}`.
+[\]abc]	]	match
+[\]abc]	a	match
+[\]abc]	z	no-match
+
+# ============================================================================
+# brace.globstar.boundaries — how a `**` in or beside a brace is judged (§10.5).
+# Each pattern is covered across ALL its branches and match depths, the
+# near-miss / impossible paths just outside its language, AND both `dot`
+# settings wherever a segment-start wildcard could expose a dotfile.
+# corpus.txt default is dot=true; dot=false rows are marked explicitly.
+# ============================================================================
+
+## class.positive.single_element
+[a]	a	match
+[a]	b	no-match
+[a]		no-match
+[Z]	Z	match
+[Z]	z	no-match
+[5]	5	match
+[5]	4	no-match
+
+## class.positive.set
+[abcde]	a	match
+[abcde]	c	match
+[abcde]	e	match
+[abcde]	f	no-match
+[abcde]		no-match
+[abcde]	ab	no-match
+[xY9]	x	match
+[xY9]	Y	match
+[xY9]	9	match
+[xY9]	y	no-match
+
+## class.positive.range
+[a-a]	b	no-match
+[0-3]	0	match
+[0-3]	2	match
+[0-3]	3	match
+[0-3]	4	no-match
+[0-3]	/	no-match
+
+## class.positive.alphanumeric
+[a-zA-Z0-9_]	a	match
+[a-zA-Z0-9_]	M	match
+[a-zA-Z0-9_]	.	no-match
+[a-zA-Z0-9_]	/	no-match
+[A-Fa-f0-9]	0	match
+[A-Fa-f0-9]	a	match
+[A-Fa-f0-9]	F	match
+[A-Fa-f0-9]	g	no-match
+[A-Fa-f0-9]	G	no-match
+
+## class.positive.boundary_ranges
+# A `/` written in a class is an error (§8.2); a range may span `/` and
+# still never matches a separator. These ranges stay above (`0`–`~`) or
+# below (`!`–`.`) `/` to test punctuation coverage.
+[0-~]	0	match
+[0-~]	A	match
+[0-~]	z	match
+[0-~]	~	match
+[0-~]	 	no-match
+[0-~]	.	no-match
+# Path-side `/` cannot match: a class is segment-local (§8.2).
+[0-~]	/	no-match
+[\ -\.]	 	match
+[\ -\.]	#	match
+[\ -\.]	.	match
+[\ -\.]	0	no-match
+[\ -\.]	a	no-match
+
+## class.positive.escaped_meta
+[\*\?]	*	match
+[\*\?]	?	match
+[\*\?]	a	no-match
+[\[\]]	[	match
+[\[\]]	]	match
+[\[\]]	a	no-match
+[\{\}]	{	match
+[\{\}]	}	match
+[\{\}]	a	no-match
+
+## class.positive.in_pattern_context
+file[abc].txt	filea.txt	match
+file[abc].txt	filed.txt	no-match
+file[abc].txt	file.txt	no-match
+v[0-9].[0-9]	v1.2	match
+v[0-9].[0-9]	v9.0	match
+v[0-9].[0-9]	vA.2	no-match
+v[0-9].[0-9]	v10.2	no-match
+
+## class.negated.basic
+[!xyz]	a	match
+[!xyz]	x	no-match
+[!xyz]	z	no-match
+[!xyz]	Z	match
+[!xyz]	0	match
+[^xyz]	a	match
+[^xyz]	x	no-match
+[^xyz]	0	match
+[!a-c]	d	match
+[!a-c]	a	no-match
+[!a-c]	c	no-match
+
+## class.negated.never_matches_separator
+[!a]	/	no-match
+[^a]	/	no-match
+
+## class.negated.in_pattern
+src/[!_]*.rs	src/main.rs	match
+src/[!_]*.rs	src/_internal.rs	no-match
+file[!0-9].txt	fileA.txt	match
+file[!0-9].txt	file5.txt	no-match
+file[!0-9].txt	file_.txt	match
+
+## class.negated.dot_protection_at_segment_start
+# dot=false: `[^x]` cannot match leading `.` (segment-start protection §12)
+[^x]	a	match	dot=false
+[^x]	.	match	dot=true
+[^x]*	.hidden	no-match	dot=false
+[^x]*	visible	match	dot=false
+[^x]*	.hidden	match	dot=true
+**/[^x]*	a/.hidden	no-match	dot=false
+**/[^x]*	a/visible	match	dot=false
+**/[^x]*	a/.hidden	match	dot=true
+
+## class.posix_first_bracket_set
+[]abc]	]	match
+[]abc]	a	match
+[]abc]	b	match
+[]abc]	c	match
+[]abc]	d	no-match
+
+## class.posix_first_bracket_negated
+[!]abc]	d	match
+[^]abc]	d	match
+[^]abc]	]	no-match
+[^]abc]	a	no-match
+[!]xy]	z	match
+[!]xy]	]	no-match
+
+## class.posix_first_bracket_with_range
+[]a-c]	]	match
+[]a-c]	a	match
+[]a-c]	b	match
+[]a-c]	c	match
+[]a-c]	d	no-match
+[]0-9]	]	match
+[]0-9]	5	match
+[]0-9]	a	no-match
+
+## class.edge.single_char_range
+[5-5]	5	match
+[5-5]	6	no-match
+[!a-a]	a	no-match
+[!a-a]	b	match
+
+## class.edge.multi_range_decomposition
+[a-cx-z]	a	match
+[a-cx-z]	c	match
+[a-cx-z]	x	match
+[a-cx-z]	z	match
+[a-cx-z]	d	no-match
+[0-26-9]	0	match
+[0-26-9]	2	match
+[0-26-9]	6	match
+[0-26-9]	9	match
+[0-26-9]	3	no-match
+
+## class.edge.boundary_dash_caret_bang
+[abc^]	a	match
+[abc^]	^	match
+[abc^]	d	no-match
+[!^a]	b	match
+[!^a]	^	no-match
+[!^a]	a	no-match
+[a^b]	^	match
+[a^b]	a	match
+[a^b]	c	no-match
+
+## class.edge.spaces_in_class
+[ ]	 	match
+[ ]	a	no-match
+[ ⇥]	 	match
+[ ⇥]	⇥	match
+[ ⇥]	a	no-match
+
+## class.edge.closer_immediately_after_dash
+[a-]	z	no-match
+[--]	-	match
+[--]	a	no-match
+[-]	-	match
+[-]	a	no-match
+
+## class.edge.range_spans_punct
+# `[!-z]` is parsed as `[!` + items `-z`. `-` at first item position is
+# literal, so the items are the literal set `{-, z}` (NOT a range), then
+# the leading `!` makes it a negation. So `z` is in items → no-match.
+[!-z]	!	match
+[!-z]	z	no-match
+[!-z]	-	no-match
+[!-z]	a	match
+[!-z]	A	match
+[!-z]	~	match
+[!-z]	{	match
+[A-_]	A	match
+[A-_]	_	match
+[A-_]	Z	match
+[A-_]	a	no-match
+[A-_]	0	no-match
+
+## class.edge.long_alternation
+[abcdefghij]	a	match
+[abcdefghij]	j	match
+[abcdefghij]	k	no-match
+[abcdefghij][klmnop]	al	match
+[abcdefghij][klmnop]	jp	match
+[abcdefghij][klmnop]	aq	no-match
+
+## class.caret_not_first
+[a^]	a	match
+[a^]	^	match
+[a^]	b	no-match

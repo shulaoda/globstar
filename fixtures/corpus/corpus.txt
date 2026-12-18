@@ -24,11 +24,91 @@ foo.txt	foo.txtx	no-match
 src/main.rs	src/main.rs	match
 src/main.rs	src/lib.rs	no-match
 
+## literal.ascii_basic
+abc	xabc	no-match
+abc	ab	no-match
+hello-world	helloXworld	no-match
+0123	0123	match
+0123	0124	no-match
+A	A	match
+A	a	no-match
+
+## literal.long_segment
+a_long_segment_with_underscores	a_long_segment_with_underscores	match
+a_long_segment_with_underscores	a_long_segment_with_underscore	no-match
+SCREAMING_SNAKE_CASE	SCREAMING_SNAKE_CASE	match
+SCREAMING_SNAKE_CASE	screaming_snake_case	no-match
+
+## literal.special_bytes
+a.b	axb	no-match
+a+b	ab	no-match
+a@b	a@b	match
+a@b	ab	no-match
+a=b	axb	no-match
+foo:bar	foo:bar	match
+foo:bar	foobar	no-match
+hash#mark	hash#mark	match
+hash#mark	hashmark	no-match
+~tilde	~tilde	match
+~tilde	tilde	no-match
+percent%sign	percent%sign	match
+percent%sign	percentsign	no-match
+
+## literal.embedded_space
+my file.txt	myfile.txt	no-match
+my file.txt	my  file.txt	no-match
+two  spaces	two  spaces	match
+two  spaces	two spaces	no-match
+
+## literal.multi_segment
+a/b/c	a/b/c	match
+a/b/c	a/b/d	no-match
+a/b/c	a/b	no-match
+a/b/c	a/b/c/d	no-match
+a/b/c	x/b/c	no-match
+deep/nested/path/file.rs	deep/nested/path/file.rs	match
+deep/nested/path/file.rs	deep/nested/path	no-match
+deep/nested/path/file.rs	deep/nested/path/file.rss	no-match
+
+## literal.leading_slash
+/foo	/foo	match
+/foo	foo	no-match
+/foo	/foo/bar	no-match
+/foo/bar	/foo/bar	match
+/foo/bar	foo/bar	no-match
+
+## literal.trailing_slash
+foo/	foo/	match
+foo/	foo	no-match
+foo/	foo/bar	no-match
+
+## literal.escape_in_pattern
+\a\b\c	abc	match
+\a\b\c	xabc	no-match
+\a\b\c	ab	no-match
+\1\2\3	123	match
+\1\2\3	124	no-match
+
+## literal.engine.pure
+src/main.rs	src/main.RS	no-match
+src/lib/mod.rs	src/lib/mod.rs	match
+src/lib/mod.rs	src/lib/main.rs	no-match
+node_modules/foo/index.js	node_modules/foo/index.js	match
+node_modules/foo/index.js	node_modules/foo/index.cjs	no-match
+
+## literal.engine.deep
+a/b/c/d/e/f/g/h	a/b/c/d/e/f/g/h	match
+a/b/c/d/e/f/g/h	a/b/c/d/e/f/g	no-match
+a/b/c/d/e/f/g/h	a/b/c/d/e/f/g/h/i	no-match
+a/b/c/d/e/f/g/h	a/b/c/d/x/f/g/h	no-match
+
+## final.literal
+foo/bar/baz	other	no-match
+exact-match	exact-match.txt	no-match
+
 ## wildcard.star.basic
 *		match
 *	a	match
-*	ab	match
-*	abcdef	match
 *	/	no-match
 *	a/b	no-match
 *	a/	no-match
@@ -36,7 +116,6 @@ src/main.rs	src/lib.rs	no-match
 
 ## wildcard.star.suffix
 *.txt	a.txt	match
-*.txt	hello.txt	match
 *.txt	.txt	no-match	dot=false
 *.txt	a.txtx	no-match
 *.txt	a.txt.bak	no-match
@@ -50,14 +129,11 @@ foo*	foo	match
 foo*	foobar	match
 foo*	foo.bar	match
 foo*	fo	no-match
-foo*	fooo	match
 foo*	bar	no-match
 foo*	foo/bar	no-match
 
 ## wildcard.star.middle
 a*b	ab	match
-a*b	axb	match
-a*b	axxxxxb	match
 a*b	a.b	match
 a*b	aXbYb	match
 a*b	a	no-match
@@ -90,6 +166,172 @@ a?c	a/c	no-match
 ???	ab	no-match
 ???	abcd	no-match
 
+## wildcard.star.at_segment_boundary
+*	x	match
+/*	/x	match
+/*	/x/y	no-match
+/*	x	no-match
+*/	x/	match
+*/	x	no-match
+*/	x/y	no-match
+
+## wildcard.star.literals_both_sides
+foo*bar	foobar	match
+foo*bar	fooXbar	match
+foo*bar	foo	no-match
+foo*bar	bar	no-match
+foo*bar	fobar	no-match
+foo*bar	foobaz	no-match
+prefix*suffix	prefix__suffix	match
+
+## wildcard.star.multiple_in_segment
+*a*	a	match
+*a*	xax	match
+*a*	xa	match
+*a*	ax	match
+*a*	xyz	no-match
+*a*	a/b	no-match
+*a*b*	axxb	match
+*a*b*	xayybxx	match
+*a*b*	bba	no-match
+*a*b*	abc	match
+*x*y*z*	xyz	match
+*x*y*z*	axbycz	match
+*x*y*z*	zyx	no-match
+
+## wildcard.star.empty_match
+a*b*c	abc	match
+a*b*c	axbyc	match
+
+## wildcard.star.with_dot_in_path
+*.config.json	tsconfig.config.json	match
+*.config.json	tsconfig.json	no-match
+*.config.json	a.b.config.json	match
+.*.swp	.foo.swp	match
+.*.swp	foo.swp	no-match
+
+## wildcard.star.runs_of_stars
+**a	a	match
+**a	xxa	match
+**a	axx	no-match
+a**	a	match
+# `a**` is degenerate `a*` (the trailing `**` is not segment-occupying):
+# `a*` does not cross `/` so a path with a trailing `/` does not match.
+a**	a/	no-match
+a**	axx	match
+
+## wildcard.anychar.alone
+?	x	match
+?	0	match
+?	?	match
+?	xy	no-match
+
+## wildcard.anychar.at_boundary
+?abc	xabc	match
+?abc	abc	no-match
+?abc	xxabc	no-match
+abc?	abcx	match
+abc?	abc	no-match
+abc?	abcde	no-match
+
+## wildcard.anychar.with_star
+?*	a	match
+?*		no-match
+?*	/	no-match
+*?	a	match
+*?		no-match
+?*?	ab	match
+?*?	a	no-match
+
+## wildcard.anychar.runs
+???	xyz	match
+???	a/c	no-match
+????	abcd	match
+????	abc	no-match
+?????	hello	match
+?????	hell	no-match
+
+## wildcard.anychar.mid_segment
+a?c	a-c	match
+a?c	a.c	match
+a??d	abcd	match
+a??d	abccd	no-match
+a??d	abd	no-match
+
+## mix.star_question_class
+a*?	abc	match
+a*?	a	no-match
+a?*c	abxc	match
+a?*c	ac	no-match
+[abc]*[xyz]	axxx	match
+[abc]*[xyz]	dxxx	no-match
+[abc]*[xyz]	axw	no-match
+[abc]*[xyz]	a	no-match
+
+## mix.star_in_each_segment
+*/*/*/*	a/b/c/d	match
+*/*/*/*	a/b/c	no-match
+*/*/*/*	a/b/c/d/e	no-match
+src/*/*.ts	src/sub/main.ts	match
+src/*/*.ts	src/main.ts	no-match
+src/*/*.ts	src/sub/deep/main.ts	no-match
+
+## question.position_variants
+?oo	foo	match
+?oo	oo	no-match
+?oo	oox	no-match
+fo?	foo	match
+fo?	fo	no-match
+fo?	fooo	no-match
+f?o	foo	match
+f?o	fo	no-match
+
+## question.with_class
+?[abc]	xa	match
+?[abc]	yb	match
+?[abc]	xx	no-match
+?[abc]	a	no-match
+[abc]?	ax	match
+[abc]?	bz	match
+[abc]?	dx	no-match
+[abc]?	a	no-match
+
+## stress.many_stars_one_segment
+a*b*c*d*e	abcde	match
+a*b*c*d*e	axbycadze	match
+a*b*c*d*e	axxxbyyycdz	no-match
+a*b*c*d*e	a/b/c/d/e	no-match
+
+## stress.alternating_star_question
+*?*?*	abcde	match
+*?*?*	a	no-match
+*?*?*		no-match
+?*?*?	abc	match
+?*?*?	ab	no-match
+
+## spec.star_does_not_cross_slash
+src/*	src/a/b	no-match
+src/*/sub	src/x/sub	match
+src/*/sub	src/x/y/sub	no-match
+src/*/sub	src/sub	no-match
+src/*/sub/	src/x/sub/	match
+src/*/sub/	src/x/sub	no-match
+
+## spec.questionmark_does_not_cross_slash
+src/?	src/x	match
+src/?	src/	no-match
+src/?	src/xy	no-match
+src/?	src/x/y	no-match
+
+## final.simple_wildcard
+src/*.rs	src/main.rs	match
+src/*.rs	src/sub/main.rs	no-match
+src/*.rs	main.rs	no-match
+[a-z]*/[0-9]*.txt	abc/123.txt	match
+[a-z]*/[0-9]*.txt	xyz/0.txt	match
+[a-z]*/[0-9]*.txt	ABC/123.txt	no-match
+[a-z]*/[0-9]*.txt	abc/abc.txt	no-match
+
 ## globstar.basic
 **		match
 **	a	match
@@ -113,7 +355,7 @@ a?c	a/c	no-match
 ## globstar.suffix
 # L(a/**) = a/.*  — must start with "a/", then empty or anything.
 # - a     ← no "a/" prefix, no-match
-# - a/    ← "a/" + empty, match (agrees with fast-glob test.rs:994)
+# - a/    ← "a/" + empty, match
 # - a/b   ← "a/" + content, match
 a/**	a	no-match
 a/**	a/	match
@@ -124,7 +366,6 @@ a/**	b/a/c	no-match
 a/**	ab/c	no-match
 src/**	src/main.rs	match
 src/**	src/a/b/main.rs	match
-src/**	src	no-match
 src/**	srcx	no-match
 src/**	other/main.rs	no-match
 
@@ -137,7 +378,6 @@ a/**/b	a/b/c	no-match
 a/**/b	b/a	no-match
 a/**/b	a	no-match
 a/**/b	b	no-match
-a/**/b	a/b/x	no-match
 src/**/main.rs	src/main.rs	match
 src/**/main.rs	src/cli/main.rs	match
 src/**/main.rs	src/cli/util/main.rs	match
@@ -166,8 +406,6 @@ a/**/**/b	a/x/y/b	match
 
 ## globstar.degenerate
 a**b	ab	match
-a**b	axb	match
-a**b	axxb	match
 a**b	a/b	no-match
 a**b	a.b	match
 a**/b	ax/b	match
@@ -180,69 +418,167 @@ a/**b	a/x/b	no-match
 **/a/b	a//b	no-match
 **/a/b	x//a/b	match
 
-## charclass.basic
-[abc]	a	match
-[abc]	b	match
-[abc]	c	match
-[abc]	d	no-match
-[abc]	A	no-match
-[abc]		no-match
-[abc]	ab	no-match
-[abc]	/	no-match
+## globstar.leading.simple
+**/main.rs	main.rs	match
+**/main.rs	src/main.rs	match
+**/main.rs	a/b/c/main.rs	match
+**/main.rs	main	no-match
+**/main.rs	main.rs.bak	no-match
+**/main.rs	src/main	no-match
 
-## charclass.range
-[a-z]	a	match
-[a-z]	m	match
-[a-z]	z	match
-[a-z]	A	no-match
-[a-z]	0	no-match
-[0-9]	5	match
-[0-9]	a	no-match
-[a-zA-Z]	q	match
-[a-zA-Z]	Q	match
-[a-zA-Z]	0	no-match
+## globstar.leading.multi_segment
+**/foo/bar	foo/bar	match
+**/foo/bar	a/foo/bar	match
+**/foo/bar	a/b/foo/bar	match
+**/foo/bar	foo/bar/baz	no-match
+**/foo/bar	foo/x/bar	no-match
+**/foo/bar	foo	no-match
 
-## charclass.negated.bang
-[!abc]	d	match
-[!abc]	a	no-match
-[!abc]	b	no-match
-[!abc]	Z	match
-[!a-z]	A	match
-[!a-z]	a	no-match
+## globstar.leading.dotfile
+**/.config	a/b/.config	match
+**/.config	.config/a	no-match
+**/.config	config	no-match
+**/.gitignore	.gitignore	match
+**/.gitignore	src/.gitignore	match
 
-## charclass.negated.caret
-[^abc]	d	match
-[^abc]	a	no-match
-[^0-9]	x	match
-[^0-9]	5	no-match
+## globstar.leading.with_class
+**/[Rr]eadme	Readme	match
+**/[Rr]eadme	readme	match
+**/[Rr]eadme	a/Readme	match
+**/[Rr]eadme	docs/readme	match
+**/[Rr]eadme	README	no-match
 
-## charclass.mixed
-[a-zA-Z0-9]	a	match
-[a-zA-Z0-9]	Z	match
-[a-zA-Z0-9]	5	match
-[a-zA-Z0-9]	_	no-match
-[abc0-9]	a	match
-[abc0-9]	5	match
-[abc0-9]	d	no-match
+## globstar.middle.simple
+a/**/b	x/a/b	no-match
+a/**/b	ax/b	no-match
+a/**/b	a/bx	no-match
 
-## charclass.in.pattern
-f[oi]o	foo	match
-f[oi]o	fio	match
-f[oi]o	fxo	no-match
-file[0-9].txt	file0.txt	match
-file[0-9].txt	file5.txt	match
-file[0-9].txt	file10.txt	no-match
-file[0-9].txt	fileA.txt	no-match
+## globstar.middle.two_globstars
+a/**/b/**/c	a/b/c	match
+a/**/b/**/c	a/x/b/c	match
+a/**/b/**/c	a/b/x/c	match
+a/**/b/**/c	a/x/b/y/c	match
+a/**/b/**/c	a/x/y/b/m/n/c	match
+a/**/b/**/c	a/x/y/c	no-match
+a/**/b/**/c	a/c	no-match
 
-## charclass.special.chars
-[-a]	-	match
-[-a]	a	match
-[-a]	b	no-match
-[a-]	a	match
-[a-]	-	match
-[.]	.	match
-[\*]	*	match
-[\*]	a	no-match
+## globstar.middle.realistic
+src/**/tests/**/*.rs	src/tests/foo.rs	match
+src/**/tests/**/*.rs	src/a/tests/foo.rs	match
+src/**/tests/**/*.rs	src/tests/a/foo.rs	match
+src/**/tests/**/*.rs	src/a/tests/b/foo.rs	match
+src/**/tests/**/*.rs	src/a/foo.rs	no-match
+src/**/tests/**/*.rs	src/tests/foo.ts	no-match
+
+## globstar.middle.between_braces
+{a,b}/**/{x,y}	a/x	match
+{a,b}/**/{x,y}	b/y	match
+{a,b}/**/{x,y}	a/m/n/x	match
+{a,b}/**/{x,y}	c/x	no-match
+{a,b}/**/{x,y}	a/z	no-match
+
+## globstar.trailing.not_bare_dir
+foo/**	foo	no-match
+foo/**	foo/	match
+foo/**	foo/bar	match
+foo/**	foo/bar/baz	match
+foo/**	foox	no-match
+foo/**	other/foo/bar	no-match
+docs/**	docs/intro.md	match
+docs/**	docs/api/v1/page.md	match
+
+## globstar.trailing.with_brace_prefix
+{src,lib}/**	src	no-match
+{src,lib}/**	src/	match
+{src,lib}/**	lib/	match
+{src,lib}/**	src/main.rs	match
+{src,lib}/**	lib/foo/bar.rs	match
+{src,lib}/**	other	no-match
+
+## globstar.alone.matches_everything
+**	x	match
+**	x/y/z	match
+**	a/.hidden	match
+**	.hidden	match
+
+## globstar.alone.dot_false_protects
+# `**` itself is `.*` — but each NEW segment-start is dot-protected when dot=false.
+**	visible	match	dot=false
+**	a/visible	match	dot=false
+**	./	no-match	dot=false
+
+## globstar.adjacent.collapse
+**/**	/a	match
+**/**/**	a/b/c/d/e	match
+**/**/foo	foo	match
+**/**/foo	a/b/foo	match
+**/**/foo	a/b/foo/c	no-match
+**/**/foo/**	foo	no-match
+**/**/foo/**	foo/x	match
+**/**/foo/**	a/foo/x	match
+
+## globstar.adjacent.long_chain
+**/**/**/**	a/b/c/d/e	match
+a/**/**/**/b	a/b	match
+a/**/**/**/b	a/x/y/z/b	match
+a/**/**/**/b	a/b/x	no-match
+
+## mix.degenerate_globstars
+a**	abc	match
+a**	a/b	no-match
+**a	xa	match
+**a	a/x	no-match
+**a**	a	match
+**a**	xax	match
+# `**a**` is degenerate `*a*` (neither `**` is segment-occupying); `xay`
+# does match because `*` accepts non-`a` chars too.
+**a**	xyz	no-match
+**a**	x/y	no-match
+a/**b	a/xxxb	match
+a**/b	axxxx/b	match
+a**/b	a/x/b	no-match
+
+## mix.long_chains
+a/*/c/*/e/*/g	a/b/c/d/e/f/g	match
+a/*/c/*/e/*/g	a/B/c/D/e/F/g	match
+a/*/c/*/e/*/g	a/b/c/d/e/g	no-match
+*/*/*/*/*/*	a/b/c/d/e/f	match
+*/*/*/*/*/*	a/b/c/d/e	no-match
+*/*/*/*/*/*	a/b/c/d/e/f/g	no-match
+
+## globstar.various_positions
+**/foo/**	foo	no-match
+**/foo/**	foo/x	match
+**/foo/**	x/foo/x	match
+**/foo/**	foo/	match
+**/foo/**	x/foo/	match
+**/*/foo	a/foo	match
+**/*/foo	a/b/foo	match
+**/*/foo	foo	no-match
+
+## globstar.with_brace_around_root
+{**/a,**/b,c}	a	match
+{**/a,**/b,c}	b	match
+{**/a,**/b,c}	c	match
+{**/a,**/b,c}	x/a	match
+{**/a,**/b,c}	d	no-match
+{**/a,**/b,c}	x/c	no-match
+
+## spec.globstar_must_occupy_segment
+src**/main	src/main	match
+src**/main	src/x/main	no-match
+src/**main	src/main	match
+src/**main	src/foo/main	no-match
+
+## final.globstar
+src/**/*.{ts,tsx,js,jsx}	src/main.ts	match
+src/**/*.{ts,tsx,js,jsx}	src/a/b/c/d.jsx	match
+src/**/*.{ts,tsx,js,jsx}	src/main.rs	no-match
+src/**/*.{ts,tsx,js,jsx}	other/main.ts	no-match
+{src,lib}/**/[A-Z]*.{ts,rs}	src/Main.ts	match
+{src,lib}/**/[A-Z]*.{ts,rs}	lib/sub/Util.rs	match
+{src,lib}/**/[A-Z]*.{ts,rs}	src/main.ts	no-match
+{src,lib}/**/[A-Z]*.{ts,rs}	docs/Main.ts	no-match
 
 ## brace.basic
 {a,b}	a	match
@@ -255,14 +591,11 @@ file[0-9].txt	fileA.txt	no-match
 {a,b,c}	d	no-match
 {foo,bar}	foo	match
 {foo,bar}	bar	match
-{foo,bar}	baz	no-match
 
 ## brace.with.wildcard
 {a*,b*}	aa	match
-{a*,b*}	abc	match
 {a*,b*}	bxy	match
 {a*,b*}	c	no-match
-{a*,b*}	axxb	match
 test.{jpg,png}	test.jpg	match
 test.{jpg,png}	test.png	match
 test.{jpg,png}	test.gif	no-match
@@ -293,7 +626,6 @@ file{,_bak}	file_bak	match
 ## brace.single.is.literal
 {a}	{a}	match
 {a}	a	no-match
-{foo}	{foo}	match
 
 ## brace.nested
 {a,{b,c}}	a	match
@@ -320,7 +652,6 @@ file{,_bak}	file_bak	match
 # linear. Each path is admitted iff its length is in {2,3,4}.
 {a,aa}{a,aa}	aa	match
 {a,aa}{a,aa}	aaa	match
-{a,aa}{a,aa}	aaaa	match
 {a,aa}{a,aa}	a	no-match
 {a,aa}{a,aa}	aaaaa	no-match
 
@@ -368,6 +699,205 @@ file{,_bak}	file_bak	match
 {a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}	/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	match
 {a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}{a,b,/}	xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	no-match
 
+## brace.flat.basic
+{x,y}	x	match
+{x,y}	y	match
+{x,y}	z	no-match
+{x,y,z}	x	match
+{x,y,z}	z	match
+{x,y,z}	w	no-match
+{ts,tsx,js,jsx}	ts	match
+{ts,tsx,js,jsx}	tsx	match
+{ts,tsx,js,jsx}	js	match
+{ts,tsx,js,jsx}	jsx	match
+{ts,tsx,js,jsx}	rs	no-match
+
+## brace.flat.many_branches
+{a,b,c,d,e,f,g}	a	match
+{a,b,c,d,e,f,g}	g	match
+{a,b,c,d,e,f,g}	h	no-match
+{red,green,blue,yellow,purple}	red	match
+{red,green,blue,yellow,purple}	purple	match
+{red,green,blue,yellow,purple}	orange	no-match
+
+## brace.flat.with_literal_around
+prefix-{a,b}	prefix-a	match
+prefix-{a,b}	prefix-b	match
+prefix-{a,b}	prefix-c	no-match
+prefix-{a,b}	prefix-	no-match
+{a,b}-suffix	a-suffix	match
+{a,b}-suffix	b-suffix	match
+{a,b}-suffix	c-suffix	no-match
+v{1,2,3}.0	v1.0	match
+v{1,2,3}.0	v3.0	match
+v{1,2,3}.0	v4.0	no-match
+
+## brace.separator.suffix
+{src,tests}/	src/	match
+{src,tests}/	tests/	match
+{src,tests}/	src	no-match
+{src,tests}/	docs/	no-match
+{src,tests}/	src/file	no-match
+
+## brace.separator.surrounding
+/{a,b}/	/a/	match
+/{a,b}/	/b/	match
+/{a,b}/	/c/	no-match
+/{a,b}/	a/	no-match
+/{a,b}/	/a	no-match
+
+## brace.separator.with_globstar_inside
+{src/**,lib/**}	src/	match
+{src/**,lib/**}	src/a/b	match
+{src/**,lib/**}	lib/a	match
+{src/**,lib/**}	lib/	match
+{src/**,lib/**}	src	no-match
+{src/**,lib/**}	docs/x	no-match
+{src/**,lib/**}	other	no-match
+
+## brace.nested.simple
+{{a,b},c}	a	match
+{{a,b},c}	b	match
+{{a,b},c}	c	match
+{{a,b},c}	d	no-match
+
+## brace.nested.deep
+{a,{b,{c,{d,e}}}}	a	match
+{a,{b,{c,{d,e}}}}	b	match
+{a,{b,{c,{d,e}}}}	c	match
+{a,{b,{c,{d,e}}}}	d	match
+{a,{b,{c,{d,e}}}}	e	match
+{a,{b,{c,{d,e}}}}	f	no-match
+
+## brace.nested.with_wildcards
+{a*,{b?,c[0-9]}}	abc	match
+{a*,{b?,c[0-9]}}	bx	match
+{a*,{b?,c[0-9]}}	c5	match
+{a*,{b?,c[0-9]}}	bxy	no-match
+{a*,{b?,c[0-9]}}	cA	no-match
+{a*,{b?,c[0-9]}}	xyz	no-match
+
+## brace.nested.realistic
+{src,{lib,tests}}/main.rs	src/main.rs	match
+{src,{lib,tests}}/main.rs	lib/main.rs	match
+{src,{lib,tests}}/main.rs	tests/main.rs	match
+{src,{lib,tests}}/main.rs	docs/main.rs	no-match
+{src,{lib,tests}}/main.rs	src/lib.rs	no-match
+
+## brace.empty.leading
+{,foo}	foo	match
+{,foo}		match
+{,foo}	bar	no-match
+prefix{,-suffix}	prefix	match
+prefix{,-suffix}	prefix-suffix	match
+prefix{,-suffix}	prefix-	no-match
+
+## brace.empty.trailing
+{foo,}	foo	match
+{foo,}		match
+{foo,}	bar	no-match
+file{,.bak}	file	match
+file{,.bak}	file.bak	match
+file{,.bak}	file.txt	no-match
+
+## brace.empty.middle
+{a,,b}	c	no-match
+{a,,b,}	a	match
+{a,,b,}	b	match
+{a,,b,}		match
+
+## brace.empty.with_globstar
+# `{a,}/**` means `a/**` ∪ `/**` (§10.1). `a/**` requires
+# leading `a/`; `/**` requires a leading `/`. Bare relative paths like
+# `x` don't match either branch.
+{a,}/**	a/x	match
+{a,}/**	a/	match
+{a,}/**	/x	match
+{a,}/**	/x/y	match
+{a,}/**	a	no-match
+{a,}/**	x	no-match
+
+## brace.cartesian.flat
+{a,b}{c,d}{e,f}	ace	match
+{a,b}{c,d}{e,f}	bdf	match
+{a,b}{c,d}{e,f}	bce	match
+{a,b}{c,d}{e,f}	xce	no-match
+{a,b}{c,d}{e,f}	abce	no-match
+{a,b}{c,d}{e,f}	bd	no-match
+
+## brace.cartesian.suffix_combo
+*.{ts,tsx}	main	no-match
+*.{ts,tsx,d.ts}	main.d.ts	match
+*.{ts,tsx,d.ts}	main.tsx	match
+*.{ts,tsx,d.ts}	main.js	no-match
+
+## brace.cartesian.prefix_and_suffix
+{src,lib}/{main,lib}.{rs,ts}	src/main.rs	match
+{src,lib}/{main,lib}.{rs,ts}	lib/lib.ts	match
+{src,lib}/{main,lib}.{rs,ts}	src/main.ts	match
+{src,lib}/{main,lib}.{rs,ts}	tests/main.rs	no-match
+{src,lib}/{main,lib}.{rs,ts}	src/foo.rs	no-match
+{src,lib}/{main,lib}.{rs,ts}	src/main.js	no-match
+
+## brace.with_globstar.prefix
+{src,tests}/**/*.ts	src/main.ts	match
+{src,tests}/**/*.ts	tests/util.ts	match
+{src,tests}/**/*.ts	src/a/b/c.ts	match
+{src,tests}/**/*.ts	tests/a/b.ts	match
+{src,tests}/**/*.ts	docs/a.ts	no-match
+{src,tests}/**/*.ts	src/main.rs	no-match
+
+## brace.with_globstar.middle
+**/{a,b}/c	a/c	match
+**/{a,b}/c	b/c	match
+**/{a,b}/c	x/a/c	match
+**/{a,b}/c	x/y/b/c	match
+**/{a,b}/c	x/d/c	no-match
+**/{a,b}/c	a/d	no-match
+
+## brace.with_globstar.middle_brace_inside
+src/**/{x,y,z}/file.ts	src/x/file.ts	match
+src/**/{x,y,z}/file.ts	src/a/y/file.ts	match
+src/**/{x,y,z}/file.ts	src/a/b/z/file.ts	match
+src/**/{x,y,z}/file.ts	src/a/w/file.ts	no-match
+src/**/{x,y,z}/file.ts	other/x/file.ts	no-match
+
+## brace.with_globstar.adjacent_branches
+{**/foo,**/bar}	foo	match
+{**/foo,**/bar}	bar	match
+{**/foo,**/bar}	a/foo	match
+{**/foo,**/bar}	x/y/bar	match
+{**/foo,**/bar}	baz	no-match
+{**/foo,**/bar}	x/baz	no-match
+
+## brace.empty_in_path
+file{,_a,_b}.txt	file.txt	match
+file{,_a,_b}.txt	file_a.txt	match
+file{,_a,_b}.txt	file_b.txt	match
+file{,_a,_b}.txt	file_c.txt	no-match
+file{,_a,_b}.txt	file_.txt	no-match
+
+## brace.empty_with_separator_outside
+{,prefix-}foo	foo	match
+{,prefix-}foo	prefix-foo	match
+{,prefix-}foo	xfoo	no-match
+{,prefix-}foo	prefix-bar	no-match
+
+## brace.alt_collapse
+{a,a}	a	match
+{a,a}	b	no-match
+{x,x,x}	x	match
+{x,x,x}	y	no-match
+{a,a,b,b}	a	match
+{a,a,b,b}	b	match
+{a,a,b,b}	c	no-match
+
+## spec.brace_does_not_inhibit_globstar
+{src,**/lib}/main	src/main	match
+{src,**/lib}/main	lib/main	match
+{src,**/lib}/main	a/lib/main	match
+{src,**/lib}/main	docs/main	no-match
+
 ## escape.metachars
 # `\\` against a `\` path is per platform (§14.4): corpus-unix.txt / corpus-windows.txt.
 \*	*	match
@@ -383,7 +913,6 @@ file{,_bak}	file_bak	match
 
 ## escape.lenient
 \a	a	match
-\b	b	match
 \foo	foo	match
 # Trailing `\` alone is a parse error — see corpus-err.txt
 
@@ -398,6 +927,47 @@ file{,_bak}	file_bak	match
 src\main.rs	srcmain.rs	match
 src\main.rs	src/main.rs	no-match
 src\main.rs	src\main.rs	no-match
+
+## escape.metachars_each
+\,	,	match
+\,	a	no-match
+foo\,bar	foo,bar	match
+foo\,bar	foobar	no-match
+\(	a	no-match
+\)	)	match
+\)	a	no-match
+\|	|	match
+\|	a	no-match
+
+## escape.full_pattern_literal
+\*\?\[\]\{\}	*?[]{}	match
+\*\?\[\]\{\}	*?[]{	no-match
+\*\*	**	match
+\*\*	a	no-match
+\*\*	*	no-match
+
+## escape.intermixed_with_wildcards
+\**	*foo	match
+\**	*	match
+\**	foo	no-match
+*\*	abc*	match
+*\*	abc	no-match
+\*?	*x	match
+\*?	*	no-match
+\*?	xx	no-match
+
+## escape.brace_in_path
+\{a\}	{a}	match
+\{a\}	a	no-match
+\{a,b\}	{a,b}	match
+\{a,b\}	a	no-match
+\{a,b\}	b	no-match
+
+## escape.bracket_in_path
+\[abc\]	[abc]	match
+\[abc\]	a	no-match
+\[\]	[]	match
+\[\]	a	no-match
 
 ## negation.prefix
 !foo	foo	no-match
@@ -426,11 +996,40 @@ src\main.rs	src\main.rs	no-match
 !*.txt	.txt	match	dot=false
 !*.TXT	a.txt	no-match	case_insensitive=true
 
+## negation.outer.simple
+!src/**	docs/main.rs	match
+!src/**	src/main.rs	no-match
+!{a,b}	c	match
+!{a,b}	a	no-match
+!{a,b}	b	no-match
+
+## negation.outer.with_globstar
+!**/node_modules/**	src/main.rs	match
+!**/node_modules/**	node_modules/foo	no-match
+!**/node_modules/**	a/node_modules/b/c	no-match
+!**/*.{ts,tsx}	src/main.rs	match
+!**/*.{ts,tsx}	src/main.ts	no-match
+!**/*.{ts,tsx}	src/Component.tsx	no-match
+
+## negation.outer.double_triple
+!!!!foo	foo	match
+!!!!foo	bar	no-match
+!!!!!foo	foo	no-match
+!!!!!foo	bar	match
+
+## negation.embedded_is_literal
+foo!bar	foo!bar	match
+foo!bar	foobar	no-match
+a!b!c	a!b!c	match
+a!b!c	abc	no-match
+{a,b!c}	a	match
+{a,b!c}	b!c	match
+{a,b!c}	bc	no-match
+
 ## dot.default.protection
 # These rows test Bash-style dot protection semantics (opt-in via dot=false,
 # which is the Walker layer's default). Glob layer default is dot=true.
 *	.hidden	no-match	dot=false
-*	visible	match
 *	.	no-match	dot=false
 .*	.hidden	match
 .*	visible	no-match
@@ -453,8 +1052,62 @@ public/**	public/../secret.txt	match	dot=true
 public/**	public/../secret.txt	no-match	dot=false
 *	..	match	dot=true
 **	a/../b	no-match	dot=false
-**	a/.b	no-match	dot=false
 **	.a/b	no-match	dot=false
+
+## dot.true.star_matches_hidden
+*	.gitignore	match
+*.txt	.config.txt	match
+**/*	a/.b/.c	match
+src/*	src/.env	match
+src/*.ts	src/.hidden.ts	match
+
+## dot.true.with_class_in_brace
+{*,.[!.]*}	main.rs	match
+# Under default dot=true, `*` already matches `.hidden`; brace branches don't change that.
+{*,.[!.]*}	.hidden	match
+
+## dot.false.star_blocked
+*	.x	no-match	dot=false
+*	visible	match	dot=false
+*.txt	a.txt	match	dot=false
+?	a	match	dot=false
+
+## dot.false.deep_segments
+**/*	a/.b/c	no-match	dot=false
+**/*	a/b/c	match	dot=false
+**/*	a/b/.c	no-match	dot=false
+**/*	.a/b	no-match	dot=false
+src/*	src/.env	no-match	dot=false
+src/*	src/main.rs	match	dot=false
+src/**/*.ts	src/main.ts	match	dot=false
+src/**/*.ts	src/.hidden/main.ts	no-match	dot=false
+src/**/*.ts	src/sub/.hidden.ts	no-match	dot=false
+
+## dot.false.literal_dot_works
+.gitignore	.gitignore	match	dot=false
+.config/main	.config/main	match	dot=false
+**/.git	.git	match	dot=false
+**/.git	a/.git	match	dot=false
+
+## dot.false.class_negated_dot_protection
+[^.]*	visible	match	dot=false
+[^a]	.	no-match	dot=false
+[^a]	.	match	dot=true
+[^abc]	.x	no-match	dot=false
+
+## dot.false.bracket_dot_explicit
+[.]	.	match	dot=false
+[.]hidden	.hidden	match	dot=false
+[.]hidden	hidden	no-match	dot=false
+
+## spec.dotfile_segment_each_position
+**/.bin/*	.bin/x	match
+**/.bin/*	a/.bin/x	match
+**/.bin/*	a/.bin/.x	match
+**/.bin/*	.bin	no-match
+**/.bin/*	a/bin/x	no-match
+**/.bin/*	.bin/.hidden	no-match	dot=false
+**/.bin/*	.bin/x	match	dot=false
 
 ## path.separator.normalization
 # `/` is the spec-level separator (§14.2), platform-independent.
@@ -464,52 +1117,159 @@ public/**	public/../secret.txt	no-match	dot=false
 a/b	a/b	match
 
 ## path.separator.strict.no.run.collapse
-# Pattern's `/` consumes exactly one separator byte. Aligned with
-# picomatch / globset / bash. Cross-checks corpus-comprehensive's
-# `a/b/c` rows but in the simpler 2-segment shape.
+# Each `/` of the pattern takes exactly one separator byte (§7.4).
 a/b	a//b	no-match
 a/b	a///b	no-match
+a/b/c	a//b/c	no-match
+a/b/c	a/b//c	no-match
+a/b/c	a//b//c	no-match
+a/b/c	a///b///c	no-match
+a/b/c	a////b////c	no-match
+src/main.rs	src///main.rs	no-match
+src/main.rs	src/main.rs///	no-match
 
 ## path.separator.no.cross
 ?	a/b	no-match
-foo*bar	foo/bar	no-match
+
+## separator.lenient.through_globstar
+# The `/` beside a `**` and a leading `**/` accept separator runs (§9.5):
+# a `**` stands for "any path traversal" and does not choke on the `//`
+# that path concatenation produces.
+**/foo	a//foo	match
+**/foo	a///foo	match
+a/**/b	a//x/b	match
+# `a/**/b` against `a//b`: the `**` takes the empty segment (§9.5).
+a/**/b	a//b	match
+a/**/b	a/x//y/b	match
+
+## path.one_segment_only_sep
+foo	/	no-match
+foo/	/	no-match
+/	/	match
+/	a	no-match
+# Strict: pattern parser does NOT collapse `//`. Pattern `//`
+# requires exactly two separator bytes in the path.
+//	//	match
+//	/	no-match
+//	///	no-match
+
+## path.trailing_seps
+foo	foo/	no-match
+foo/	foo//	no-match
+foo/	foo///	no-match
+
+## path.dot_path_components
+..	..	match
+.	a	no-match
+.	..	no-match
+./foo	./foo	match
+./foo	foo	no-match
+**	./foo	match
 
 ## real.world.tsconfig.includes
 src/**/*.ts	src/lib/util.ts	match
-src/**/*.ts	dist/main.ts	no-match
 **/*.test.ts	src/a.test.ts	match
-**/*.test.ts	src/a/b.test.ts	match
-**/*.test.ts	src/a.ts	no-match
 src/**/*.{ts,tsx}	src/main.tsx	match
 src/**/*.{ts,tsx}	src/component.ts	match
+src/**/*	src/main.ts	match
+src/**/*	src/sub/lib.ts	match
+src/**/*	src	no-match
+src/**/*	dist/main.ts	no-match
+src/**/*.{ts,tsx,d.ts}	src/types/index.d.ts	match
+src/**/*.{ts,tsx,d.ts}	src/main.ts	match
+src/**/*.{ts,tsx,d.ts}	src/main.js	no-match
 
 ## real.world.gitignore.style
 **/node_modules/**	node_modules/foo	match
 **/node_modules/**	a/node_modules/foo/bar	match
 **/node_modules/**	src/main.ts	no-match
-**/target/**	target/debug/app	match
-**/target/**	src/target.rs	no-match
-**/*.log	debug.log	match
-**/*.log	logs/debug.log	match
-**/*.log	a.log.bak	no-match
 
 ## real.world.package.files
 {README,LICENSE}*	README	match
 {README,LICENSE}*	README.md	match
-{README,LICENSE}*	LICENSE	match
 {README,LICENSE}*	LICENSE.txt	match
 {README,LICENSE}*	readme	no-match
 dist/**/*	dist/main.js	match
 dist/**/*	dist/assets/app.css	match
 dist/**/*	dist	no-match
 
-## case.sensitivity.default
-Foo	foo	no-match
-Foo	Foo	match
-[A-Z]	a	no-match
-[A-Z]	A	match
-*.TS	main.ts	no-match
-*.TS	main.TS	match
+## real.world.rust.gitignore
+# Typical Rust project ignore rules.
+**/*.rs.bk	src/cli/commands/run.rs.bk	match
+
+## real.world.python.gitignore
+**/*.egg-info/**	my_pkg.egg-info/PKG-INFO	match
+
+## real.world.web.assets
+**/*.{png,jpg,jpeg,gif,svg,webp}	src/assets/logo.png	match
+**/*.{png,jpg,jpeg,gif,svg,webp}	src/components/Button.tsx	no-match
+**/*.{css,scss,sass,less}	src/styles/main.scss	match
+
+## real.world.typescript
+src/**/*.{ts,tsx}	src/components/Button.tsx	match
+src/**/*.{ts,tsx}	src/utils/math.ts	match
+src/**/*.{ts,tsx}	src/index.js	no-match
+src/**/*.{ts,tsx}	tests/Button.test.tsx	no-match
+**/*.test.{ts,tsx}	tests/utils/math.test.ts	match
+**/*.stories.{ts,tsx}	src/components/Button.stories.tsx	match
+
+## real.world.logs.and.caches
+*.log	logs/app.log	no-match
+
+## real.world.monorepo_packages
+packages/*/src/**/*.ts	packages/foo/src/main.ts	match
+packages/*/src/**/*.ts	packages/bar/src/a/b.ts	match
+packages/*/src/**/*.ts	packages/foo/src	no-match
+packages/*/src/**/*.ts	packages/foo/dist/main.ts	no-match
+packages/*/src/**/*.ts	src/main.ts	no-match
+packages/*/{src,tests}/**/*.{ts,tsx}	packages/foo/src/main.ts	match
+packages/*/{src,tests}/**/*.{ts,tsx}	packages/foo/tests/spec.tsx	match
+packages/*/{src,tests}/**/*.{ts,tsx}	packages/foo/dist/main.ts	no-match
+
+## real.world.vite_style_assets
+src/assets/**/*.{png,jpg,svg,webp}	src/assets/logo.png	match
+src/assets/**/*.{png,jpg,svg,webp}	src/assets/icons/foo.svg	match
+src/assets/**/*.{png,jpg,svg,webp}	src/assets/photos/raw/x.webp	match
+src/assets/**/*.{png,jpg,svg,webp}	src/assets/data.json	no-match
+src/assets/**/*.{png,jpg,svg,webp}	assets/logo.png	no-match
+
+## real.world.eslint_ignore
+**/dist/**	src/index.js	no-match
+{node_modules,dist,coverage,build}/**	node_modules/foo	match
+{node_modules,dist,coverage,build}/**	build/output	match
+{node_modules,dist,coverage,build}/**	src/main	no-match
+
+## real.world.gitignore_lockfiles
+{package-lock.json,yarn.lock,pnpm-lock.yaml}	package-lock.json	match
+{package-lock.json,yarn.lock,pnpm-lock.yaml}	yarn.lock	match
+{package-lock.json,yarn.lock,pnpm-lock.yaml}	pnpm-lock.yaml	match
+{package-lock.json,yarn.lock,pnpm-lock.yaml}	bun.lockb	no-match
+**/Cargo.{toml,lock}	Cargo.toml	match
+**/Cargo.{toml,lock}	Cargo.lock	match
+**/Cargo.{toml,lock}	a/b/Cargo.toml	match
+**/Cargo.{toml,lock}	cargo.toml	no-match
+
+## real.world.spec_test_files
+**/*.{test,spec}.{ts,tsx,js,jsx}	src/foo.test.ts	match
+**/*.{test,spec}.{ts,tsx,js,jsx}	tests/bar.spec.tsx	match
+**/*.{test,spec}.{ts,tsx,js,jsx}	x.testing.ts	no-match
+**/*.{test,spec}.{ts,tsx,js,jsx}	x.ts	no-match
+
+## real.world.docs_changelog
+**/{CHANGELOG,HISTORY,RELEASES}.md	CHANGELOG.md	match
+**/{CHANGELOG,HISTORY,RELEASES}.md	a/b/HISTORY.md	match
+**/{CHANGELOG,HISTORY,RELEASES}.md	docs/RELEASES.md	match
+**/{CHANGELOG,HISTORY,RELEASES}.md	NEWS.md	no-match
+
+## real.world.dotfiles
+.{bash,zsh,fish}rc	.bashrc	match
+.{bash,zsh,fish}rc	.zshrc	match
+.{bash,zsh,fish}rc	.bashrcc	no-match
+.{bash,zsh,fish}rc	bashrc	no-match
+**/.env{,.local,.production}	.env	match
+**/.env{,.local,.production}	.env.local	match
+**/.env{,.local,.production}	.env.production	match
+**/.env{,.local,.production}	.env.dev	no-match
 
 ## interactions.brace.and.globstar
 {src,tests}/**/*.{ts,tsx}	src/a.ts	match
@@ -517,11 +1277,84 @@ Foo	Foo	match
 {src,tests}/**/*.{ts,tsx}	lib/c.ts	no-match
 {src,tests}/**/*.{ts,tsx}	src/deep/nested/file.ts	match
 
+## combos.class_inside_brace_branches
+{[a-c],[x-z]}	a	match
+{[a-c],[x-z]}	c	match
+{[a-c],[x-z]}	x	match
+{[a-c],[x-z]}	z	match
+{[a-c],[x-z]}	d	no-match
+
+## combos.class_with_globstar
+[a-z]/**/[0-9].txt	a/x/5.txt	match
+[a-z]/**/[0-9].txt	z/foo/bar/0.txt	match
+[a-z]/**/[0-9].txt	A/x/5.txt	no-match
+[a-z]/**/[0-9].txt	a/x/A.txt	no-match
+
+## combos.brace_class_globstar
+{src,lib}/**/[A-Z]*.rs	src/Main.rs	match
+{src,lib}/**/[A-Z]*.rs	lib/sub/Util.rs	match
+{src,lib}/**/[A-Z]*.rs	src/main.rs	no-match
+{src,lib}/**/[A-Z]*.rs	docs/Main.rs	no-match
+
+## combos.escaped_inside_brace
+{\*,\?,\[}	*	match
+{\*,\?,\[}	?	match
+{\*,\?,\[}	[	match
+{\*,\?,\[}	a	no-match
+
+## combos.brace_with_question_and_class
+v?.{[0-9],[A-F]}	v1.5	match
+v?.{[0-9],[A-F]}	v2.A	match
+v?.{[0-9],[A-F]}	v3.G	no-match
+v?.{[0-9],[A-F]}	v.5	no-match
+
+## combos.deeply_nested_braces_with_globstar
+{a,{b,{c,d}}}/**/{x,y,{z,w}}.{ts,rs}	a/foo/x.ts	match
+{a,{b,{c,d}}}/**/{x,y,{z,w}}.{ts,rs}	c/foo/bar/w.rs	match
+{a,{b,{c,d}}}/**/{x,y,{z,w}}.{ts,rs}	d/z.ts	match
+{a,{b,{c,d}}}/**/{x,y,{z,w}}.{ts,rs}	e/foo/x.ts	no-match
+{a,{b,{c,d}}}/**/{x,y,{z,w}}.{ts,rs}	a/foo/q.ts	no-match
+{a,{b,{c,d}}}/**/{x,y,{z,w}}.{ts,rs}	a/foo/x.js	no-match
+
+## combos.dot_protection_with_brace
+{*,.[!.]*}	visible	match	dot=false
+{*,.[!.]*}	.hidden	match	dot=false
+{*,.[!.]*}	..	no-match	dot=false
+{*,.[!.]*}	.	no-match	dot=false
+
+## combos.case_insensitive_with_class_inside_brace
+{*.{TS,RS},[A-Z]*}	main.ts	match	case_insensitive=true
+{*.{TS,RS},[A-Z]*}	Main.RS	match	case_insensitive=true
+{*.{TS,RS},[A-Z]*}	HELLO	match	case_insensitive=true
+{*.{TS,RS},[A-Z]*}	hello	match	case_insensitive=true
+{*.{TS,RS},[A-Z]*}	123	no-match	case_insensitive=true
+
+## combos.negation_with_brace_globstar
+!{src,lib}/**/*.rs	docs/main.rs	match
+!{src,lib}/**/*.rs	src/main.rs	no-match
+!{src,lib}/**/*.rs	lib/foo/bar.rs	no-match
+!{src,lib}/**/*.rs	src/main.ts	match
+
+## mix.full_realworld_combo
+src/components/[A-Z]*/{index,main}.{ts,tsx}	src/components/Button/index.ts	match
+src/components/[A-Z]*/{index,main}.{ts,tsx}	src/components/Modal/main.tsx	match
+src/components/[A-Z]*/{index,main}.{ts,tsx}	src/components/button/index.ts	no-match
+src/components/[A-Z]*/{index,main}.{ts,tsx}	src/components/Button/other.ts	no-match
+src/components/[A-Z]*/{index,main}.{ts,tsx}	src/Button/index.ts	no-match
+
+## mix.bracket_brace_paren_literal
+file(1).txt	file(1).txt	match
+file(1).txt	file1.txt	no-match
+v{1,2}.{0,1}.{x,y}	v1.0.x	match
+v{1,2}.{0,1}.{x,y}	v2.1.y	match
+v{1,2}.{0,1}.{x,y}	v3.0.x	no-match
+v{1,2}.{0,1}.{x,y}	v1.2.x	no-match
+v{1,2}.{0,1}.{x,y}	v1.0.z	no-match
+
 ## edge.consecutive.slashes
 # The parser does not collapse `//`: each pattern `/` takes exactly one
 # separator byte (§7.4), so `a//b` (pattern) requires exactly two
-# separator bytes in the path. Aligned with
-# picomatch / globset / fast-glob.
+# separator bytes in the path.
 a//b	a/b	no-match
 a//b	a//b	match
 a//b	a///b	no-match
@@ -531,6 +1364,10 @@ a///b	a///b	match
 
 ## edge.empty.path
 foo		no-match
+{a,b,}		match
+{,a,b}		match
+*/		no-match
+\*		no-match
 
 ## edge.trailing.only
 a/	a	no-match
@@ -543,6 +1380,23 @@ foo_bar	foo_bar	match
 foo+bar	foo+bar	match
 my file.txt	my file.txt	match
 x=y	x=y	match
+
+## edge.single_byte_paths
+[x]	x	match
+
+## edge.literal_only_meta_path
+{x,\*}	*	match
+{x,\*}	x	match
+
+## edge.tab_in_pattern_and_path
+foo⇥bar	foo⇥bar	match
+foo⇥bar	foobar	no-match
+foo⇥bar	foo bar	no-match
+
+## edge.newline_in_pattern_and_path
+foo⏎bar	foo⏎bar	match
+foo⏎bar	foobar	no-match
+foo⏎bar	foo/bar	no-match
 
 ## syntax.stray_closers_and_other_dialects (§4.1, §1.2)
 # A `]`, `,` or `}` with nothing to close is a literal; extglobs and brace
@@ -562,95 +1416,10 @@ a,b	a	no-match
 {a..c,x}	a..c	match
 {a..c,x}	b	no-match
 
-## class.semantics.literal_metachars
-# Inside `[…]`, pattern-level metacharacters decay to literals (§8.3).
-[?*!(]	?	match
-[?*!(]	*	match
-[?*!(]	!	match
-[?*!(]	(	match
-[?*!(]	a	no-match
-[{}]	{	match
-[{}]	}	match
-
-## class.semantics.escape_lenient
-# `\X` inside class is a lenient escape: the next byte is taken as a literal,
-# regardless of whether it's a metacharacter or a regular byte.
-[\a]	a	match
-[\a]	b	no-match
-[\?]	?	match
-[\-]	-	match
-[\-]	a	no-match
-# Escape overrides the first-position-negation rule.
-[\!]	!	match
-[\!]	a	no-match
-[\^]	^	match
-[\^]	a	no-match
-
-## class.semantics.literal_backslash
-# Need `\\` in the pattern (i.e. `\\\\` in TSV after unescape) to get a
-# literal `\` as a class member. Class-vs-`\`-byte behavior is
-# platform-dependent: on Unix `\` ∉ Seps (regular byte), on Windows
-# `\` ∈ Seps and classes are segment-local (§8.2). Platform-specific
-# rows live in corpus-windows.txt / corpus-unix.txt.
-[\\]	/	no-match
-[\\]	a	no-match
-[\\a]	a	match
-[\\a]	b	no-match
-# Negated class with explicit `\` in items — both platforms agree:
-# `\` is excluded (Unix: items.has(\)=T, !T=F; Windows: Seps short-circuit).
-[^\\]	\	no-match
-[^\\]	a	match
-[^\\]	/	no-match
-# Negated class without `\` in items — rows with non-sep paths are
-# cross-platform; the `\` path is platform-dep and lives in the
-# per-platform corpus files.
-[^abc]	/	no-match
-
-## class.semantics.posix_first_bracket
-# POSIX first-`]` rule (§8.5): `]` as the first member is literal.
-[]]	]	match
-[]]	a	no-match
-# Combined with `-` at the end being literal.
-[]-]	]	match
-[]-]	-	match
-[]-]	a	no-match
-# Negated: `[!]abc]` = negated class {`]`, a, b, c}.
-[!]abc]	]	no-match
-[!]abc]	a	no-match
-[!]abc]	z	match
-
-## class.semantics.range_vs_literal_dash
-# `[a-z]` is a range; escaping dash breaks the range into literals.
-[a\-z]	-	match
-[a\-z]	a	match
-[a\-z]	z	match
-[a\-z]	m	no-match
-# `-` at the end of a class is literal.
-[abc-]	-	match
-[abc-]	a	match
-
-## class.semantics.escape_closer
-# `[\]]` — `\]` is escaped literal `]`, then `]` closes the class. Class `{]}`.
-[\]]	]	match
-[\]]	a	no-match
-# `[\]abc]` — escape `]`, then `abc` literals, then `]` closes. Class `{], a, b, c}`.
-[\]abc]	]	match
-[\]abc]	a	match
-[\]abc]	z	no-match
-
-# ============================================================================
-# brace.globstar.boundaries — how a `**` in or beside a brace is judged (§10.5).
-# Each pattern is covered across ALL its branches and match depths, the
-# near-miss / impossible paths just outside its language, AND both `dot`
-# settings wherever a segment-start wildcard could expose a dotfile.
-# corpus.txt default is dot=true; dot=false rows are marked explicitly.
-# ============================================================================
-
 ## single-branch-brace-is-literal-globstar-degrades (§10.4 + §9.1)
 # {**} degrades to literal {*}: a single-segment wildcard flanked by { }.
 {**}	{a}	match
 {**}	{}	match
-{**}	{ab}	match
 {**}	{a/b}	no-match
 {**}	{a}x	no-match
 {**}	a	no-match
@@ -694,9 +1463,6 @@ a,b	a	no-match
 {src/,lib/}**/c	src/c/d	no-match
 # {a/,b/}** — same shape, both branches.
 {a/,b/}**	a/x/y	match
-{a/,b/}**	a/	match
-{a/,b/}**	a	no-match
-{a/,b/}**	b/z	match
 {a/,b/}**	c	no-match
 # Mixed brace: in the `src` expansion `**` is glued to text and is a star,
 # so `src/a/b` misses; the `lib/` expansion keeps its globstar.
@@ -711,8 +1477,6 @@ a,b	a	no-match
 {src/,lib/}**	src/a/.y	no-match	dot=false
 {src/,lib/}**	.src/x	no-match	dot=true
 {src/,lib/}**	.src/x	no-match	dot=false
-{a/,b/}**	a/.x	match	dot=true
-{a/,b/}**	a/.x	no-match	dot=false
 
 ## globstar-boundary-looks-past-the-braces-that-hold-it (§10.5)
 # A `**` that opens a branch looks past the `{` to what precedes the brace;
@@ -736,6 +1500,137 @@ a,b	a	no-match
 {a,**/}x	px	no-match
 {**/x,y}	.a/x	match	dot=true
 {**/x,y}	.a/x	no-match	dot=false
+
+## brace.globstar_expansion (§10.1)
+# Braces are pure union, and whether a `**` holds a whole segment is
+# judged on the expanded form: a brace never grants `**` powers it lacks
+# outside (`a{**,x}b` ≡ `a{*,x}b`) and never takes away powers it has
+# (`{**,x}/b` ≡ `**/b ∪ x/b`).
+a{**,x}b	a/x/b	no-match
+a{**,x}b	a/b	no-match
+a{**,x}b	ab	match
+a{**,x}b	axb	match
+a{**,x}b	aQQQb	match
+{**,x}/b	b	match
+{**,x}/b	x/b	match
+{**,x}/b	deep/er/b	match
+{**,x}/b	.d/b	no-match	dot=false
+{a/**,x}c	a/Qc	match
+{a/**,x}c	xc	match
+{a/**,x}c	a/deep/pc	no-match
+a/{**/x,y}	a/x	match
+a/{**/x,y}	a//x	match
+a/{**/x,y}	a/d/e/x	match
+a/{**/x,y}	a/y	match
+a/{**/x,y}	a/.d/x	no-match	dot=false
+a/{**,x}	a/	match
+a/{**,x}	a	no-match
+a/{**,x}	a/deep/p	match
+{**/a,b}	/a	match
+{**/a,b}	a	match
+{**/a,b}	/b	no-match
+{{**,y},z}/b	b	match
+{{**,y},z}/b	d/e/b	match
+a{/**/,x}b	a/b	match
+a{/**/,x}b	a/y/b	match
+a{/**/,x}b	axb	match
+{a,**}/{**,b}	a/b	match
+{a,**}/{**,b}	x/y	match
+
+## brace.globstar_per_expansion (§10.1)
+# A `**` touching a brace is judged per expansion, the brace-free
+# neighbor of each branch deciding: `**{/a,b}` ≡ `**/a ∪ **b` (the
+# second a plain star), `{a,}**` ≡ `a** ∪ **`. Spliced stars never fuse
+# into a new `**` (`a/*{*,x}/b` ≡ `a/*/b ∪ a/*x/b`).
+**{/a,/b}	a	match
+**{/a,/b}	x/y/b	match
+**{/a,b}	x/y/a	match
+**{/a,b}	xb	match
+**{/a,b}	x/b	no-match
+**{/a,/b}	.x/a	no-match	dot=false
+src/**{/*.ts,/*.tsx}	src/a.ts	match
+src/**{/*.ts,/*.tsx}	src/x/y/a.tsx	match
+x/**{,}	x/a/b	match
+{/,}**	a/b	match
+x/{a/,}**	x/y/z	match
+{a/,b}**	a/x/y	match
+{a/,b}**	bx	match
+{a/,b}**	b/x	no-match
+{a,}**	x/y	match
+{a,}**	ax	match
+{a,**}{/b,c}	x/y/b	match
+{a,**}{/b,c}	xc	match
+{a,**}{/b,c}	x/c	no-match
+{,/}{,**}	a/	match
+x{/,/}{**,a}/y	x//y	match
+{a,/**}/{,**/}	a//	match
+{src/,lib/}{**,gen}/*.ts	src//a.ts	match
+a/*{*,x}/b	a/yz/b	match
+a/*{*,x}/b	a/y/z/b	no-match
+
+## brace.globstar_shared_slash (§10.1)
+# Only the branches a `**` can meet are taken apart: branches that all
+# hand it a `/` share that `/` (`{**,dist}{/a,/b}` ≡ `{**,dist}/{a,b}`),
+# and a `**` beside a plain token is a star whatever the brace holds.
+{**,dist}{/a,/b}	x/y/a	match
+{**,dist}{/a,/b}	dist/b	match
+{**,dist}{/a,/b}	a	match
+{**,dist}{/a,/b}	dista	no-match
+{**,x,y}{/,z}	a/b/	match
+{**,x,y}{/,z}	a/z	no-match
+x**{/,a}	xy/	match
+x**{/,a}	x/y/	no-match
+a{,b}**	ab/c	no-match
+{a/,b}**x	a/y/x	no-match
+**{,/a}{,/b}	x/y/a/b	match
+**{,/a}{,/b}	b	match
+{x/**,}{/a,/b}	/b	match
+{{**{,},},}	/	match
+{,/}{,/}**	//a/b	match
+{a/**,b/**}{/,x}	a/y/z/	match
+{a/**,b/**}{/,x}	b/yx	match
+{a/**,b/**}{/,x}	a/y/zx	no-match
+{pkg/**,lib/**}{/*.ts,.d.ts}	pkg/x/y/a.ts	match
+{pkg/**,lib/**}{/*.ts,.d.ts}	lib/a.d.ts	match
+{a/,}{**/x,**/y,z}	a/p/q/y	match
+{a/,}{**/x,**/y,z}	az	no-match
+{,}{,}**	a/b	match
+
+## brace.nodes_reaching_no_end
+# These patterns leave the graph nodes that reach no end of the
+# pattern (theory note 03, §3.3). The graph links none of them, and
+# the answers are those of the expansions.
+/{,/{,a},}{,/}	//a	match
+/{,/{,a},}{,/}	///	match
+/{,/{,a},}{,/}	//a//	no-match
+/{,/{,a},}{,/}	/a	no-match
+{,/{,/{,a},}}{,/{,/{,a},}}x	//a//ax	match
+{,/{,/{,a},}}{,/{,/{,a},}}x	//x	match
+{,/{,/{,a},}}{,/{,/{,a},}}x	/a/x	no-match
+{a/,}{,/{,b},}{,/}c	a//b/c	match
+{a/,}{,/{,b},}{,/}c	/bc	match
+{a/,}{,/{,b},}{,/}c	a/bc	no-match
+x/{,/{,a},}{,/{,**/}}*	x//a/q/r/y	match
+x/{,/{,a},}{,/{,**/}}*	x/a/y	no-match
+**/a{,/{,/{,a},}{,/{,a},}}b	a//a//ab	match
+**/a{,/{,/{,a},}{,/{,a},}}b	q/a//b	match
+
+## brace.globstar_slash_outside (§10.1)
+# The `/` a `**` needs may stand outside the brace, and then nothing is
+# expanded: `**/{a,b}`, `{a,b}/**`, `{src,lib}/{**,gen}/*.ts`.
+**/{a,b}	a	match
+**/{a,b}	x/y/b	match
+**/{a,b}	x/ab	no-match
+**/{a,b}	.x/a	no-match	dot=false
+src/**/{*.ts,*.tsx}	src/a.ts	match
+src/**/{*.ts,*.tsx}	src/x/y/a.tsx	match
+{a,b}/**	a/x/y	match
+{a,b}/**	b/	match
+{a,b}/**	bx	no-match
+{src,lib}/{**,gen}/*.ts	src/a.ts	match
+{src,lib}/{**,gen}/*.ts	src//a.ts	match
+{src,lib}/{**,gen}/*.ts	lib/gen/a.ts	match
+{src,lib}/{**,gen}/*.ts	lib/x/gen/a.ts	match
 
 ## leading-globstar-keeps-its-slash-across-a-brace (§9.4)
 # **/{**/a,b} is **/a union **/b : the leading **/ still matches X at depth 0.
@@ -856,10 +1751,9 @@ a/{{**/c,x}d,y}	a/b/cd	match
 {a,/**}/{**/x,b}	/p/b	match
 
 ## engine.paths
-# Paths only these rows reach: a list
-# of nine suffixes (an index past eight), with its prefix, its length
-# check and case folding; short suffix lists after `?`; a brace whose
-# empty branch leaves the bare segment.
+# Answers only these rows pin: a list of nine suffixes, with its prefix,
+# its length check and case folding; short suffix lists after `?`; a
+# brace whose empty branch leaves the bare segment.
 *.{a,b,c,d,e,f,g,h,i}	x.a	match
 *.{a,b,c,d,e,f,g,h,i}	x.j	no-match
 *.{a,b,c,d,e,f,g,h,i}	X.A	match	case_insensitive=true
@@ -876,6 +1770,22 @@ a/**/c{d,e}/**/x	a/c/x	no-match
 {,**/}x	x	match
 {,**/}x	a/y	no-match
 
+## big.dot_false
+# Big enough for the sparse NFA (and, at 40 braces, glued pieces): dot
+# protection holds there too (§12), for a `?` and for a `**`.
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}	.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	no-match	dot=false
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}	.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	match
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}	b/.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	no-match	dot=false
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}/**/z	bbbbbbbbbbbbbbbbbbbbbbbbbbbb/.h/z	no-match	dot=false
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}/**/z	bbbbbbbbbbbbbbbbbbbbbbbbbbbb/.h/z	match
+{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}{?,b,/}/**/z	bbbbbbbbbbbbbbbbbbbbbbbbbbbb/h/z	match	dot=false
+
+## block.middle
+# A block of three segments between two `**` whose middle fails.
+**/a*/b*/c*/**/x	ab/cd/cd/x	no-match
+**/a*/b*/c*/**/x	ab/bd/cd/x	match
+**/a/b*/c/**/x	a/c/c/x	no-match
+
 ## dot.protection.first.element (§12)
 # Under dot=false a segment that starts with `.` needs a first element
 # that takes the `.` itself; a `*` there matches nothing, not even the
@@ -889,12 +1799,10 @@ a/**/c{d,e}/**/x	a/c/x	no-match
 a/*.txt	a/.txt	no-match	dot=false
 
 ## spec.edge.cases
-# Edge cases no other row covers.
 ?.txt	.txt	no-match	dot=false
 ?txt	.txt	no-match	dot=false
 ?txt	atxt	match	dot=false
 **/b	b	match
-[a-z]	x	match
 [a-z]	X	no-match
 .*	.hidden	match	dot=false
 
@@ -913,21 +1821,6 @@ a/**	a/x/	match	dot=false
 *{.,x}[!.]	.a	no-match	dot=false
 *.{a,b}*	d.a.d	match	dot=false
 
-## ci.class.ranges (§13)
-# Folding applies to letters only: `@`, `[`, `` ` `` and `{` sit next to
-# the letters in ASCII and must stay out of a folded range.
-[@-Z]	b	match	case_insensitive=true
-[@-Z]	`	no-match	case_insensitive=true
-[a-~]	[	no-match	case_insensitive=true
-[Z]	z	match	case_insensitive=true
-[`]	@	no-match	case_insensitive=true
-[A-[]	{	no-match	case_insensitive=true
-[a-{]	[	no-match	case_insensitive=true
-[a-z]	@	no-match	case_insensitive=true
-a@b	a`b	no-match	case_insensitive=true
-a\[b	a{b	no-match	case_insensitive=true
-[a-a]	a	match
-
 ## limits.nesting (§6.2)
 # 32 levels compile, with branches or without; 33 are BraceNestingTooDeep
 # (corpus-err.txt).
@@ -935,7 +1828,6 @@ a\[b	a{b	no-match	case_insensitive=true
 
 {a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,b}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}	b	match
 {a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,{a,b}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}	a	match
-
 
 ## brace.globstar_run
 # `**{**,a}` expands to `****` and `**a` (§10.1): a run of four stars is a

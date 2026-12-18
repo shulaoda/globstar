@@ -43,7 +43,7 @@ a*b	a\b	match
 # On Unix `\` is an ordinary filename byte; the escape matches it.
 a\\b	a\b	match
 a\\b	a/b	no-match
-# fast-glob's metachar row, leading with an escaped backslash. The path's
-# `\` is a separator on Windows, so the row is per platform — see
+# Every metacharacter escaped, led by an escaped backslash. The path's
+# `\` is a separator on Windows, so the row is per platform: see
 # corpus-windows.txt.
 \\/$^+.()=!|,.*	\/$^+.()=!|,.*	match

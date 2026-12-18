@@ -37,12 +37,10 @@ const FIXTURES_DIR = resolve(ROOT, "fixtures");
 // The ecosystem corpus was recorded on POSIX, so Windows skips it.
 const SINGLE_FILES = [
   "corpus/corpus.txt",
-  "corpus/corpus-realworld.txt",
   "corpus/corpus-utf8.txt",
   "corpus/corpus-absolute.txt",
   "corpus/corpus-case.txt",
   "corpus/corpus-class.txt",
-  "corpus/corpus-comprehensive.txt",
   "corpus/corpus-err.txt",
   process.platform === "win32" ? "corpus/corpus-windows.txt" : "corpus/corpus-unix.txt",
   ...(process.platform === "win32"

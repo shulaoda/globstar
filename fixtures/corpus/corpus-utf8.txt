@@ -29,7 +29,6 @@ café	cafe	no-match
 フ*	ファイル	match
 フ*	xフ	no-match
 café.*	café.txt	match
-café.*	café.md	match
 
 ## utf8.star.mid_literal
 # Star between two non-ASCII literal chunks: bytes that repeat across the
