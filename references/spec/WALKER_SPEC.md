@@ -304,6 +304,8 @@ A link that is read through is typed by `stat`, with three outcomes:
 
 On Windows, a target whose name cannot exist (ERROR_INVALID_NAME, ERROR_BAD_PATHNAME) counts as ENOENT.
 
+A path that runs through more links than the system resolves (32 on macOS, 40 on Linux) fails with ELOOP as well, so a chain of links read through ends there. With fifty directories in a ring, each holding `f` and a link to the next, `d0/**/f` returns 33 files.
+
 A link that could neither be returned nor lead to a file is skipped without a `stat`. Its target is never looked at, so it raises no error. This is a link that the walk would not return as a file, since `positive` does not match its relative path or `ignore` does, and would not enter as a directory either:
 
 - nothing can match below it: `may_match_below` of `positive.match_dir` is false there (GLOB_SPEC §15);
@@ -327,7 +329,7 @@ The identity of a target:
 
 Returned paths keep the link's own path. A real path is never put into the output.
 
-*Remark.* The cycle rule bounds each route down, not the walk. A directory that links reach by several routes is read once per route, and each route yields paths of its own, so links that lead the same way more than once multiply the work. Fifteen directories, each but the last holding two links to the next, give `**/f` 32,767 paths from the first. One link is enough: twelve nested directories, each holding a link `up` to `..`, take 242,773 directory reads, and each level more multiplies them by about 2.6. A tree that others control is walked with `followSymlinks: false`, under which only the links on named paths are entered and none below them, so the work is bounded by the tree and the patterns. Such a link can still lead out of `cwd`.
+*Remark.* The cycle rule bounds each route down, not the walk. A directory that links reach by several routes is read once per route, and each route yields paths of its own, so links that lead the same way more than once multiply the work. Fifteen directories, each but the last holding two links to the next, give `**/f` 32,767 paths from the first. One link is enough: twelve nested directories, each holding a link `up` to `..`, take 242,773 directory reads, and each level more multiplies them by about 2.6. Directories that link to each other, as packages in a workspace may, grow faster: six side by side, each holding a link to each of the others, give `**/f` 9,786 paths, and seven give 82,201. A tree that others control is walked with `followSymlinks: false`, under which only the links on named paths are entered and none below them, so the work is bounded by the tree and the patterns. Such a link can still lead out of `cwd`.
 
 ## 6. Traversal
 

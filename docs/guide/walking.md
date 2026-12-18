@@ -158,7 +158,7 @@ A pattern that starts with `**` or a wildcard starts at the top. `**/*.ts` reads
 **Links.** Symbolic links are followed by default:
 
 - A link to a file is returned like the file. A link to a folder is read like the folder.
-- A link that points to nothing is skipped, whether its target is gone or the links go round in a circle.
+- A link that points to nothing is skipped, whether its target is gone or the links go round in a circle. So is a link the system will not follow because the path already runs through too many links (32 on macOS, 40 on Linux).
 - A link back to a folder above it is not followed again, so a loop ends. A folder that several links lead to is read once for each link, so many such links can make a walk slow.
 - A link whose target cannot be checked, such as one into a folder you may not open, is an `Io` error if it could be returned or lead to a match.
 

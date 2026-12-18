@@ -253,7 +253,7 @@ The theorem is the sum of the lemmas below, one per layer of §2.
 
 A call keeps the NFA's sets, the in-segment NFA's and the glue NFA's sets, and the index's picks, each chain once or a few times (§5): `O(W)`. The static prefixes are those of Lemma 2. ∎
 
-The bound is the one a simulation without backtracking cannot avoid, and the one RE2 and Rust's `regex` state. Its constant is the size of the pattern: a 4 KiB path against `{**,a}/` repeated to 57 KiB takes 0.66 s per call (Rust), and sixteen 255-byte segments against `{a*,b*}` repeated to 57 KiB 0.55 ms.
+The bound is the one a simulation without backtracking cannot avoid, and the one RE2 and Rust's `regex` state. Its constant is the size of the pattern. A 4 KiB path takes 0.66 s per call (Rust) against `{**,a}/` repeated to 57 KiB, and 1.1 s, the most measured, against `k/`, then `{x/,y*,}` repeated to 64 KiB, then `{,/*}`; sixteen 255-byte segments against `{a*,b*}` repeated to 57 KiB take 0.55 ms.
 
 ### 11.4 What the bounds assume
 
