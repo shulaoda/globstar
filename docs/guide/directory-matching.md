@@ -69,7 +69,7 @@ For a folder `d`, `matchDir` answers three questions:
 
 | Fact              | Question                          | How sure                                           |
 | ----------------- | --------------------------------- | -------------------------------------------------- |
-| `matches`         | Does the path `d` itself match?   | exact                                              |
+| `matches`         | Does the folder `d` itself match? | exact                                              |
 | `mayMatchBelow`   | Can some path inside `d` match?   | `false` is certain, but `true` means "perhaps"     |
 | `matchesAllBelow` | Does every path inside `d` match? | `true` is certain, but `false` means "perhaps not" |
 
@@ -81,8 +81,8 @@ For a folder `d`, `matchDir` answers three questions:
 | `Match`              |    ✓    |        ✗        |         ✗         | `src` and the folder `src`            |
 | `Descend`            |    ✗    |        ✓        |         ✗         | `src/**/*.ts` and the folder `src`    |
 | `DescendAndMatch`    |    ✓    |        ✓        |         ✗         | `src{,/**/*.ts}` and the folder `src` |
-| `DescendAll`         |    ✗    |        ✓        |         ✓         | `dist/**` and the folder `dist`       |
-| `DescendAllAndMatch` |    ✓    |        ✓        |         ✓         | `**` and the folder `a`               |
+| `DescendAll`         |    ✗    |        ✓        |         ✓         | `dist/**/*` and the folder `dist`     |
+| `DescendAllAndMatch` |    ✓    |        ✓        |         ✓         | `dist/**` and the folder `dist`       |
 
 The result has a method for each fact:
 
@@ -108,6 +108,22 @@ assert!(!d.matches_all_below());
 
 :::
 
+## When a folder matches
+
+A folder matches when its path does: the folder `src` matches the pattern `src`. It also matches when the pattern ends at the folder, with a `/` or with a `**` that stands for no names at all:
+
+| Pattern    | The folder `src` | Why                                              |
+| ---------- | ---------------- | ------------------------------------------------ |
+| `src`      | matches          | the path `src` matches                           |
+| `src/`     | matches          | the pattern ends at the folder with `/`          |
+| `src/**`   | matches          | `**` can stand for no names, which leaves `src/` |
+| `src/*`    | no match         | `*` names something inside `src`                 |
+| `src/**/*` | no match         | the last `*` names something inside `src`        |
+
+A pattern with braces counts each choice: `src/{,a}` matches the folder `src`, since one choice gives `src/`.
+
+This is a question about the folder, not about the text `src/`. `compileMatcher("src/*").match("src/")` is true, since `*` may match an empty name, but `matchDir("src")` says the folder does not match.
+
 ## Patterns that pick files
 
 When a pattern picks the files you want, use `mayMatchBelow`. Go into a folder while it is true, and skip the folder when it is false.
@@ -122,11 +138,11 @@ When a pattern picks the files you want, use `mayMatchBelow`. Go into a folder w
 
 When a pattern names files to leave out, use `matchesAllBelow`. Skip a folder whole when it is true, since everything inside is left out. Otherwise go in and test the files.
 
-| Pattern              | Folder         | Verdict           | What to do                            |
-| -------------------- | -------------- | ----------------- | ------------------------------------- |
-| `**/node_modules/**` | `node_modules` | `DescendAll`      | skip it                               |
-| `**/node_modules/**` | `src`          | `Descend`         | go in                                 |
-| `**/*.log`           | `app.log`      | `DescendAndMatch` | go in, only the folder's name matches |
+| Pattern              | Folder         | Verdict              | What to do                            |
+| -------------------- | -------------- | -------------------- | ------------------------------------- |
+| `**/node_modules/**` | `node_modules` | `DescendAllAndMatch` | skip it                               |
+| `**/node_modules/**` | `src`          | `Descend`            | go in                                 |
+| `**/*.log`           | `app.log`      | `DescendAndMatch`    | go in, only the folder's name matches |
 
 ```js
 const exclude = compileMatcher(["**/node_modules/**", "**/*.log"]);
@@ -153,17 +169,21 @@ So compile the patterns that leave files out with `dot: true`. The globstar walk
 
 ### Patterns that end in `/`
 
-A pattern that ends in `/`, like `node_modules/`, only matches a path that ends in `/` too. So `matchDir("node_modules")` gives `Pruned`. To leave out everything inside, write `node_modules/**`, which is how the globstar walkers read `node_modules/`.
+A pattern that ends in `/`, like `node_modules/`, matches the folder and nothing inside it. So `matchDir("node_modules")` gives `Match`, and `matchesAllBelow` is false. To leave out everything inside, write `node_modules/**`, which is how the globstar walkers read `node_modules/`.
 
 ### Patterns that start with `!`
 
-A `!` pattern matches what its body does not, so its verdict always says to go in. When nothing inside a folder can match the body, everything inside matches the `!` pattern, and the verdict is `DescendAll` or `DescendAllAndMatch`.
+A `!` pattern matches what its body does not, the folder itself included. Its verdict always says to go in. When nothing inside a folder can match the body, everything inside matches the `!` pattern, and the verdict is `DescendAll` or `DescendAllAndMatch`.
 
 | Pattern    | Folder | Verdict              |
 | ---------- | ------ | -------------------- |
 | `!**/*.ts` | `src`  | `DescendAndMatch`    |
 | `!dist/**` | `src`  | `DescendAllAndMatch` |
+| `!dist/**` | `dist` | `Descend`            |
+| `!dist/`   | `dist` | `DescendAll`         |
+
+`dist/**` matches the folder `dist`, so `!dist/**` does not. `dist/` matches the folder and nothing inside it, so everything inside matches `!dist/`.
 
 ### Writing the folder path
 
-Pass a folder path without a trailing `/`, as a directory listing gives it. Ask `matchDir("src")`, not `matchDir("src/")`, and use `""` for the top folder of a walk.
+A trailing `/` makes no difference: `src`, `src/` and `src//` ask about the same folder, and on Windows so do `src\` and `src/\`. Use `""` for the top folder of a walk.

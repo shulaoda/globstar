@@ -89,15 +89,16 @@ The walkers do exactly this, and one thing more: a folder that `exclude` matches
 
 `matchDir` and `staticPrefixes` work on the whole list, not pattern by pattern.
 
+- A folder **matches** when any pattern matches it.
 - A folder **may hold matches** when any pattern may match something inside it.
 - A folder is **covered** when every path inside it matches, by one pattern or several. globstar may miss a cover, but it never reports a wrong one.
 
-| Patterns            | Folder | Verdict      | Why                                       |
-| ------------------- | ------ | ------------ | ----------------------------------------- |
-| `src/**` `tests/**` | `lib`  | `Pruned`     | no pattern matches anything in `lib`      |
-| `src/**` `tests/**` | `src`  | `DescendAll` | `src/**` matches everything in `src`      |
-| `a/*`               | `a`    | `Descend`    | only the names right inside `a` match     |
-| `a/*` `a/*/**`      | `a`    | `DescendAll` | together they match everything inside `a` |
+| Patterns            | Folder | Verdict              | Why                                         |
+| ------------------- | ------ | -------------------- | ------------------------------------------- |
+| `src/**` `tests/**` | `lib`  | `Pruned`             | no pattern matches anything in `lib`        |
+| `src/**` `tests/**` | `src`  | `DescendAllAndMatch` | `src/**` matches `src` and everything in it |
+| `a/*`               | `a`    | `Descend`            | only the names right inside `a` match       |
+| `a/*` `a/*/**`      | `a`    | `DescendAll`         | together they match everything inside `a`   |
 
 `staticPrefixes()` gives the fixed start of each pattern, so a walk can begin there:
 

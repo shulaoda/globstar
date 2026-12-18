@@ -60,11 +60,11 @@ interface Matcher {
 }
 ```
 
-| Method             | Returns                                                                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `match(path)`      | Whether the whole path matches. The same test `globstar()` returns.                                                                                           |
-| `matchDir(path)`   | What the patterns mean for a folder, as a [`DirMatch`](#dirmatch). The path has no trailing `/`. See [Directory matching](../../guide/directory-matching.md). |
-| `staticPrefixes()` | The fixed start of each pattern, where a walk can begin. `""` is the top folder.                                                                              |
+| Method             | Returns                                                                                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `match(path)`      | Whether the whole path matches. The same test `globstar()` returns.                                                                                                    |
+| `matchDir(path)`   | What the patterns mean for a folder, as a [`DirMatch`](#dirmatch). A trailing `/` in the path is ignored. See [Directory matching](../../guide/directory-matching.md). |
+| `staticPrefixes()` | The fixed start of each pattern, where a walk can begin. `""` is the top folder.                                                                                       |
 
 It throws as `globstar()` does, and `match` and `matchDir` throw a `TypeError` when the path is not a string.
 
@@ -163,7 +163,7 @@ class DirMatch {
 
 | Method              | What it says                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `matches()`         | The folder's own path matches.                                                                                |
+| `matches()`         | The folder matches: its path does, or a pattern ends at it with `/` or `**`.                                  |
 | `mayMatchBelow()`   | Something inside may match. `false` is certain.                                                               |
 | `matchesAllBelow()` | Everything inside matches. `true` is certain. With `dot: false` it is never `true` for a pattern without `!`. |
 
@@ -182,7 +182,7 @@ A `DirMatch` comes from `matchDir` only. Compare two by their `kind`.
 const exclude = compileMatcher(["**/node_modules/**", "**/*.log"]);
 const d = exclude.matchDir("node_modules");
 d.matchesAllBelow(); // true: skip it
-d.kind; // "DescendAll"
+d.kind; // "DescendAllAndMatch"
 ```
 
 ## `GlobError`

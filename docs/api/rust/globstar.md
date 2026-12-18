@@ -43,13 +43,13 @@ impl Glob {
 }
 ```
 
-| Method                | What it does                                                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `new`, `new_with`     | Compile one pattern.                                                                                                                                          |
-| `union`, `union_with` | Compile a list: a path matches when any pattern does. See [Several patterns](../../guide/multi-pattern.md).                                                   |
-| `is_match`            | Whether the whole path matches.                                                                                                                               |
-| `match_dir`           | What the patterns mean for a folder, as a [`DirMatch`](#dirmatch). The path has no trailing `/`. See [Directory matching](../../guide/directory-matching.md). |
-| `static_prefixes`     | The fixed start of each pattern, where a walk can begin. An empty one is the top folder.                                                                      |
+| Method                | What it does                                                                                                                                                           |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new`, `new_with`     | Compile one pattern.                                                                                                                                                   |
+| `union`, `union_with` | Compile a list: a path matches when any pattern does. See [Several patterns](../../guide/multi-pattern.md).                                                            |
+| `is_match`            | Whether the whole path matches.                                                                                                                                        |
+| `match_dir`           | What the patterns mean for a folder, as a [`DirMatch`](#dirmatch). A trailing `/` in the path is ignored. See [Directory matching](../../guide/directory-matching.md). |
+| `static_prefixes`     | The fixed start of each pattern, where a walk can begin. An empty one is the top folder.                                                                               |
 
 - Paths are bytes, so names that are not valid UTF-8 work. From a `Path`, use `path.as_os_str().as_encoded_bytes()`.
 - `Glob` is `Debug`, `Clone`, `Send` and `Sync`: compile once and share it between threads.
@@ -178,7 +178,7 @@ impl DirMatch {
 
 | Method                | What it says                                                                                                  |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `matches()`           | The folder's own path matches.                                                                                |
+| `matches()`           | The folder matches: its path does, or a pattern ends at it with `/` or `**`.                                  |
 | `may_match_below()`   | Something inside may match. `false` is certain.                                                               |
 | `matches_all_below()` | Everything inside matches. `true` is certain. With `dot: false` it is never `true` for a pattern without `!`. |
 
