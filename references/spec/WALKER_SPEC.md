@@ -327,7 +327,7 @@ The identity of a target:
 
 Returned paths keep the link's own path. A real path is never put into the output.
 
-*Remark.* The cycle rule bounds each route down, not the walk. A directory that links reach by several routes is read once per route, and each route yields paths of its own, so links that lead the same way more than once multiply the work. Fifteen directories, each but the last holding two links to the next, give `**/f` 32,767 paths from the first. A tree that others control is walked with `followSymlinks: false`, under which only the links on named paths are entered and none below them, so the work is bounded by the tree and the patterns. Such a link can still lead out of `cwd`.
+*Remark.* The cycle rule bounds each route down, not the walk. A directory that links reach by several routes is read once per route, and each route yields paths of its own, so links that lead the same way more than once multiply the work. Fifteen directories, each but the last holding two links to the next, give `**/f` 32,767 paths from the first. One link is enough: twelve nested directories, each holding a link `up` to `..`, take 242,773 directory reads, and each level more multiplies them by about 2.6. A tree that others control is walked with `followSymlinks: false`, under which only the links on named paths are entered and none below them, so the work is bounded by the tree and the patterns. Such a link can still lead out of `cwd`.
 
 ## 6. Traversal
 

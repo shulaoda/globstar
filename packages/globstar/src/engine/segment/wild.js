@@ -80,7 +80,7 @@ export function compileWild(nodes, dot, ci, pools) {
     minLen: prefix.length + anychars,
     variable: hasStar,
     dotProtect: !dot && prefix.length === 0 && (hasStar || anychars > 0),
-    anySeg: prefix.length === 0 && hasStar && anychars <= 1 && suffixes.some((s) => s.length === 0),
+    anySeg: prefix.length === 0 && hasStar && suffixes.some((s) => s.length === 0),
   };
   if (suffixes.length === 1) {
     fields.suffixStr = suffixes[0];

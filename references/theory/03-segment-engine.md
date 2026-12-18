@@ -258,7 +258,9 @@ The bound is the one a simulation without backtracking cannot avoid, and the one
 
 The bounds count each hash-table operation as `O(1)`. Three kinds of table hash the keys a pattern decides with a hash an adversary can compute: the graph walk's node and group tables (FNV, `graph.rs`), the chain index (a multiplicative hash of a segment's outer bytes or its polynomial hash, `chain.rs`), and in JS the maps keyed by small integers. Keys chosen to collide make one operation cost up to the table's size, and compilation `O(W²)` at worst. A call's probes of the index stay within Theorem 2, since a probe reads at most the `O(W)` entries. Factoring (Lemma 1) and the static prefixes (Lemma 2) use no hash for their bounds.
 
-`tools/memory-check/tests/scaling.rs` checks the theorems on 26 shapes: four times the pattern costs at most five times the memory and eight times the time, four times the path at most eight times the time.
+The bounds also count the room as `O(W)`, and its floor of 64 KiB (§9) is a constant they hide: a pattern that weighs less than 16 KiB may expand as far as the floor allows. `k/`, then `{x/,y*,}` 32 times, then `{,/*}`, 263 bytes, keeps 577 KB, and a call on a 66-byte path takes 2.6 million instructions; at 519 bytes it keeps 599 KB. Past the floor the cost grows with the pattern again.
+
+`tools/memory-check/tests/scaling.rs` checks the theorems on 26 shapes: four times the pattern, from about 16 KiB to 64 KiB and so above the floor, costs at most five times the memory and eight times the time, and four times the path at most eight times the time.
 
 ## 12. Execution in JS
 

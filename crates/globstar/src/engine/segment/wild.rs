@@ -117,8 +117,7 @@ pub(super) fn compile_wild(nodes: &[&Node], dot: bool, ci: bool, pool: &mut usiz
         return Pieces::wild(nodes, dot, ci).unwrap_or_else(|| SegNfa::wild(nodes, dot, ci));
     };
     let dot_protect = !dot && prefix.is_empty() && (has_star || anychars > 0);
-    let any_seg =
-        prefix.is_empty() && has_star && anychars <= 1 && suffixes.iter().any(|s| s.is_empty());
+    let any_seg = prefix.is_empty() && has_star && suffixes.iter().any(|s| s.is_empty());
     let mut min_len = prefix.len() as u32 + anychars;
     let kind = if suffixes.len() == 1 {
         let suffix = suffixes.pop().unwrap();

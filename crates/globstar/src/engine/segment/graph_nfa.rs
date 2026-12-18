@@ -175,13 +175,13 @@ fn sparse_nfa(
         quiet[i] = succ_of(elems, edges, i)
             .any(|t| t == ACCEPT || elems[t as usize].nullable() && quiet[t as usize]);
         let e = &elems[i];
-        if let Elem::Piece(entry) = e {
+        if let Elem::Piece(_) = e {
             let glue = glue.as_deref().expect("pieces have a glue NFA");
             let (good, empty) = glue_sets.get_or_insert_with(|| (glue.set(), glue.set()));
-            if glue.reach(i, next > 0, false, good) && *entry != INNER {
+            if glue.reach(i, next > 0, false, good) {
                 level[i] = 3;
             }
-            if glue.reach(i, quiet[i], true, empty) && *entry != INNER {
+            if glue.reach(i, quiet[i], true, empty) {
                 names.set(i);
             }
         } else {

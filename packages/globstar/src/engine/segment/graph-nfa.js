@@ -102,8 +102,8 @@ function sparseNfa(graph, ci) {
     if (e.kind === EL_PIECE) {
       good ??= new Uint8Array(glue.kinds.length);
       empty ??= new Uint8Array(glue.kinds.length);
-      if (glue.reach(i, next > 0, false, good) && e.entry !== INNER) level[i] = 3;
-      if (glue.reach(i, quiet[i] === 1, true, empty) && e.entry !== INNER) names[i] = 1;
+      if (glue.reach(i, next > 0, false, good)) level[i] = 3;
+      if (glue.reach(i, quiet[i] === 1, true, empty)) names[i] = 1;
     } else {
       if (elemNamesDir(e) && quiet[i] === 1) names[i] = 1;
       if (e.kind === EL_JOIN) level[i] = next;

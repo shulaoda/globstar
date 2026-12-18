@@ -352,7 +352,7 @@ function compileUnion(patterns, opts) {
     );
   } catch (e) {
     if (!(e instanceof GlobError)) throw e;
-    const { raw, body } = patterns[e.index ?? 0];
+    const { raw, body } = patterns[e.index];
     let reason = e.message.replace(/^pattern \d+: /, "");
     if (raw !== body) reason += ` (read as '${body}')`;
     throw new WalkError("InvalidPattern", { pattern: raw, reason, cause: e });
