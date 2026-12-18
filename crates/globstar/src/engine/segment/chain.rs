@@ -534,13 +534,9 @@ impl SegmentMatcher {
         let exact = self.tail_and_globstar(elems, g, dir, mid_start);
         let globstar_alive = self.absorbs(kind, dir, mid_start, dir.len() + 1, None);
         let matches = exact
-            || match tail_len {
-                0 => globstar_alive,
-                _ => {
-                    elems.at(n - 1).names_dir()
-                        && self.tail_and_globstar(&&elems[..n - 1], g, dir, mid_start)
-                }
-            };
+            || tail_len > 0
+                && elems.at(n - 1).names_dir()
+                && self.tail_and_globstar(&&elems[..n - 1], g, dir, mid_start);
         let mut prefix = globstar_alive && open(g + 1);
         let mut all = self.dot && globstar_alive && tail_any;
         if (!prefix || all) && tail_len > 1 {

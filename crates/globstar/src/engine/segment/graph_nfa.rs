@@ -440,11 +440,11 @@ impl SparseNfa {
         next.clear();
         let absorb_ok = m.dot || seg.first() != Some(&b'.');
         let mut entries = None;
+        // A literal successor is found by the sorted lookup below.
         let mut consumes = |s: u32| match &m.elems[s as usize] {
-            Elem::Lit(lit) => m.lit_eq(lit, seg),
             Elem::Wild(w) => m.wild_consumes(w, seg),
             Elem::G0 | Elem::G1 => absorb_ok,
-            Elem::Join => false,
+            Elem::Lit(_) | Elem::Join => false,
             Elem::Piece(entry) => {
                 entries
                     .get_or_insert_with(|| self.glue().set())

@@ -3,9 +3,10 @@ const DECODER = new TextDecoder();
 
 const CHUNK = 4096;
 
-export function utf8Length(str, s = 0, t = str.length) {
-  let n = t - s;
-  for (let i = s; i < t; i++) {
+export function utf8Length(str) {
+  const t = str.length;
+  let n = t;
+  for (let i = 0; i < t; i++) {
     const c = str.charCodeAt(i);
     if (c < 0x80) continue;
     if (c < 0x800) n += 1;

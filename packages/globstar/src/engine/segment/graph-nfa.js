@@ -351,12 +351,10 @@ function stepSparse(m, nfa, active, next, str, s0, e0) {
       const e = m.elems[s];
       let consumes = false;
       switch (e.kind) {
-        case EL_LIT:
-          consumes = litEq(e.litStr, str, s0, e0, ci);
-          break;
         case EL_WILD:
           consumes = wildConsumes(m, e.wild, str, s0, e0);
           break;
+        case EL_LIT:
         case EL_JOIN:
           break;
         case EL_PIECE:

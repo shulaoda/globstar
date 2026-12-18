@@ -163,7 +163,7 @@ export function chainMatches(m, chain, str) {
 }
 
 export function hasLiteral(m, literals, str) {
-  const plain = !m.ci && !IS_WINDOWS_SEP;
+  const plain = m.plain;
   let lo = 0;
   let hi = literals.length;
   while (lo < hi) {
@@ -348,10 +348,9 @@ export function chainDir(m, str) {
   const globstarAlive = absorbs(m, kind, str, midStart, str.length + 1);
   const matched =
     tailAndGlobstar(m, ids, g, n, str, midStart) ||
-    (tailLen === 0
-      ? globstarAlive
-      : elemNamesDir(elemAt(elems, ids, n - 1)) &&
-        tailAndGlobstar(m, ids, g, n - 1, str, midStart));
+    (tailLen > 0 &&
+      elemNamesDir(elemAt(elems, ids, n - 1)) &&
+      tailAndGlobstar(m, ids, g, n - 1, str, midStart));
   let mayBelow = globstarAlive && g + 1 >= openFrom;
   let all = m.dot && globstarAlive && tailAny;
   if ((!mayBelow || all) && tailLen > 1) {

@@ -45,7 +45,6 @@ export function makeWild(kind, fields) {
     minLen: fields.minLen ?? 0,
     variable: fields.variable ?? true,
     dotProtect: fields.dotProtect ?? false,
-    anychars: fields.anychars ?? 0,
     matcher: fields.matcher ?? null,
     anySeg: fields.anySeg ?? false,
   };
@@ -53,8 +52,7 @@ export function makeWild(kind, fields) {
 
 export function wildNamesDir(w) {
   if (w.kind === WK_GENERIC) return w.matcher.namesDir;
-  const plain = !w.variable && w.minLen === 0;
-  return w.kind === WK_AFFIX ? plain : w.kind === WK_SUFFIXES && plain && w.suffixEmpty;
+  return w.kind === WK_SUFFIXES && !w.variable && w.minLen === 0 && w.suffixEmpty;
 }
 
 export function compileWild(nodes, dot, ci, pools) {
@@ -82,7 +80,6 @@ export function compileWild(nodes, dot, ci, pools) {
     minLen: prefix.length + anychars,
     variable: hasStar,
     dotProtect: !dot && prefix.length === 0 && (hasStar || anychars > 0),
-    anychars,
     anySeg: prefix.length === 0 && hasStar && anychars <= 1 && suffixes.some((s) => s.length === 0),
   };
   if (suffixes.length === 1) {

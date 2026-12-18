@@ -216,12 +216,10 @@ impl Wild {
     /// name, so as the last element it names the directory before it
     /// (GLOB_SPEC §15.2).
     pub(super) fn names_dir(&self) -> bool {
-        let plain = !self.variable && self.min_len == 0;
         match &self.kind {
-            WildKind::Affix(_) => plain,
-            WildKind::Suffixes(set) => plain && set.has_empty(),
-            WildKind::Pieces(_) => false,
+            WildKind::Suffixes(set) => !self.variable && self.min_len == 0 && set.has_empty(),
             WildKind::Generic(nfa) => nfa.names_dir(),
+            WildKind::Affix(_) | WildKind::Pieces(_) => false,
         }
     }
 }

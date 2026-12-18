@@ -48,14 +48,9 @@ export const elemNullable = (e) => e.kind === EL_G0 || e.kind === EL_JOIN;
 
 export const elemSatisfiable = (e) =>
   e.kind === EL_WILD ? e.wild.minLen !== NEVER_LEN : e.kind !== EL_JOIN && e.kind !== EL_PIECE;
-export const elemAnySeg = (e) =>
-  e.kind === EL_WILD ? e.wild.anySeg : e.kind === EL_G0 || e.kind === EL_G1;
+export const elemAnySeg = (e) => (e.kind === EL_WILD ? e.wild.anySeg : isGlobstar(e));
 export const elemNamesDir = (e) =>
-  e.kind === EL_LIT
-    ? e.litStr === ""
-    : e.kind === EL_WILD
-      ? wildNamesDir(e.wild)
-      : e.kind === EL_G0 || e.kind === EL_G1;
+  e.kind === EL_LIT ? e.litStr === "" : e.kind === EL_WILD ? wildNamesDir(e.wild) : isGlobstar(e);
 
 export function exact(a) {
   return a.slice();
