@@ -1,43 +1,45 @@
-//! Glob pattern matching: compile a pattern once, match paths as raw
+//! Glob matching for paths: compile a pattern once, then match paths as
 //! bytes.
 //!
-//! The dialect is the standard glob family — `*`, `?`, `**`, character
-//! classes `[a-z]`/`[!a-z]`, braces `{a,b}`, `\` escapes, and leading
-//! `!` negation — specified in the repository's
-//! `references/spec/GLOB_SPEC.md`. `@globstar/core` (npm) is the
-//! behaviorally identical JS twin. The filesystem walker built on this
-//! crate lives in `globstar-walk`.
+//! A pattern can use `*`, `?`, `**`, classes such as `[a-z]` and
+//! `[!a-z]`, braces such as `{a,b}`, `\` escapes, and a leading `!`
+//! that negates it. The spec in the repository,
+//! `references/spec/GLOB_SPEC.md`, defines every answer. The npm package
+//! `@globstar/core` implements the same spec and gives the same answer
+//! for every pattern and path. The `globstar-walk` crate walks the file
+//! system with these patterns.
 //!
 //! # Example
 //!
 //! ```
-//! use globstar::{DirMatch, Glob};
+//! use globstar::Glob;
 //!
 //! let glob = Glob::new("src/**/*.rs")?;
 //! assert!(glob.is_match(b"src/engine/mod.rs"));
 //! assert!(!glob.is_match(b"README.md"));
 //!
-//! // A walker selecting files walks into a directory while something
-//! // below it may match:
-//! assert_eq!(glob.match_dir(b"src/engine"), DirMatch::Descend);
+//! // A walker that picks files goes into a folder only when a path
+//! // below it can match.
 //! assert!(glob.match_dir(b"src/engine").may_match_below());
-//! assert_eq!(glob.match_dir(b"target"), DirMatch::Pruned);
+//! assert!(!glob.match_dir(b"target").may_match_below());
 //!
-//! // A walker excluding files skips a directory whole only when
-//! // everything below it matches:
-//! let exclude = Glob::union(["**/node_modules/**", "**/*.log"])?;
-//! assert!(exclude.match_dir(b"/p/node_modules").matches_all_below());
-//! assert!(!exclude.match_dir(b"/p/foo.log").matches_all_below());
+//! // A walker that ignores files skips a whole folder only when every
+//! // path below it matches.
+//! let ignore = Glob::union(["**/node_modules/**", "**/*.log"])?;
+//! assert!(ignore.match_dir(b"node_modules").matches_all_below());
+//! assert!(!ignore.match_dir(b"src").matches_all_below());
 //! # Ok::<(), globstar::GlobError>(())
 //! ```
 //!
-//! Patterns are `&str`; paths are arbitrary `&[u8]`, so file names that
-//! are not UTF-8 match too. A `?` or a class takes one character: a UTF-8
-//! code point, or a byte outside UTF-8 on its own.
+//! Patterns are `&str`. Paths are `&[u8]`, so a file name that is not
+//! UTF-8 can match too. A `?` or a class matches one character: a UTF-8
+//! code point, or a single byte that is not valid UTF-8.
 //!
-//! The supported API is the items at the crate root and the `error`
-//! module; the `#[doc(hidden)]` modules are internal and may change
-//! shape in any release.
+//! # Stability
+//!
+//! The supported API is the items at the crate root and the [`error`]
+//! module. The `#[doc(hidden)]` modules and the `internals` feature are
+//! for this repository's tests and tools, and can change in any release.
 
 mod dir_match;
 mod engine;
