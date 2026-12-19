@@ -213,7 +213,6 @@ export function wrapPicomatch(real, record) {
     record(pattern, input, options);
     return real.isMatch(input, pattern, options);
   };
-  recorder.test = (input, regex, options, extra) => real.test(input, regex, options, extra);
   return recorder;
 }
 

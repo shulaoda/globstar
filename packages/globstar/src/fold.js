@@ -30,7 +30,7 @@ const hasCases = (c) => c >= 0x80 && next(c) !== -1;
 
 export function hasCased(str) {
   for (let i = 0, n = 1; i < str.length; i += n) {
-    n = charLength(str.charCodeAt(i)) || 1;
+    n = charLength(str.charCodeAt(i));
     if (n > 1 && hasCases(codePoint(str, i, n))) return true;
   }
   return false;
@@ -62,7 +62,7 @@ function spell(str) {
   const out = [];
   let from = 0;
   for (let i = 0, n = 1; i < str.length; i += n) {
-    n = charLength(str.charCodeAt(i)) || 1;
+    n = charLength(str.charCodeAt(i));
     const c = n > 1 ? codePoint(str, i, n) : 0;
     if (!hasCases(c)) continue;
     if (i > from) out.push(lit(str.slice(from, i)));

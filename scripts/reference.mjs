@@ -20,7 +20,6 @@ const LIT = 0,
 
 function parse(pattern) {
   const b = Buffer.from(pattern, "utf8");
-  if (b.length === 0) throw new RefError("Empty");
   if (b.length > 65536) throw new RefError("TooLong");
   let pos = 0;
   while (b[pos] === 0x21) pos++;
@@ -168,8 +167,8 @@ function charSet(tok, ci) {
   }
   const parts = [s && `[${s}]`, wide && pastAscii(`[${wide}]`, ci), exact && `[${exact}]`];
   const alts = parts.filter(Boolean);
-  if (tok.neg) return alts.length === 0 ? "[^/]" : `(?!${alts.join("|")})[^/]`;
-  return alts.length === 0 ? "(?!)" : `(?:${alts.join("|")})`;
+  if (tok.neg) return `(?!${alts.join("|")})[^/]`;
+  return `(?:${alts.join("|")})`;
 }
 
 function regexOf(exp, dot, ci) {

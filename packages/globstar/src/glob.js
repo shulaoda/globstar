@@ -22,7 +22,7 @@ export function compileMatcher(patterns, options) {
     patterns != null &&
     typeof patterns[Symbol.iterator] === "function";
   const asts = parsePatterns(isList ? [...patterns] : [patterns], isList);
-  return makeMatcher(buildEngine(asts, opts), !isList && asts[0].isNegated);
+  return makeMatcher(buildEngine(asts, opts), asts[0].isNegated);
 }
 
 export function parsePatterns(given, isList) {

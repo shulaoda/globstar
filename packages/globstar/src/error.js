@@ -6,7 +6,7 @@ export class GlobError extends Error {
     super(formatMessage(kind, info ?? {}));
     this.name = "GlobError";
     this.kind = kind;
-    if (info) Object.assign(this, info);
+    Object.assign(this, info);
   }
 
   toJSON() {

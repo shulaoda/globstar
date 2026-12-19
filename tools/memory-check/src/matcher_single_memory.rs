@@ -19,7 +19,6 @@ const TRIALS: usize = 9;
 fn main() {
     let peak = std::env::args().any(|a| a == "--peak");
     let cell = |(kept, most): (usize, usize)| if peak { most } else { kept };
-    let build_public = |pattern: &str| Glob::new(pattern).expect("compile");
     let build_globset = |pattern: &str| {
         GlobBuilder::new(pattern)
             .literal_separator(true)
@@ -46,7 +45,7 @@ fn main() {
         let globstar = cell(kept_and_peak(
             TRIALS,
             &PATHS,
-            || build_public(pattern),
+            || Glob::new(pattern).expect("compile"),
             |g, p| g.is_match(p.as_bytes()),
         ));
         let globset = cell(kept_and_peak(

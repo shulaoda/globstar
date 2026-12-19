@@ -283,7 +283,6 @@ function takes(code, c, classes, ci) {
 
 function takesChar(code, str, i, n, classes, ci) {
   if (code < ANY) return fold(str.charCodeAt(i), ci) === code ? 1 : 0;
-  if (n === 0) return 0;
   return code === ANY || charHas(classes[code - CLASS], codePoint(str, i, n)) ? n : 0;
 }
 

@@ -20,7 +20,7 @@ export function utf8Length(str) {
 
 function latin1(bytes) {
   const n = bytes.length;
-  if (n <= CHUNK) return n === 0 ? "" : String.fromCharCode.apply(null, bytes);
+  if (n <= CHUNK) return String.fromCharCode.apply(null, bytes);
   let out = "";
   for (let i = 0; i < n; i += CHUNK) {
     out += String.fromCharCode.apply(null, bytes.slice(i, i + CHUNK));

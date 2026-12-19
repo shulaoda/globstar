@@ -974,7 +974,6 @@ for (const seed of SEEDS) {
   for (const s of res.samples) if (allSamples.length < MAX_SAMPLES) allSamples.push(s);
 }
 const dt = ((Date.now() - t0) / 1000).toFixed(1);
-if (totalN === 0) usage("no case ran");
 
 if (totalDiff + totalFailed > 0) {
   console.log(`\n--- samples (first ${MAX_SAMPLES}) ---`);

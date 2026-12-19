@@ -15,7 +15,7 @@ use wax::Program as WaxPattern;
 mod common;
 use common::{MISS, PATHS, SINGLE};
 
-fn build_public(pattern: &str) -> Glob {
+fn build_globstar(pattern: &str) -> Glob {
     Glob::new(pattern).expect("compile")
 }
 
@@ -23,15 +23,15 @@ fn build_public(pattern: &str) -> Glob {
 /// included, so the rows time the same answers.
 fn assert_all_agree() {
     for &(label, pattern) in SINGLE.iter() {
-        let public = build_public(pattern);
+        let globstar = build_globstar(pattern);
         let gs = strict_globset(pattern);
         let wax_g = wax::Glob::new(pattern).expect("wax parse");
         assert!(
-            !public.is_match(MISS.as_bytes()),
+            !globstar.is_match(MISS.as_bytes()),
             "`{label}` matches {MISS}"
         );
         for &path in PATHS.iter().chain([&MISS]) {
-            let want = public.is_match(path.as_bytes());
+            let want = globstar.is_match(path.as_bytes());
             for (name, got) in [
                 ("globset", gs.is_match(Path::new(path))),
                 ("wax", wax_g.is_match(path)),
@@ -57,7 +57,7 @@ fn strict_globset(pattern: &str) -> globset::GlobMatcher {
 fn bench_build(c: &mut Criterion, label: &str, pattern: &str) {
     let mut group = c.benchmark_group(format!("build_{label}"));
     group.bench_function("globstar", |b| {
-        b.iter(|| black_box(build_public(black_box(pattern))));
+        b.iter(|| black_box(build_globstar(black_box(pattern))));
     });
     group.bench_function("globset", |b| {
         b.iter(|| black_box(strict_globset(black_box(pattern))));
@@ -74,7 +74,7 @@ fn bench_compile(c: &mut Criterion, label: &str, pattern: &str) {
     let first = MISS;
     let mut group = c.benchmark_group(format!("compile_{label}"));
     group.bench_function("globstar", |b| {
-        b.iter(|| black_box(build_public(black_box(pattern)).is_match(first.as_bytes())));
+        b.iter(|| black_box(build_globstar(black_box(pattern)).is_match(first.as_bytes())));
     });
     group.bench_function("globset", |b| {
         b.iter(|| black_box(strict_globset(black_box(pattern)).is_match(Path::new(first))));
@@ -89,7 +89,7 @@ fn bench_compile(c: &mut Criterion, label: &str, pattern: &str) {
 }
 
 fn bench_match(c: &mut Criterion, label: &str, pattern: &str) {
-    let public = build_public(pattern);
+    let globstar = build_globstar(pattern);
     let gs = strict_globset(pattern);
     let wax_g = wax::Glob::new(pattern).expect("wax parse");
 
@@ -97,7 +97,7 @@ fn bench_match(c: &mut Criterion, label: &str, pattern: &str) {
     group.bench_function("globstar", |b| {
         b.iter(|| {
             for p in PATHS.iter() {
-                black_box(public.is_match(black_box(p.as_bytes())));
+                black_box(globstar.is_match(black_box(p.as_bytes())));
             }
         });
     });
