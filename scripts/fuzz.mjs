@@ -6,6 +6,9 @@
 // divergence reproduces from its seed. About 5% of the cases are long.
 // Half the single-pattern paths are an instance of the pattern, each `?`
 // filled with one character, at times with one character added or dropped.
+// One single pattern in five is a line of segments, `**` often among names
+// that repeat, which is where a chain runs between two `**` and where a
+// `**` beside a brace may take no segment.
 // Three properties hold besides, checked on the JS side (Rust agrees with
 // it token for token): a union answers what its members do together,
 // every path a pattern matches lies under one of its static prefixes,
@@ -23,7 +26,8 @@
 // members, which is where the chain index picks. One case in fifty is from
 // the stress lane, past the caps and budgets: a brace that crosses `/`
 // repeated until the pieces glue, a tail behind `**/` too long to check
-// below a directory, and lists where one key holds more than 64 members.
+// below a directory or to fit one NFA word, and lists where one key holds
+// more than 64 members.
 //
 //   node scripts/fuzz.mjs                         # 50k mixed cases, seed 1
 //   node scripts/fuzz.mjs --seed 99 --count 200000
@@ -558,7 +562,7 @@ function makeGen(seed) {
   // segment for any; a path is an instance of one variant, at times with
   // one literal segment swapped.
   const LITERALS = ["a", "b", "c", "src", ".git", "A"];
-  const SEGMENTS = ["*", "*.ts", "?", "**", "a*", "[ab]", "{a,b}", "*x", "*a*"];
+  const SEGMENTS = ["*", "*.ts", "?", "**", "a*", "[ab]", "[aé]", "{a,b}", "*x", "*a*"];
   const genSegment = () => (chance(0.6) ? pick(LITERALS) : pick(SEGMENTS));
   // At times an empty segment, as in `a//b` or a trailing `/`.
   const withEmpty = (segs) => {
@@ -581,6 +585,19 @@ function makeGen(seed) {
     });
   };
   const genSegments = () => withEmpty(Array.from({ length: randint(1, 5) }, genSegment)).join("/");
+  // A line of up to eight segments: `**` often, names that repeat, and at
+  // times a brace that may be empty, with a `**` beside or inside it, or
+  // with everything below it.
+  const lineSegment = () => {
+    const r = rnd();
+    if (r < 0.25) return "**";
+    if (r < 0.7) return pick(["a", "b"]);
+    if (r < 0.85) return genSegment();
+    const branch = () => pick(["a", "b", "", "?", "a*"]);
+    const b = `{${branch()},${branch()}}`;
+    return pick([`${b}**`, `**${b}`, `{${b}**,b}`, `{**${b},b}`, `${b}{,/**}`]);
+  };
+  const genLine = () => Array.from({ length: randint(2, 8) }, lineSegment).join("/");
   const instance = (segs) => {
     const out = [];
     for (const s of segs) {
@@ -590,7 +607,7 @@ function makeGen(seed) {
         out.push(
           s
             .replace("{a,b}", pick(["a", "b", "c"]))
-            .replace("[ab]", pick(["a", "b", "c"]))
+            .replace(/\[(.+?)\]/, (_, set) => pick([...set, "c"]))
             .replace("?", pick(["a", "q", ""]))
             .replace(/\*/g, () => pick(["", "q", "qx"])),
         );
@@ -657,6 +674,7 @@ function makeGen(seed) {
     () => `**/${name()}*${name()}*/**`,
     () => "*.[oa]",
     () => `[._]${name()}[a-c]*`,
+    () => `**/${name()}[aé]`,
     () => "*/?/*",
   ];
   const ODD_MEMBERS = [
@@ -670,15 +688,17 @@ function makeGen(seed) {
       odd && chance(0.02) ? pick(ODD_MEMBERS)() : pick(MEMBERS)(),
     );
   };
-  // An instance of a pattern: its wildcards filled, each `?` with one
-  // character, a class at its first character (a negated one at `.` or
-  // `q`), a brace at one of its branches. A lone surrogate is one character,
-  // U+FFFD.
-  const fill = (pattern) =>
-    pattern.replace(/\*\*\/?|\*|\?+|\[[^\]]*\]|\{[^}]*\}/g, (token) => {
+  // An instance of a pattern: each brace at one of its branches, inner ones
+  // first, then its wildcards filled, each `?` with one character, a class
+  // with one of its characters (a negated one with `.` or `q`). A lone
+  // surrogate is one character, U+FFFD.
+  const fill = (pattern) => {
+    let s = pattern;
+    while (/\{[^{}]*\}/.test(s)) s = s.replace(/\{([^{}]*)\}/, (_, b) => pick(b.split(",")));
+    return s.replace(/\*\*\/?|\*|\?+|\[[^\]]*\]/g, (token) => {
       if (token === "**/")
         return Array.from({ length: randint(0, 3) }, () => name() + "/").join("");
-      if (token === "**") return Array.from({ length: randint(1, 3) }, name).join("/");
+      if (token === "**") return Array.from({ length: randint(0, 3) }, name).join("/");
       if (token === "*") return pick(["", "q", "qx", "0", "a-1b", "x.y", ".h"]);
       if (token[0] === "?") {
         let out = "";
@@ -687,12 +707,10 @@ function makeGen(seed) {
         }
         return out;
       }
-      if (token[0] === "[") {
-        const first = String.fromCodePoint(token.codePointAt(1));
-        return first === "!" || first === "^" ? pick([".", "q"]) : first;
-      }
-      return fill(pick(token.slice(1, -1).split(",")));
+      const chars = Array.from(token.slice(1, -1));
+      return chars[0] === "!" || chars[0] === "^" ? pick([".", "q"]) : (pick(chars) ?? "]");
     });
+  };
   // At times one character added or dropped, so that the path just misses.
   const nearMiss = (path) => {
     if (path.length === 0 || !chance(0.3)) return path;
@@ -700,9 +718,9 @@ function makeGen(seed) {
     if (chance(0.5)) return path.slice(0, k) + path.slice(k + 1);
     return path.slice(0, k) + pick(["a", ".", "/", "A"]) + path.slice(k);
   };
-  // A path for a list: an instance of one member or names at random, at
-  // times with one segment changed, added, dropped or made the last, or
-  // in upper case.
+  // A path for a list or a line: an instance of one member or names at
+  // random, at times with one segment changed, added, dropped or made the
+  // last, or in upper case.
   const listPath = (patterns) => {
     const segs = chance(0.75)
       ? fill(pick(patterns)).split("/")
@@ -761,7 +779,7 @@ function makeGen(seed) {
       );
       const pat = pick(["", "a/"]) + "**/" + tail.join("/");
       const input = Array.from({ length: randint(1, 160) }, () => pick(["a", "b", "ab"])).join("/");
-      return { cmd: pick(["d", "d", "m"]), dot, ci, pat, input, stress: true };
+      return { cmd: pick(["d", "d", "m", "n"]), dot, ci, pat, input, stress: true };
     }
     const e = ext();
     const nm = pick(NAMES);
@@ -807,6 +825,11 @@ function makeGen(seed) {
       const variants = genVariants();
       const input = instance(pick(variants));
       return { cmd, dot, ci, input, patterns: variants.map((v) => v.join("/")) };
+    }
+    if (!UNION.has(cmd) && chance(0.2)) {
+      const pat = genLine();
+      const names = Array.from({ length: randint(1, 6) }, () => pick(["a", "b"]));
+      return { cmd, dot, ci, pat, input: chance(0.5) ? listPath([pat]) : names.join("/") };
     }
     const input = genPath(8 * scale);
     if (cmd === "d" && chance(0.5)) return { cmd, dot, ci, pat: genSegments(), input };
