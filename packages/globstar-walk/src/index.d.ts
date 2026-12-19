@@ -20,13 +20,13 @@ export interface GlobOptions {
   caseInsensitive?: boolean | undefined;
   /**
    * Follow symlinks. Default `true`. A followed link that points to
-   * nothing is skipped. A link back to a folder on the way down is not
-   * descended, but a folder that links reach by several
-   * routes is read once per route: walk a tree that others control with
-   * `false`, which returns a link as itself and descends none, except on
-   * a path a pattern spells out (`dist` in `dist/**`). An entry is judged
-   * when its folder is read, so `false` is no guard against a folder
-   * replaced by a link during the walk.
+   * nothing is skipped. A link to a folder that a link on the way down
+   * already entered is not descended, so a cycle ends, but a folder that
+   * links reach by several routes is read once per route: walk a tree
+   * that others control with `false`, which returns a link as itself and
+   * descends none, except on a path a pattern spells out (`dist` in
+   * `dist/**`). An entry is judged when its folder is read, so `false` is
+   * no guard against a folder replaced by a link during the walk.
    */
   followSymlinks?: boolean | undefined;
   /**

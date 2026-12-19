@@ -1,6 +1,6 @@
 # Errors and limits
 
-A pattern is checked when you compile it. If something is wrong, you get an error that says what is wrong and, for most kinds, where. Once a pattern compiles, matching never fails.
+A pattern is checked when you compile it. If something is wrong, you get an error that says what is wrong and, when the fault has a place in the pattern, where it starts. Once a pattern compiles, matching never fails.
 
 ## Catching an error
 

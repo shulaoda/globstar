@@ -179,8 +179,8 @@ export interface Split {
 export function splitPrefix(pattern: string): Split;
 
 /**
- * Thrown by {@link globstar} / {@link compileMatcher} when a pattern
- * fails to compile. `.kind` carries the specific failure mode.
+ * Thrown by {@link globstar}, {@link compileMatcher} and
+ * {@link splitPrefix} when a pattern fails to compile. `.kind` carries the specific failure mode.
  *
  * ```ts
  * try {

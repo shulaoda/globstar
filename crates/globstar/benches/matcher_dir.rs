@@ -2,7 +2,7 @@
 //! patterns of `matcher_single` and the sets of `matcher_multi`. No other
 //! library has the call, so the rows have one column. They have a binary
 //! of their own: built into the one that times `is_match`, these calls
-//! made its shortest union rows read 2 to 6% slower, the library being
+//! make its shortest union rows read 2 to 6% slower, the library being
 //! the same.
 
 use criterion::{Criterion, criterion_group, criterion_main};

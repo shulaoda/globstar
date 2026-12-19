@@ -219,7 +219,7 @@ The run belongs to the pattern as a whole. It is read before the braces are (§1
 A class or a brace is read from its opener to its own closer, by its own rules (§8.3, §10). The text around it plays no part.
 
 - A brace may hold classes and braces. Each of them is read to its own closer before the outer brace reads on, so the outer brace does not see a closer that stands inside them.
-- A class holds no scope. Every byte in it is a member or has a class role, `{` and `[` included.
+- A class holds no scope. Every character in it is a member or has a class role, `{` and `[` included.
 
 | Pattern  | Reading                                                                                      | Result              |
 | -------- | -------------------------------------------------------------------------------------------- | ------------------- |

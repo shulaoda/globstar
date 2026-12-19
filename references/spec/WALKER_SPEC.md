@@ -304,7 +304,7 @@ A link that is read through is typed by `stat`, with three outcomes:
 
 On Windows, a target whose name cannot exist (ERROR_INVALID_NAME, ERROR_BAD_PATHNAME) counts as ENOENT.
 
-A path that runs through more links than the system resolves (32 on macOS, 40 on Linux) fails with ELOOP as well, so a chain of links read through ends there. With fifty directories in a ring, each holding `f` and a link to the next, `d0/**/f` returns 33 files.
+A path that runs through more links than the system resolves (32 on macOS, 40 on Linux) fails with ELOOP as well, so a chain of links read through ends there. With fifty directories in a ring, each holding `f` and a link to the next, `d0/**/f` returns 33 files on macOS.
 
 A link that could neither be returned nor lead to a file is skipped without a `stat`. Its target is never looked at, so it raises no error. This is a link that the walk would not return as a file, since `positive` does not match its relative path or `ignore` does, and would not enter as a directory either:
 
@@ -583,16 +583,16 @@ Versions compared, with their default options: fast-glob 3.3.3, tinyglobby 0.2.1
 
 **Ignore.** The rule of §3.2 against the ignore option of other walkers (`exclude` for `fs.glob`, `.not` for wax, a `.gitignore` for git), with `dot` off. The tree holds `dist/a.js`, `dist/sub/b.js`, `dist/.cache/x`, `src/dist/c.js` and `.env`.
 
-| Case                                                       | globstar         | git                                                    | `fs.glob` | tinyglobby | fast-glob | node-glob | wax       |
-| ---------------------------------------------------------- | ---------------- | ------------------------------------------------------ | --------- | ---------- | --------- | --------- | --------- |
-| `dist` leaves out `dist/a.js` from `**/*.js`               | no               | yes                                                    | yes       | yes        | yes       | no        | no        |
-| `dist/*` leaves out `dist/sub/b.js`                        | no               | yes                                                    | yes       | yes        | no        | no        | no        |
-| `dist` leaves out `dist/a.js` from the pattern `dist/a.js` | no               | yes                                                    | yes       | yes        | no        | no        | no        |
-| `dist` leaves out `dist/.cache/x` from `dist/.cache/*`     | no               | yes                                                    | yes       | no         | no        | no        | no        |
-| `dist/` leaves out the files in `dist`                     | yes              | yes ¹                                                  | yes       | yes        | no        | no        | no        |
-| `dist` leaves out `src/dist/c.js`                          | no               | yes                                                    | no        | no         | no        | no        | no        |
-| `*` leaves out `.env` from `.*`                            | yes              | yes                                                    | no        | no         | yes       | yes       | yes       |
-| `!x` as an `ignore` entry                                  | `InvalidPattern` | brings `x` back unless a directory above it is ignored | no effect | no effect  | no effect | no effect | no effect |
+| Case                                                       | globstar         | git                                                    | `fs.glob` | tinyglobby | fast-glob      | node-glob | wax       |
+| ---------------------------------------------------------- | ---------------- | ------------------------------------------------------ | --------- | ---------- | -------------- | --------- | --------- |
+| `dist` leaves out `dist/a.js` from `**/*.js`               | no               | yes                                                    | yes       | yes        | yes            | no        | no        |
+| `dist/*` leaves out `dist/sub/b.js`                        | no               | yes                                                    | yes       | yes        | no             | no        | no        |
+| `dist` leaves out `dist/a.js` from the pattern `dist/a.js` | no               | yes                                                    | yes       | yes        | no             | no        | no        |
+| `dist` leaves out `dist/.cache/x` from `dist/.cache/*`     | no               | yes                                                    | yes       | no         | no             | no        | no        |
+| `dist/` leaves out the files in `dist`                     | yes              | yes ¹                                                  | yes       | yes        | no             | no        | no        |
+| `dist` leaves out `src/dist/c.js`                          | no               | yes                                                    | no        | no         | no             | no        | no        |
+| `*` leaves out `.env` from `.*`                            | yes              | yes                                                    | no        | no         | yes            | yes       | yes       |
+| `!x` as an `ignore` entry                                  | `InvalidPattern` | brings `x` back unless a directory above it is ignored | no effect | no effect  | leaves out `x` | no effect | no effect |
 
 ¹ At any depth, as for `dist`.
 

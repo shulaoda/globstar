@@ -135,8 +135,8 @@ interface Member {
   body: string;
 }
 
-// The lines as @globstar/walk reads them (WALKER_SPEC §4): a line that starts with
-// `!` excludes, and the others select.
+// The lines as @globstar/walk reads them (WALKER_SPEC §4): a line with an odd
+// count of leading `!`s excludes, and the others select.
 const compiled = computed(() => {
   const select: Member[] = [];
   const exclude: Member[] = [];

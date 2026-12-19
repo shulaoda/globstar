@@ -244,7 +244,8 @@ if (at > 0) {
   if (tar.status !== 0) throw new Error(`git archive: ${tar.stderr.toString()}`);
   run("tar", ["-x", "-C", join(AB, "a")], { input: tar.stdout });
 
-  // `(bench, the libraries it runs)`: globstar and a control.
+  // `(bench, the libraries it runs)`: globstar and a control, or globstar
+  // alone where no other library has the call.
   const RUST = [
     ["matcher_single", "(globstar|globset)"],
     ["matcher_multi", "(globstar|globset)"],

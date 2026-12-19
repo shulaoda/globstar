@@ -6,7 +6,7 @@ pub const MAX_BRACE_NESTING: usize = 32;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum GlobError {
-    /// The empty pattern.
+    /// No body: the pattern is empty, or only `!`s.
     Empty,
     /// Longer than [`MAX_PATTERN_LEN`].
     TooLong { len: usize, max: usize },

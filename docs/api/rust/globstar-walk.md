@@ -40,6 +40,7 @@ impl Iterator for Walk {
 - A pattern that starts with `!` leaves out the files it matches. A pattern that ends in `/` stands for every file in that folder, so `!dist/` is `!dist/**`.
 - Each item is a matching file. The order is not fixed, so sort the items if you need one.
 - A bad pattern is an error from `new` or `from_patterns`. A read error is one `Err` item, and the walk goes on after it.
+- `cwd()` is the folder being walked, as an absolute path.
 
 ```rust
 for entry in Walk::from_patterns(["src/**/*.ts", "!**/*.test.ts"], "app")? {

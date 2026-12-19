@@ -31,7 +31,7 @@ Each scope is read to its own closer without regard to the enclosing text, which
 
 A `**` is a globstar when a separator or an edge of the pattern lies on both sides of it, and a star otherwise (GLOB_SPEC §9.1). The parser decides what it can see: a `**` with text before it (any node but a separator or a brace) or text after it (any byte but `/`, `{`, the end, or `,` and `}` inside a brace) is a `Star`. Every other `**` is a `Globstar` node, and the graph walk of the segment engine (note 03, §3.2) decides it again per brace expansion, since beside a brace the neighbor depends on the branch.
 
-A `**/**`, where both are globstars in every expansion, is folded into one as it is read: the second `**` is dropped when the nodes so far end in `Globstar, Separator` with a separator or the pattern start before them, and a `/` or the end follows.
+A `**/**`, where both are globstars in every expansion, is folded into one as it is read: the second `**` is dropped, and the `/` before it, when the nodes so far end in `Globstar, Separator` with a separator or the pattern start before them, and a `/` or the end follows.
 
 ### 2.2 Negation
 

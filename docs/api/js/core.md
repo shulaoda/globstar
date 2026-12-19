@@ -14,6 +14,8 @@ import {
   splitPrefix,
   DirMatch,
   GlobError,
+  MAX_PATTERN_LEN,
+  MAX_BRACE_NESTING,
   type GlobstarOptions,
   type Matcher,
   type Split,
