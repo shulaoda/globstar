@@ -10,11 +10,13 @@
 // A reference written from WALKER_SPEC answers each walk: it lists the whole
 // tree with plain fs calls, no seeding and no pruning, and keeps each file
 // that the patterns match on its path and no ignore entry does. Checked:
-// no path twice; nothing the reference leaves out, nothing it keeps
-// missing, except where the spec lets a seed and a walk differ (§7.3,
-// §9.4); an error only at or below the locked folder or at a link into
-// it, and one whenever a kept file lies past it; Rust walks on after an
-// error; sync, async and Rust agree.
+// a pattern the spec refuses is refused, and a `..` read by text takes
+// back the same name in every expansion of a brace; no path twice;
+// nothing the reference leaves out, nothing it keeps missing, except
+// where the spec lets a seed and a walk differ (§7.3, §9.4); an error
+// only at or below the locked folder or at a link into it, and one
+// whenever a kept file lies past it; Rust walks on after an error; sync,
+// async and Rust agree.
 //
 //   node scripts/fuzz-walk.mjs                     # 20 trees × 60 walks, seed 1
 //   node scripts/fuzz-walk.mjs --seed 7 --trees 300
@@ -255,7 +257,7 @@ function linkReader(c) {
   try {
     for (const raw of c.patterns) {
       const x = split(raw);
-      if (x === null || x.bangs & 1) continue;
+      if (!x || x.bangs & 1) continue;
       for (const prefix of compileMatcher(x.body, { caseInsensitive: c.ci }).staticPrefixes()) {
         const segs = prefix.split("/");
         for (let i = 1; i <= segs.length; i++) named.add(segs.slice(0, i).join("/"));
@@ -286,14 +288,14 @@ function linkReader(c) {
 }
 
 // WALKER_SPEC §4.3: no empty or `.` segment, a `..` takes back the name
-// before it, a trailing `/` read as `/**`; null when nothing is left, or
-// for a `..` the walker refuses. A `!` brought to the front is escaped,
-// since only the leading `!`s count (§4.2).
+// before it, a trailing `/` read as `/**`; null when nothing is left,
+// undefined for a `..` the walker refuses. A `!` brought to the front is
+// escaped, since only the leading `!`s count (§4.2).
 function normalize(raw) {
   const segs = [];
   for (const x of raw.split("/")) {
     if (x === "..") {
-      if (segs.length === 0 || /[*?[\]{}\\]/.test(segs.at(-1))) return null;
+      if (segs.length === 0 || /[*?[\]{},\\]/.test(segs.at(-1))) return undefined;
       segs.pop();
     } else if (x !== "" && x !== ".") {
       segs.push(x);
@@ -305,12 +307,56 @@ function normalize(raw) {
   return body.startsWith("!") ? "\\" + body : body;
 }
 
+// A check of §4.3 that leans on no list of characters: a `..` read by
+// text takes back one name in every expansion, so the expansions of the
+// read pattern are those of the written one with its written `.`, `..`
+// and empty segments resolved in each. Only for patterns with braces, and
+// none with a class or an escape.
+function readsAsExpanded(raw, body) {
+  if (!raw.includes("{") || /[[\\]/.test(raw + body)) return true;
+  const [drop, back] = ["\u0001", "\u0002"];
+  const marked = raw.split("/").map((s) => (s === ".." ? back : s === "" || s === "." ? drop : s));
+  if (raw.endsWith("/")) marked.push("**");
+  const written = expansions(marked.join("/")).map((e) => {
+    const out = [];
+    for (const s of e.split("/")) {
+      if (s === back) {
+        if (out.pop() === undefined) return "<above>";
+      } else if (s !== drop) out.push(s);
+    }
+    return out.join("/");
+  });
+  const [a, b] = [new Set(written), new Set(expansions(body))];
+  return a.size === b.size && [...a].every((x) => b.has(x));
+}
+
+// The expansions of a brace pattern's text; a brace of one branch stays
+// literal (GLOB_SPEC §10.4).
+function expansions(s) {
+  const open = s.indexOf("{");
+  if (open < 0) return [s];
+  const cuts = [open];
+  for (let i = open, depth = 0; i < s.length; i++) {
+    if (s[i] === "{") depth++;
+    else if (s[i] === "," && depth === 1) cuts.push(i);
+    else if (s[i] === "}" && --depth === 0) {
+      const alts =
+        cuts.length === 1
+          ? expansions(s.slice(open + 1, i)).map((m) => `{${m}}`)
+          : [...cuts, i].slice(1).flatMap((c, k) => expansions(s.slice(cuts[k] + 1, c)));
+      const rest = expansions(s.slice(i + 1));
+      return alts.flatMap((a) => rest.map((r) => s.slice(0, open) + a + r));
+    }
+  }
+  return [s];
+}
+
 // WALKER_SPEC §4.2: the leading `!`s counted, the rest normalized.
 function split(raw) {
   const bangs = /^!*/.exec(raw)[0].length;
-  if (raw[bangs] === "/") return null;
+  if (raw[bangs] === "/") return undefined;
   const body = normalize(raw.slice(bangs));
-  return body === null ? null : { bangs, body };
+  return typeof body === "string" ? { bangs, body } : body;
 }
 
 function rules(c) {
@@ -320,11 +366,11 @@ function rules(c) {
   const ign = [];
   for (const raw of c.patterns) {
     const x = split(raw);
-    if (x !== null) (x.bangs & 1 ? ign : pos).push(x.body);
+    if (x) (x.bangs & 1 ? ign : pos).push(x.body);
   }
   for (const raw of c.ignore) {
     const n = normalize(raw);
-    if (n !== null) ign.push(n);
+    if (typeof n === "string") ign.push(n);
   }
   return {
     positive: compile(pos, c.dot),
@@ -401,9 +447,10 @@ function genCase(t) {
         pick(["**/*.txt", "**/x.txt", "*", "**", "**/*", "*/*", "**/.env", "[a-z]*/**"]),
       );
     else if (how === 10) {
-      // A branch may end in `..`, `.` or an empty segment: no walked path
-      // holds that seed.
-      const side = () => anyDir() + (chance(0.3) ? pick(["/..", "/.", "/"]) : "");
+      // A branch may end in `..`, `.` or an empty segment, which no walked
+      // path holds, or hold a `..` after a name (§4.3).
+      const side = () =>
+        anyDir() + (chance(0.3) ? pick(["/..", "/.", "/", "/../" + anyDir()]) : "");
       patterns.push(`{${side()},${side()}}/${pick(["*", "x.txt", "**/*.ts"])}`);
     } else if (how === 11) patterns.push(pick(["./", ".//", "", "zz/../"]) + d + "/" + pick(FN));
     else if (how === 12) patterns.push(d + "/" + pick(DN) + "/" + pick(FN));
@@ -603,6 +650,17 @@ async function fuzzTree(k) {
       if (named(js) !== (r.pattern ?? null))
         problems.push(["pattern-error", errKey(js.err), r.pattern]);
       if (named(jsAsync) !== named(js)) problems.push(["sync-async-pattern", errKey(jsAsync.err)]);
+      // §4.3: what the spec refuses is refused.
+      const refused = [
+        ...c.patterns.filter((p) => split(p) === undefined),
+        ...c.ignore.filter((p) => /^[!/]/.test(p) || normalize(p) === undefined),
+      ];
+      if (refused.length && named(js) === null) problems.push(["not-refused", refused]);
+      for (const p of c.patterns) {
+        const x = split(p);
+        if (x && !readsAsExpanded(p.slice(x.bangs), x.body))
+          problems.push(["dotdot-reading", p, x.body]);
+      }
       if (named(js) !== null || r.pattern !== undefined || r.other) {
         if (problems.length) report(problems[0][0], k, t, c, problems);
         continue;

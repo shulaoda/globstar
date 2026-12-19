@@ -58,7 +58,7 @@ export function normalizePattern(raw) {
     if (seg === "..") {
       const name = segs.pop();
       if (name === undefined) return { refused: "AboveBase", at };
-      if (/[*?[\]{}\\]/.test(name)) return { refused: "DotDotAfterWildcard", at };
+      if (/[*?[\]{},\\]/.test(name)) return { refused: "DotDotAfterWildcard", at };
     } else if (seg !== "" && seg !== ".") {
       segs.push(seg);
     }

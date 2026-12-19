@@ -552,7 +552,7 @@ fn normalize_pattern(raw: &str, bangs: usize) -> Result<Option<String>, WalkErro
                 if name.is_empty() {
                     return Err(refused(raw, "cannot go above `cwd`"));
                 }
-                if name.contains(['*', '?', '[', ']', '{', '}', '\\']) {
+                if name.contains(['*', '?', '[', ']', '{', '}', ',', '\\']) {
                     return Err(refused(raw, "`..` must follow a name without wildcards"));
                 }
                 out.truncate(start.saturating_sub(1));

@@ -326,6 +326,7 @@ await check("dot-dot that cannot be read is refused", async () => {
     ["*/../ok.txt", wild],
     ["**/../x", wild],
     ["{d,e}/../x", wild],
+    ["{a/b,c/../d}", wild],
     ["d\\*/../x", wild],
   ]) {
     await throwsBoth(["*.txt", p], { cwd: root }, refusedAs(p, reason));

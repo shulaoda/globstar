@@ -599,7 +599,8 @@ fn walker_reads_dot_dot_by_text() {
 
 // A `..` that would go above `cwd` is refused, and so is one after a
 // wildcard, since which folder it leaves depends on what the wildcard
-// matched.
+// matched, or after a `,`, which can divide the segment between two
+// branches of a brace.
 #[test]
 fn walker_refuses_dot_dot_it_cannot_read() {
     let t = TmpTree::new("dotdot_refused", &["ok.txt"]);
@@ -615,6 +616,7 @@ fn walker_refuses_dot_dot_it_cannot_read() {
         ("*/../ok.txt", wild),
         ("**/../x", wild),
         ("{d,e}/../x", wild),
+        ("{a/b,c/../d}", wild),
         (r"d\*/../x", wild),
     ] {
         let err = Walk::from_patterns(["*.txt", p], t.root()).unwrap_err();

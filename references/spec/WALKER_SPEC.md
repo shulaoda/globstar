@@ -237,13 +237,13 @@ Only whole segments of the text are rewritten:
 
 Patterns are scoped to `cwd`. A form that would point elsewhere, or nowhere certain, is refused with `InvalidPattern` (§9.2). The test reads a pattern after its leading `!`s, and an `ignore` entry whole:
 
-| Refused                                                               | Examples               |
-| --------------------------------------------------------------------- | ---------------------- |
-| a text that starts with `/`                                           | `/x`, `!/x`            |
-| a `..` with no segment before it to take back                         | `../x`, `src/../../x`  |
-| a `..` after a segment that holds `*`, `?`, `[`, `]`, `{`, `}` or `\` | `*/../x`, `{a,b}/../x` |
+| Refused                                                                    | Examples                               |
+| -------------------------------------------------------------------------- | -------------------------------------- |
+| a text that starts with `/`                                                | `/x`, `!/x`                            |
+| a `..` with no segment before it to take back                              | `../x`, `src/../../x`                  |
+| a `..` after a segment that holds `*`, `?`, `[`, `]`, `{`, `}`, `,` or `\` | `*/../x`, `{a,b}/../x`, `{a/b,c/../d}` |
 
-*Remark.* A leading `/` has two common readings, the base directory itself and the root of the filesystem, and the walker takes neither. A `..` with nothing before it would go above `cwd`. A caller who wants to walk `/etc`, or the directory above, passes it as `cwd`. After a segment with a wildcard, the directory a `..` leaves depends on what the segment matched.
+*Remark.* A leading `/` has two common readings, the base directory itself and the root of the filesystem, and the walker takes neither. A `..` with nothing before it would go above `cwd`. A caller who wants to walk `/etc`, or the directory above, passes it as `cwd`. After a segment with a wildcard, the directory a `..` leaves depends on what the segment matched. A `,` can divide the segment between two branches of a brace: in `{a/b,c/../d}` the segment before the `..` is `b,c`, the end of one branch and the start of the next.
 
 ### 4.4 Compilation
 
