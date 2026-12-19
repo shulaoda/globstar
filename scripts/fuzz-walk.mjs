@@ -444,7 +444,19 @@ function genCase(t) {
       );
     else if (how === 9)
       patterns.push(
-        pick(["**/*.txt", "**/x.txt", "*", "**", "**/*", "*/*", "**/.env", "[a-z]*/**"]),
+        pick([
+          "**/*.txt",
+          "**/x.txt",
+          "*",
+          "**",
+          "**/*",
+          "*/*",
+          "**/.env",
+          "[a-z]*/**",
+          ".",
+          "./",
+          "!./",
+        ]),
       );
     else if (how === 10) {
       // A branch may end in `..`, `.` or an empty segment, which no walked

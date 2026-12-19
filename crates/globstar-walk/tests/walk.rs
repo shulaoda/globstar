@@ -515,11 +515,8 @@ fn walker_unix_odds() {
         "{got:?}"
     );
     if Path::new("/etc/hosts").exists() {
-        let got: Vec<_> = Walk::new("etc/hosts", "/")
-            .unwrap()
-            .map(|r| r.unwrap().into_path())
-            .collect();
-        assert_eq!(got, [PathBuf::from("/etc/hosts")]);
+        let got = collect_rel(Walk::new("etc/hosts", "/").unwrap(), Path::new("/"));
+        assert_eq!(got, set(&["etc/hosts"]));
     }
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
 }
@@ -725,17 +722,20 @@ fn walker_ignore_applies_to_seeded_prefixes() {
     assert_eq!(got, set(&["src/index.ts"]));
 }
 
-// A broken link that is followed leads nowhere, in a seed as in a walk. One
-// that is not followed is returned as a link.
+// A broken link that is followed leads nowhere, in a seed as in a walk, and
+// so does one whose target runs through a file. One that is not followed is
+// returned as a link.
 #[test]
 fn walker_skips_broken_symlink_it_follows() {
-    let t = TmpTree::new("broken_seed", &["links/"]);
+    let t = TmpTree::new("broken_seed", &["links/", "f"]);
     if !symlink("/nonexistent-target-xyz", t.root().join("links/broken.txt")) {
         return;
     }
+    symlink("../f/zz", t.root().join("links/thru.txt"));
 
     assert!(t.walk(&["links/*.txt"]).is_empty());
     assert!(t.walk(&["links/broken.txt"]).is_empty());
+    assert!(t.walk(&["links/thru.txt"]).is_empty());
 
     let unfollowed = WalkOptions {
         follow_symlinks: false,
@@ -807,10 +807,11 @@ fn walker_reports_a_link_it_cannot_check() {
     };
     let wanted = walk("src/*.js", &[]);
     let as_file = walk("src/*", &["src/x.js/"]);
+    let named = walk("src/x.js", &[]);
     let other = walk("src/*.ts", &[]);
     let below = walk("src/**/*.ts", &["src/x.js/"]);
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
-    for results in [&wanted, &as_file] {
+    for results in [&wanted, &as_file, &named] {
         assert!(
             results.iter().any(
                 |r| matches!(r, Err(WalkError::Io { path, .. }) if path.ends_with("src/x.js"))

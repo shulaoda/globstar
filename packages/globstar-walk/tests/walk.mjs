@@ -106,12 +106,16 @@ await check("ignore applies to seeded prefixes", async () => {
 
 await check("a broken link that is followed leads nowhere", async () => {
   if (!symlinksOk) return "no symlinks here";
-  const root = tmpTree("brokenseed", [], { "links/broken.txt": "/nonexistent-target-xyz" });
+  const root = tmpTree("brokenseed", ["f"], {
+    "links/broken.txt": "/nonexistent-target-xyz",
+    "links/thru.txt": path.join("..", "f", "zz"),
+  });
+  const both = ["links/broken.txt", "links/thru.txt"];
   await expectBoth(root, ["links/*.txt"], {}, [], "walk path");
-  await expectBoth(root, ["links/broken.txt"], {}, [], "seed path");
+  await expectBoth(root, both, {}, [], "seed path");
   const unfollowed = { followSymlinks: false };
-  await expectBoth(root, ["links/*.txt"], unfollowed, ["links/broken.txt"], "not followed");
-  await expectBoth(root, ["links/broken.txt"], unfollowed, [], "named");
+  await expectBoth(root, ["links/*.txt"], unfollowed, both, "not followed");
+  await expectBoth(root, both, unfollowed, [], "named");
 });
 
 await check("seed permission error throws", async () => {
@@ -438,6 +442,17 @@ await check("WalkError.toJSON is readable", async () => {
     assert.equal(typeof json.message, "string");
     assert.equal(json.cause, undefined, "raw Node cause must not leak into JSON");
   }
+  let err = null;
+  try {
+    globSync(["[z-a]"]);
+  } catch (e) {
+    err = e;
+  }
+  const json = JSON.parse(JSON.stringify(err));
+  assert.equal(json.kind, "InvalidPattern");
+  assert.equal(json.pattern, "[z-a]");
+  assert.equal(json.reason, err.reason);
+  assert.match(json.reason, /z-a/);
 });
 
 await check("walk basics hold", async () => {
