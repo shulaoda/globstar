@@ -1,32 +1,36 @@
 # @globstar/core
 
-Cross-platform, high-performance glob matching. Pure string matching —
-no filesystem access, no `node:` imports; runs in any JS runtime.
+Glob matching for paths. It only compares strings, with no file system
+access and no `node:` imports, so it runs in any JavaScript runtime. The
+Rust crate [`globstar`] implements the same spec and gives the same answer
+for every pattern and path.
 
 ```js
 import { globstar } from "@globstar/core";
 
 const isSource = globstar("src/**");
 isSource("src/foo.ts"); // true
+isSource("README.md"); // false
 ```
 
-`matchDir` answers three questions about a directory: does it match,
-may something below it match, and does everything below it match. A
-pattern that excludes files may skip a directory only on the third:
+A pattern can use `*`, `?`, `**`, classes such as `[a-z]` and `[!a-z]`,
+braces such as `{a,b}`, `\` escapes, and a leading `!` that negates it.
+
+Two calls are for walkers. `staticPrefixes` gives the folders a walk can
+start in. `matchDir` tells whether a folder matches, whether a path below
+it can match, and whether every path below it matches. A walker that
+ignores files skips a whole folder only in the last case:
 
 ```js
 import { compileMatcher } from "@globstar/core";
 
-const exclude = compileMatcher(["**/node_modules/**", "**/*.log"]);
-// Everything below is excluded: skip the directory whole.
-exclude.matchDir("/p/node_modules").matchesAllBelow(); // true
-// The directory matches, but not every file in it does: keep it.
-exclude.matchDir("/p/foo.log").matchesAllBelow(); // false
+const ignore = compileMatcher(["**/node_modules/**", "**/*.log"]);
+ignore.matchDir("node_modules").matchesAllBelow(); // true
+ignore.matchDir("src").matchesAllBelow(); // false
 ```
 
-The behaviorally identical Rust twin is the [`globstar`] crate; the
-filesystem walker built on this package is [`@globstar/walk`]. Dialect
-spec and the shared golden corpus live in the
+The [`@globstar/walk`] package walks the file system with these patterns.
+The spec and the test corpus shared by both packages are in the
 [repository](https://github.com/shulaoda/globstar).
 
 [`globstar`]: https://crates.io/crates/globstar
