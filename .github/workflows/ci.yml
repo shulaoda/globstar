@@ -26,6 +26,10 @@ jobs:
           tool: just
       - run: pnpm install --frozen-lockfile
       - run: just lint
+      # A published crate holds no bench or test: they read files under
+      # fixtures/, which no crate ships.
+      - name: Crate contents
+        run: "! cargo package -p globstar -p globstar-walk --list | grep -E '^(benches|tests)/'"
       - name: Rust docs
         run: cargo doc --workspace --no-deps
         env:
