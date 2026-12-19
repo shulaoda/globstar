@@ -394,9 +394,5 @@ function listed(seen, dir, name) {
 }
 
 function withSep(parent) {
-  const last = parent.charCodeAt(parent.length - 1);
-  if (last === 0x2f) return parent;
-  if (!WINDOWS) return parent + "/";
-  if (last === 0x5c) return parent;
-  return parent + (parent.startsWith("\\\\?\\") ? "\\" : "/");
+  return parent.endsWith(path.sep) ? parent : parent + path.sep;
 }
