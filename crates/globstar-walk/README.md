@@ -7,15 +7,15 @@ the npm package [`@globstar/walk`].
 ```rust
 use globstar_walk::Walk;
 
-for entry in Walk::new("src/**/*.rs", ".")? {
-    println!("{}", entry?.path().display());
+let patterns = ["src/**", "!src/generated/**"];
+for entry in Walk::from_patterns(patterns, ".").unwrap() {
+    println!("{}", entry.unwrap().path().display());
 }
 ```
 
-- It starts in the folder a pattern names, so `src/**/*.rs` reads only
-  `src`.
+- It starts in the folder a pattern names, so `src/**` reads only `src`.
 - It skips a folder without reading it when no file below it can match,
-  or when every file below it is ignored, as with `dist/**`.
+  or when every file below it is ignored, as with `src/generated/**`.
 - A pattern that starts with `!` is an ignore entry.
 - A pattern that ends in `/` stands for every file below that folder:
   `dist/` is `dist/**`.
