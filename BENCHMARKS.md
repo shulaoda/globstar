@@ -6,126 +6,119 @@ rustc 1.100.1 (20ddd0171 2026-11-25) and Node v26.0.0; load average 2.66 at the 
 and 3.70 at the end. Rust: globset 0.4.22, wax 0.7.0, fast-glob 1.1.2, globwalk 0.9.1, ignore 0.4.35, criterion 0.8.2. JS:
 picomatch 4.0.7, minimatch 11.0.13, micromatch 4.0.8, fast-glob 3.3.3, globby 17.0.0, tinyglobby 0.2.17, mitata 1.0.34.
 
-Build, build + first non-match, match, memory and peak memory tables
-for both single- and multi-pattern matchers, plus
-end-to-end walker timings. Rust and JS columns share each table — every row exercises the
-**same pattern and match input on both runtimes**. Numbers are means:
-criterion's estimate from a `--quick` run (Rust) and mitata's
-`avg` (JS). No spread is shown: between two runs a Rust cell moves by up
-to about 7% and a JS cell by up to about 15%, so a smaller gap is noise;
-use them for relative comparison, not absolute SLOs. The
-Rust binaries are built with every function 64-byte aligned and every
-jump target 32-byte aligned, so code placement does not move the
-shortest rows between builds.
+Five tables for single patterns and five for pattern sets (build, build +
+first non-match, match, memory and peak memory), then end-to-end walker
+times. Every row runs the same patterns on the same paths in Rust and in
+JavaScript, so its Rust and JS cells measure the same work.
 
-> **Same answers.** Every library runs with `dot: true` (globstar's
-> default), and each bench checks that all of them give the same answer
-> on every row, for the 11 match paths and the one path no row matches
-> (Rust before the timing, JS after it, so that the check's calls leave
-> nothing in V8's feedback). They differ on forms these paths do not
-> hold: wax, picomatch and micromatch also match `dir` itself with
-> `dir/**`, the JS libraries read `./x` and `a/./b` otherwise, and
-> minimatch `//` and a trailing `/`.
+Each time is a mean: criterion's estimate from a `--quick` run in Rust,
+mitata's `avg` in JS. Between two runs a Rust cell moves by up to about 7%
+and a JS cell by up to about 15%, so a smaller gap is noise. Read the
+tables as a comparison, not as absolute times. The Rust benches are built
+with every function aligned to 64 bytes and every jump target to 32 bytes,
+so that code placement does not move the shortest rows between builds.
 
-> **One JS library per process.** The JS matcher benches run once per
-> library, so the timed call meets one library's matchers only and V8
-> may inline them, as in a program that uses that library.
+> **Same answers.** Every library matches names that start with a dot
+> (`dot: true` where it has the option). Each bench checks that all
+> libraries give the same answer on every row, for the 11 match paths and
+> for one path no row matches. Rust checks before the timing and JS after
+> it, so that the check's calls do not change what V8 has learned. Outside
+> these paths the libraries do differ, for example on whether `dir/**`
+> matches `dir` itself.
 
-> **Build cells** time building a matcher for the pattern, and nothing
-> else: what a library does before its first match. On the JS side each
-> iteration gets patterns not seen before, since V8 caches a RegExp by
-> its source: one short literal tag, the same in every member of a set,
-> after the last literal byte outside a class, so that the matcher built
-> has the row's shape.
+> **One JS library per process.** Each JS library's matcher benches run in
+> a process of their own, so V8 meets only that library's code at the timed
+> call, as in a program that uses only that library.
 
-> **Build + first non-match cells** time that build plus the matcher's
-> first call: the regex-based libraries compile their regex or build
-> their search cache (globset, wax) only then, so this is what a one-shot
-> use pays. V8 makes a regex's bytecode on its first run and its native
-> code on the second, and that second step is in no cell: for picomatch
-> it costs about as much again as this one. The call is on a path no row
-> matches, so a list matched one member at a time runs every member
-> instead of stopping at a hit.
+> **Build** times building a matcher from the pattern, and nothing else.
+> V8 caches a RegExp by its source, so on the JS side each build gets a
+> pattern it has not seen: a short tag after the last literal character
+> outside a class, the same tag in every member of a set, so that the
+> pattern keeps its shape.
 
-> **Memory cells** count what a matcher keeps once it has matched
-> every bench path: JS from up to 1,000 distinct patterns of the row's
-> shape per trial (fewer for a wide union, so the regex libraries'
-> RegExps fit V8's code space); Rust from the allocator's count around
-> the build and those matches.
+> **Build + first non-match** adds the matcher's first call. globset and
+> wax build their search cache on that call, and V8 compiles a regex to
+> bytecode on its first run, so this is what a one-shot use pays. V8
+> compiles the regex to native code on its second run, which no cell
+> includes: for picomatch that step costs about as much again. The call is
+> on a path no row matches, so a list that tries one member at a time runs
+> them all.
 
-> **Peak memory cells** count the most one build holds at once, from
-> its start through its matches of every bench path, scratch included.
-> Rust: the allocator's high-water mark (a `realloc` counts as its
-> change in size). JS: the heap's growth across the build and those
-> matches, in a process whose young generation holds a whole build so
-> that no GC runs in between (checked; a trial a GC cut into runs
-> again). With nothing given back, every byte allocated counts, garbage
-> too: the most the heap reaches before a GC, an upper bound on what is
-> live at once, where Rust's is exact. Each cell is the median of 9
-> builds, the JS ones once the code is warm.
+> **Match** times one call. Each iteration matches all 11 paths, and the
+> cell is that time divided by 11.
 
-> **Match cell semantics.** Criterion and mitata both time the full
-> 11-path batch per iteration, and the orchestrator divides by
-> 11, so every `match` cell is the time of one call.
+> **Memory** is what a matcher keeps once it has matched every bench path.
+> Rust counts the heap bytes still allocated after the build and those
+> matches, plus the matcher's own size, the median of 9 builds. JS divides
+> the heap's growth over up to 1,000 builds of the row by their number, the
+> median of 3 trials. Large sets get fewer builds, so that the regex
+> libraries' compiled code fits in V8's code space.
 
+> **Peak memory** is the most one build holds at once, from its start
+> through its matches of every bench path, scratch included, the median of
+> 9 builds. Rust reads the allocator's high-water mark, which is exact. JS
+> reads the heap's growth over the build and its matches, after warm-up
+> runs, in a process whose young generation is large enough that no GC runs
+> in between (checked, and a run a GC cuts into is repeated). With no GC,
+> garbage counts too, so the JS number is an upper bound.
 
 ## Test corpus
 
-### Single-pattern test cases
+### Single patterns
 
 | Row | Pattern | What it tests |
 |---|---|---|
-| `literal` | `src/main.rs` | pure byte-equality, no metacharacters |
-| `simple-wildcard` | `src/*.ts` | one segment-local `*` |
-| `globstar` | `src/**/*.ts` | `**` + segment wildcard |
-| `brace-suffix` | `**/*.{ts,tsx,js,jsx}` | `**` + 4-way brace alternation |
-| `reject-prefilter` | `**/*.md` | `**` + suffix-anchored prefilter (rejects most paths) |
-| `class-anychar` | `src/**/n*d[k-m]e?txt` | character class + multiple wildcards |
-| `brace-anychar` | `src/**/{tob,crazy}/?*.{png,txt}` | brace + `?*` + brace suffix |
+| `literal` | `src/main.rs` | no wildcard |
+| `simple-wildcard` | `src/*.ts` | one `*` |
+| `globstar` | `src/**/*.ts` | `**` and `*` |
+| `brace-suffix` | `**/*.{ts,tsx,js,jsx}` | `**` and a brace of four extensions |
+| `reject-prefilter` | `**/*.md` | `**` and an extension no bench path has |
+| `class-anychar` | `src/**/n*d[k-m]e?txt` | a class, `?` and several `*` |
+| `brace-anychar` | `src/**/{tob,crazy}/?*.{png,txt}` | two braces, `?` and `*` |
 
-### Multi-pattern test sets
+### Pattern sets
 
 | Set | Patterns |
 |---|---|
-| `solo-globstar` | `["**/*.ts"]` (degenerate union of one) |
-| `brace-equiv-4` | 4 ext variants: `**/*.{ts,tsx,js,jsx}` written as separate patterns |
-| `brace-equiv-8` | 8 ext variants |
-| `mixed-roots` | `["src/**/*.ts", "tests/**/*.ts", "lib/**/*.js"]` (different roots) |
-| `huge-set-pos` | 10 positives spanning roots / extensions |
-| `ignore-list-40` | 40 ignore entries of unlike shapes (`fixtures/bench/ignore-list.txt`) |
-| `file-list-100` | 100 literal files over 10 folders (`src/<area>/mod_<i>.ts`): literal paths, kept as one sorted set and answered by one search |
-| `gitignore-89` | a project's .gitignore as globs (`fixtures/bench/gitignore-list.txt`): 79 directories, extensions and file names anywhere and 10 rooted entries; the like shapes merge into one chain each |
-| `infix-dirs-100` | `**/*<i>*/**` for i = 0..99 (`fixtures/bench/infix-list.txt`): a folder name with the number anywhere, which no key can file: globstar searches a path's segments for the hundred numbers in one pass |
-| `global-586` | a global .gitignore as globs (`fixtures/bench/gitignore-global.txt`, from alafourcadev/ultimate-gitignore): 533 file names, extensions and directories anywhere and 53 rooted entries |
-| `openssl-500` | openssl's .gitignore as globs (`fixtures/bench/gitignore-openssl.txt`): 456 rooted entries, 436 of them literal paths, and 44 anywhere |
-| `joomla-705` | the Joomla template of github/gitignore as globs (`fixtures/bench/gitignore-joomla.txt`): 705 rooted entries, 446 literal paths and 258 folders' children (`dir/*`) |
-| `all-cases` | every pattern of this bench but `infix-dirs-100` and the three real .gitignore sets in one union, each once — the widest, most mixed set, and the shape where a per-member matcher loses to a DFA |
+| `solo-globstar` | `**/*.ts` alone |
+| `brace-equiv-4` | `**/*.ts`, `**/*.tsx`, `**/*.js`, `**/*.jsx`: the expansions of `**/*.{ts,tsx,js,jsx}` as separate patterns |
+| `brace-equiv-8` | the same with 8 extensions |
+| `mixed-roots` | `src/**/*.ts`, `tests/**/*.ts`, `lib/**/*.js` |
+| `huge-set-pos` | 10 patterns over several folders and extensions |
+| `ignore-list-40` | 40 ignore entries of different shapes (`fixtures/bench/ignore-list.txt`) |
+| `file-list-100` | 100 file paths with no wildcard, `src/<area>/mod_<i>.ts` over 10 folders (`fixtures/bench/file-list.txt`) |
+| `gitignore-89` | a project's .gitignore as globs (`fixtures/bench/gitignore-list.txt`): 79 entries that match at any depth (folders, extensions, file names) and 10 rooted ones |
+| `infix-dirs-100` | `**/*<i>*/**` for i = 0..99 (`fixtures/bench/infix-list.txt`): a folder whose name holds the number |
+| `global-586` | a global .gitignore as globs (`fixtures/bench/gitignore-global.txt`, from alafourcadev/ultimate-gitignore): 533 entries at any depth and 53 rooted ones |
+| `openssl-500` | openssl's .gitignore as globs (`fixtures/bench/gitignore-openssl.txt`): 456 rooted entries, 436 of them file paths with no wildcard, and 44 at any depth |
+| `joomla-705` | the Joomla template of github/gitignore as globs (`fixtures/bench/gitignore-joomla.txt`): 705 rooted entries, 446 of them file paths with no wildcard and 258 a folder's children (`dir/*`) |
+| `all-cases` | the single patterns and every set from `solo-globstar` to `gitignore-89` in one union, each pattern once |
 
-Each library matches a set the way it offers to: globstar through
-`Glob::union` / `globstar(list)`, globset through one `GlobSet`, wax
-through `wax::any`, picomatch and micromatch through their list form
-(their matcher tries the members in order and stops at the first hit).
-minimatch and the fast-glob crate have no list form, so their columns loop
-one single-pattern matcher per member the same way, as a caller would.
-micromatch's matcher is picomatch's: its column is picomatch 2.3.2, the
-version micromatch 4 depends on.
+Each library matches a set through its own set API: globstar through
+`Glob::union` and `globstar(list)`, globset through one `GlobSet`, wax
+through `wax::any`, picomatch and micromatch through their list form,
+which tries the members in order and stops at the first match. minimatch
+and the fast-glob crate have no set API, so their columns try one matcher
+per member in the same way. micromatch matches through picomatch 2.3.2,
+the version micromatch 4 depends on.
 
-Three libraries are left out. Node's `path.matchesGlob` and `fs.glob`
-take no `dot` option, so they cannot answer with `dot: true` (`.env`
-is a bench path); the Rust `glob` crate has no braces and no set form.
+Three libraries are left out. Node's `path.matchesGlob` and `fs.glob` have
+no `dot` option, so they cannot give the same answers (`.env` is a bench
+path). The Rust `glob` crate has no braces and no set API.
 
-wax compiles the whole set into one regex and matches it with a lazy DFA:
-its match cost is flat in the member count, and it pays for that at build
-and in memory, many times globstar's on these sets. globstar matches a
-set through its chains or its NFA, whose cost grows with the members, so
-on the wide mixed sets (`ignore-list-40`, `all-cases` and the four
-.gitignore sets) wax's match is the faster one, and on `infix-dirs-100`, whose hundred numbers globstar finds by
-one search of each segment, wax's is a little faster and globset's a
-little slower. Its `file-list-100` match is a length check: the regex
-crate rejects a path shorter or longer than any match can be, and no
-bench path is as long as a member (15–20 bytes).
+wax compiles a whole set into one regex. Its match time stays flat as the
+set grows, and it pays for that at build time and in memory, many times
+globstar's on these sets. globstar's match time grows with the set, so on
+the large mixed sets (`ignore-list-40`, `all-cases` and the four
+.gitignore sets) wax matches faster. On `infix-dirs-100` wax's match is a
+little faster than globstar's and globset's a little slower. On
+`file-list-100` wax only checks the path's length: the regex crate rejects
+a path shorter or longer than any match can be, and no bench path is as
+long as a member (15 to 20 bytes).
 
-### Match input — 11 paths (identical on both runtimes)
+### Match paths
+
+The 11 paths every match row answers, the same in both runtimes:
 
 ```
 src/main.ts
@@ -141,34 +134,35 @@ target/debug/build/foo
 src/a/bigger/path/to/the/crazy/needle.txt
 ```
 
-### Walker tree shapes
+### Walker trees
 
-Walker rows are labeled `<scale>_<pattern-set>`. Two temp-dir trees
-are built once and kept between runs, with identical shape on both sides
-and three files under dot folders; a tree whose files are not all there
-is built again. Before timing, each walker must find what globstar's
-matcher picks from the tree's own file list.
+A walker row is named `<scale>_<pattern set>`. Each runtime builds two
+trees of the same shape in the temp folder and keeps them between runs. A
+tree with a missing file is built again. Three files sit under dot folders.
 
-The walkers differ in ways the times hold: the Rust ones read one folder
-at a time, while `@globstar/walk` keeps every folder it has found in
-flight on Node's thread pool (over a hundred reads at once on the large
-tree); the JS walkers all return relative paths; globstar-walk follows
-symlinks (its default) and globwalk and ignore do not, though the trees
-hold none.
-
-| Scale | ~Files | Generator parameters (`packages/bench/benches/walker.js`) |
+| Scale | Files | Generator parameters (`packages/bench/benches/walker.js`) |
 |---|---|---|
-| `small` | ~120 | 1 area × 5 modules × 1 sub; 5 tests; 5 pkgs × 5 files; 10 dist chunks |
-| `large` | ~25,000 | 5 areas × 50 modules × 10 subs; 200 tests; 200 pkgs × 30 files; 500 dist chunks |
+| `small` | 123 | 1 area × 5 modules × 1 sub-folder, 5 tests, 5 packages × 5 files, 10 dist chunks |
+| `large` | 24,403 | 5 areas × 50 modules × 10 sub-folders, 200 tests, 200 packages × 30 files, 500 dist chunks |
 
-Four pattern sets per scale. `multi-small` (4 extensions anywhere) and
-`multi-huge` (10 patterns, three of them anywhere) leave no folder to
-skip, so every walker reads the whole tree; `rooted`
-(`src/**/*.ts`, `tests/**/*.ts`) lets a walker start in the two
-folders, and `ignore` (`**/*.ts`, `**/*.js` without
-`**/node_modules/**` and `dist/**`) lets it pass over the two folders
-the ignore list covers. The ignore list goes to each walker's own option,
-or as `!` patterns to globwalk and ignore, which take it that way.
+Four pattern sets per scale:
+
+- `multi-small`: 4 extensions at any depth.
+- `multi-huge`: 10 patterns, 3 of them at any depth.
+- `rooted`: `src/**/*.ts` and `tests/**/*.ts`.
+- `ignore`: `**/*.ts` and `**/*.js`, with `**/node_modules/**` and
+  `dist/**` ignored.
+
+With `multi-small` and `multi-huge` every walker reads the whole tree. With
+`rooted` a walker can start in the two folders, and with `ignore` it can
+skip the two ignored ones.
+
+Before the timing, each walker's result is checked against the files
+globstar's matcher picks from the tree's own list: JS compares the lists,
+Rust their counts.
+
+The Rust walkers read one folder at a time. `@globstar/walk` starts a read
+for every folder as soon as it finds it, and Node's thread pool runs them.
 
 ## Single-pattern matcher
 
