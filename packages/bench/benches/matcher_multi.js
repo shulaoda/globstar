@@ -4,30 +4,23 @@ import micro from "micromatch";
 import { compileMatcher, globstar } from "@globstar/core";
 import { PATTERN_SETS, fresh, matcherBench } from "./shared.js";
 
-function buildPerPattern(compileSingle) {
-  return (patterns) => patterns.map(compileSingle);
-}
-function runPerPattern(matchOne) {
-  return (arr, s) => {
-    for (let i = 0; i < arr.length; i++) {
-      if (matchOne(arr[i], s)) return true;
-    }
-    return false;
-  };
-}
-
 const DOT = { dot: true };
 
 await matcherBench(
   "Pattern set",
   PATTERN_SETS,
   [
-    ["globstar", (patterns) => globstar(patterns), (fn, s) => fn(s)],
+    ["globstar", (patterns) => globstar(patterns), (m, s) => m(s)],
     ["picomatch", (patterns) => pico(patterns, DOT), (m, s) => m(s)],
+    // minimatch has no set API: one matcher per member, tried in order
+    // until one matches, as picomatch's list form does.
     [
       "minimatch",
-      buildPerPattern((b) => new Minimatch(b, DOT)),
-      runPerPattern((m, s) => m.match(s)),
+      (patterns) => patterns.map((p) => new Minimatch(p, DOT)),
+      (ms, s) => {
+        for (let i = 0; i < ms.length; i++) if (ms[i].match(s)) return true;
+        return false;
+      },
     ],
     ["micromatch", (patterns) => micro.matcher(patterns, DOT), (m, s) => m(s)],
   ],

@@ -4,35 +4,50 @@
 //! the first hit, as a caller would.
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use fast_glob::glob_match as fg_glob_match;
-use globset::GlobBuilder;
 use globstar::Glob;
 use std::hint::black_box;
 use std::path::Path;
-use wax::Program as WaxPattern;
+use wax::Program as _;
 
 mod common;
-use common::{MISS, PATHS};
+use common::{MISS, PATHS, SETS, globset_set};
 
 fn build_globstar(patterns: &[&str]) -> Glob {
-    Glob::union(patterns.iter().copied()).unwrap()
-}
-
-fn build_globset(patterns: &[&str]) -> globset::GlobSet {
-    let mut b = globset::GlobSetBuilder::new();
-    for p in patterns {
-        b.add(
-            GlobBuilder::new(p)
-                .literal_separator(true)
-                .build()
-                .expect("globset parse"),
-        );
-    }
-    b.build().expect("globset build")
+    Glob::union(patterns.iter().copied()).expect("globstar parse")
 }
 
 fn build_wax<'a>(patterns: &[&'a str]) -> wax::Any<'a> {
-    wax::any(patterns.iter().copied()).expect("wax any")
+    wax::any(patterns.iter().copied()).expect("wax parse")
+}
+
+/// Every library gives globstar's answer on every pair, the miss path
+/// included, so the rows time the same answers.
+fn assert_all_agree() {
+    for (label, patterns) in SETS.iter() {
+        let globstar = build_globstar(patterns);
+        let globset = globset_set(patterns);
+        let wax = build_wax(patterns);
+        assert!(
+            !globstar.is_match(MISS.as_bytes()),
+            "`{label}` matches {MISS}"
+        );
+        for &path in PATHS.iter().chain([&MISS]) {
+            let want = globstar.is_match(path.as_bytes());
+            for (name, got) in [
+                ("globset", globset.is_match(Path::new(path))),
+                ("wax", wax.is_match(path)),
+                (
+                    "fast_glob",
+                    patterns.iter().any(|p| fast_glob::glob_match(p, path)),
+                ),
+            ] {
+                assert_eq!(
+                    want, got,
+                    "globstar and {name} disagree on `{label}` / `{path}`"
+                );
+            }
+        }
+    }
 }
 
 fn bench_build(c: &mut Criterion, label: &str, patterns: &[&str]) {
@@ -41,7 +56,7 @@ fn bench_build(c: &mut Criterion, label: &str, patterns: &[&str]) {
         b.iter(|| black_box(build_globstar(black_box(patterns))));
     });
     group.bench_function("globset", |b| {
-        b.iter(|| black_box(build_globset(black_box(patterns))));
+        b.iter(|| black_box(globset_set(black_box(patterns))));
     });
     group.bench_function("wax", |b| {
         b.iter(|| black_box(build_wax(black_box(patterns))));
@@ -52,44 +67,43 @@ fn bench_build(c: &mut Criterion, label: &str, patterns: &[&str]) {
 /// Regex-backed matchers build their search cache on first use, and a
 /// miss makes separate matchers all run.
 fn bench_compile(c: &mut Criterion, label: &str, patterns: &[&str]) {
-    let first = MISS;
     let mut group = c.benchmark_group(format!("compile_{label}"));
     group.bench_function("globstar", |b| {
-        b.iter(|| black_box(build_globstar(black_box(patterns)).is_match(first.as_bytes())));
+        b.iter(|| black_box(build_globstar(black_box(patterns)).is_match(MISS.as_bytes())));
     });
     group.bench_function("globset", |b| {
-        b.iter(|| black_box(build_globset(black_box(patterns)).is_match(Path::new(first))));
+        b.iter(|| black_box(globset_set(black_box(patterns)).is_match(Path::new(MISS))));
     });
     group.bench_function("wax", |b| {
-        b.iter(|| black_box(build_wax(black_box(patterns)).is_match(first)));
+        b.iter(|| black_box(build_wax(black_box(patterns)).is_match(MISS)));
     });
     group.finish();
 }
 
 fn bench_match(c: &mut Criterion, label: &str, patterns: &[&str]) {
-    let gs = build_globstar(patterns);
-    let gset = build_globset(patterns);
-    let wax_g = build_wax(patterns);
+    let globstar = build_globstar(patterns);
+    let globset = globset_set(patterns);
+    let wax = build_wax(patterns);
 
     let mut group = c.benchmark_group(format!("match_{label}"));
     group.bench_function("globstar", |b| {
         b.iter(|| {
             for p in PATHS.iter() {
-                black_box(gs.is_match(black_box(p.as_bytes())));
+                black_box(globstar.is_match(black_box(p.as_bytes())));
             }
         });
     });
     group.bench_function("globset", |b| {
         b.iter(|| {
             for p in PATHS.iter() {
-                black_box(gset.is_match(black_box(Path::new(p))));
+                black_box(globset.is_match(black_box(Path::new(p))));
             }
         });
     });
     group.bench_function("wax", |b| {
         b.iter(|| {
             for p in PATHS.iter() {
-                black_box(wax_g.is_match(black_box(*p)));
+                black_box(wax.is_match(black_box(*p)));
             }
         });
     });
@@ -98,7 +112,7 @@ fn bench_match(c: &mut Criterion, label: &str, patterns: &[&str]) {
             for p in PATHS.iter() {
                 let any = patterns
                     .iter()
-                    .any(|pat| fg_glob_match(black_box(pat), black_box(*p)));
+                    .any(|pat| fast_glob::glob_match(black_box(pat), black_box(*p)));
                 black_box(any);
             }
         });
@@ -106,39 +120,12 @@ fn bench_match(c: &mut Criterion, label: &str, patterns: &[&str]) {
     group.finish();
 }
 
-/// Every library gives globstar's answer on every pair, the miss path
-/// included, so the rows time the same answers.
-fn assert_all_agree() {
-    for (label, patterns) in common::sets() {
-        let union = build_globstar(&patterns);
-        let gset = build_globset(&patterns);
-        let wax_g = build_wax(&patterns);
-        assert!(!union.is_match(MISS.as_bytes()), "`{label}` matches {MISS}");
-        for &path in PATHS.iter().chain([&MISS]) {
-            let want = union.is_match(path.as_bytes());
-            for (name, got) in [
-                ("globset", gset.is_match(Path::new(path))),
-                ("wax", wax_g.is_match(path)),
-                (
-                    "fast_glob",
-                    patterns.iter().any(|pat| fg_glob_match(pat, path)),
-                ),
-            ] {
-                assert_eq!(
-                    want, got,
-                    "globstar vs {name} disagree on `{label}` / `{path}`"
-                );
-            }
-        }
-    }
-}
-
 fn bench_all(c: &mut Criterion) {
     assert_all_agree();
-    for (label, patterns) in common::sets() {
-        bench_build(c, label, &patterns);
-        bench_compile(c, label, &patterns);
-        bench_match(c, label, &patterns);
+    for (label, patterns) in SETS.iter() {
+        bench_build(c, label, patterns);
+        bench_compile(c, label, patterns);
+        bench_match(c, label, patterns);
     }
 }
 

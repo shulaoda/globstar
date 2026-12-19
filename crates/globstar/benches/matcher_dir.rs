@@ -10,7 +10,7 @@ use globstar::Glob;
 use std::hint::black_box;
 
 mod common;
-use common::{DIRS, SINGLE};
+use common::{DIRS, SETS, SINGLE};
 
 fn bench_dir(c: &mut Criterion, label: &str, glob: &Glob) {
     let mut group = c.benchmark_group(format!("dir_{label}"));
@@ -26,11 +26,11 @@ fn bench_dir(c: &mut Criterion, label: &str, glob: &Glob) {
 
 fn bench_all(c: &mut Criterion) {
     for &(label, pattern) in SINGLE.iter() {
-        let glob = Glob::new(pattern).expect("compile");
+        let glob = Glob::new(pattern).expect("globstar parse");
         bench_dir(c, label, &glob);
     }
-    for (label, patterns) in common::sets() {
-        let glob = Glob::union(patterns.iter().copied()).unwrap();
+    for (label, patterns) in SETS.iter() {
+        let glob = Glob::union(patterns.iter().copied()).expect("globstar parse");
         bench_dir(c, label, &glob);
     }
 }

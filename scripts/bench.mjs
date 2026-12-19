@@ -139,7 +139,9 @@ function parseMitata(text) {
   return out;
 }
 
-function parseTable(text, headerHint) {
+// The one memory table a step prints: its header line starts with
+// "Pattern", the cells are split on `|` or on runs of spaces.
+function parseTable(text) {
   const split = (line) =>
     (line.includes("|") ? line.split(/\s*\|\s*/) : line.split(/\s{2,}/))
       .map((c) => c.trim())
@@ -149,7 +151,7 @@ function parseTable(text, headerHint) {
   let cols = null;
   for (const line of lines) {
     if (!line.trim()) continue;
-    if (line.includes(headerHint) && cols === null) {
+    if (line.startsWith("Pattern") && cols === null) {
       cols = split(line);
       continue;
     }
@@ -362,7 +364,7 @@ if (!SKIP_RUST) {
     ]),
   );
   // Through cargo, so a CARGO_TARGET_DIR build is the one that runs.
-  const memory = (name, bin, hint, ...flags) =>
+  const memory = (name, bin, ...flags) =>
     parseTable(
       step(name, "cargo", [
         "run",
@@ -375,18 +377,17 @@ if (!SKIP_RUST) {
         "--",
         ...flags,
       ]),
-      hint,
     );
-  rust.singleMem = memory("rust single memory", "matcher-single-memory", "Pattern");
-  rust.singlePeak = memory("rust single peak", "matcher-single-memory", "Pattern", "--peak");
-  rust.multiMem = memory("rust multi memory", "matcher-multi-memory", "Pattern set");
-  rust.multiPeak = memory("rust multi peak", "matcher-multi-memory", "Pattern set", "--peak");
+  rust.singleMem = memory("rust single memory", "matcher-single-memory");
+  rust.singlePeak = memory("rust single peak", "matcher-single-memory", "--peak");
+  rust.multiMem = memory("rust multi memory", "matcher-multi-memory");
+  rust.multiPeak = memory("rust multi peak", "matcher-multi-memory", "--peak");
 }
 
 if (!SKIP_JS) {
   // A process per library, so that no two share V8's feedback at the timed
   // call; their groups and table rows are merged.
-  const perLib = (name, bench, hint, flags = [], args = []) => {
+  const perLib = (name, bench, flags = [], args = []) => {
     const times = {};
     const table = {};
     for (const lib of ["globstar", "picomatch", "minimatch", "micromatch"]) {
@@ -399,30 +400,22 @@ if (!SKIP_JS) {
       ]);
       for (const [group, row] of Object.entries(parseMitata(raw)))
         Object.assign((times[group] ??= {}), row);
-      for (const [label, row] of Object.entries(parseTable(raw, hint)))
+      for (const [label, row] of Object.entries(parseTable(raw)))
         Object.assign((table[label] ??= {}), row);
     }
     return { times, table };
   };
   const single = "packages/bench/benches/matcher_single.js";
   const multi = "packages/bench/benches/matcher_multi.js";
-  ({ times: js.matcherSingle, table: js.singleMem } = perLib(
-    "js matcher single",
-    single,
-    "Pattern  ",
-  ));
-  ({ times: js.matcherMulti, table: js.multiMem } = perLib(
-    "js matcher multi",
-    multi,
-    "Pattern set",
-  ));
+  ({ times: js.matcherSingle, table: js.singleMem } = perLib("js matcher single", single));
+  ({ times: js.matcherMulti, table: js.multiMem } = perLib("js matcher multi", multi));
 
   // Peak memory in processes of their own, whose young generation holds a
   // whole build so that no GC runs inside one; the timings above run
   // with V8's defaults.
   const peakFlags = ["--min-semi-space-size=64", "--max-semi-space-size=64"];
-  js.singlePeak = perLib("js single peak", single, "Pattern  ", peakFlags, ["--peak"]).table;
-  js.multiPeak = perLib("js multi peak", multi, "Pattern set", peakFlags, ["--peak"]).table;
+  js.singlePeak = perLib("js single peak", single, peakFlags, ["--peak"]).table;
+  js.multiPeak = perLib("js multi peak", multi, peakFlags, ["--peak"]).table;
 
   js.walker = parseMitata(
     step("js walker", "node", ["--expose-gc", "packages/bench/benches/walker.js"]),
@@ -564,13 +557,20 @@ so that code placement does not move the shortest rows between builds.
 
 > **One JS library per process.** Each JS library's matcher benches run in
 > a process of their own, so V8 meets only that library's code at the timed
-> call, as in a program that uses only that library.
+> call, as in a program that uses only that library. The rows of one
+> library share that process, so a JS cell also depends on the rows timed
+> before it. Timed alone, globstar's single-pattern match cells come out
+> up to a third lower, picomatch's and micromatch's up to a sixth, and
+> minimatch's barely move.
 
 > **Build** times building a matcher from the pattern, and nothing else.
 > V8 caches a RegExp by its source, so on the JS side each build gets a
 > pattern it has not seen: a short tag after the last literal character
 > outside a class, the same tag in every member of a set, so that the
-> pattern keeps its shape.
+> pattern keeps its shape. That is what a program pays once for each
+> pattern. A program that builds the same pattern again hits V8's cache,
+> and picomatch's build + first non-match then runs 3 to 27 times faster.
+> globstar keeps no such cache, and gets at most about twice as fast.
 
 > **Build + first non-match** adds the matcher's first call. globset and
 > wax build their search cache on that call, and V8 compiles a regex to
@@ -684,9 +684,8 @@ With \`multi-small\` and \`multi-huge\` every walker reads the whole tree. With
 \`rooted\` a walker can start in the two folders, and with \`ignore\` it can
 skip the two ignored ones.
 
-Before the timing, each walker's result is checked against the files
-globstar's matcher picks from the tree's own list: JS compares the lists,
-Rust their counts.
+Before the timing, each walker's list of files is checked against the
+files globstar's matcher picks from the tree's own list.
 
 The Rust walkers read one folder at a time. \`@globstar/walk\` starts a read
 for every folder as soon as it finds it, and Node's thread pool runs them.

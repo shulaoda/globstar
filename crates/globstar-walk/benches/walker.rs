@@ -1,5 +1,5 @@
 //! Multi-pattern walks against globwalk and `ignore::WalkBuilder` on
-//! two tree scales (about 120 and 25K files) with a 4- and a
+//! two tree scales (123 and 24,403 files) with a 4- and a
 //! 10-pattern set, which leave no folder to skip, a rooted set and an
 //! ignore list. `wax::walk` takes one pattern, so it is left out.
 
@@ -129,8 +129,9 @@ fn build_tree(shape: &TreeShape) -> (PathBuf, Vec<String>) {
     (root, paths)
 }
 
-/// Each walker must find what globstar's matcher picks from the tree's own
-/// list before it is timed, or the bench stops.
+/// Each walker must find the files globstar's matcher picks from the
+/// tree's own list before it is timed, or the bench stops. A walk returns
+/// the paths it found, as a caller would keep them.
 fn bench_combo(
     c: &mut Criterion,
     scale: &str,
@@ -142,10 +143,12 @@ fn bench_combo(
 ) {
     let glob = Glob::union(patterns).unwrap();
     let skip: Vec<Glob> = ignore.iter().map(|p| Glob::new(p).unwrap()).collect();
-    let want = paths
+    let mut want: Vec<PathBuf> = paths
         .iter()
         .filter(|p| glob.is_match(p.as_bytes()) && !skip.iter().any(|g| g.is_match(p.as_bytes())))
-        .count();
+        .map(|p| root.join(p))
+        .collect();
+    want.sort();
     // globwalk and the ignore crate take an ignore entry as a `!` pattern.
     let all: Vec<String> = patterns
         .iter()
@@ -159,14 +162,15 @@ fn bench_combo(
             ..WalkOptions::new(root)
         };
         let w = Walk::from_patterns(black_box(patterns), opts).unwrap();
-        w.filter(|r| r.is_ok()).count()
+        w.filter_map(|e| e.ok()).map(|e| e.into_path()).collect()
     };
     let globwalk = || {
         globwalk::GlobWalkerBuilder::from_patterns(root, black_box(&all))
             .build()
             .unwrap()
             .filter_map(|e| e.ok())
-            .count()
+            .map(|e| e.into_path())
+            .collect()
     };
     let ignore = || {
         let mut ob = OverrideBuilder::new(root);
@@ -180,17 +184,23 @@ fn bench_combo(
         wb.overrides(ov);
         wb.build()
             .filter_map(|e| e.ok())
-            .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
-            .count()
+            .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+            .map(|e| e.into_path())
+            .collect()
     };
-    let walkers: [(&str, &dyn Fn() -> usize); 3] = [
+    let walkers: [(&str, &dyn Fn() -> Vec<PathBuf>); 3] = [
         ("globstar_walk", &globstar_walk),
         ("globwalk", &globwalk),
         ("ignore", &ignore),
     ];
     let mut g = c.benchmark_group(format!("walk_{scale}_{label}"));
     for (name, walk) in walkers {
-        assert_eq!(walk(), want, "{name} on the {scale} tree, {label}");
+        let mut found = walk();
+        found.sort();
+        assert!(
+            found == want,
+            "{name} finds other files on the {scale} tree, {label}"
+        );
         g.bench_function(name, |b| b.iter(|| black_box(walk())));
     }
     g.finish();

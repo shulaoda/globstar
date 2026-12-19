@@ -1,6 +1,7 @@
-//! The bench corpus, read from `fixtures/`; the JS benches read the same
-//! files, so the rows of the two runtimes line up. `tools/memory-check`
-//! includes this module by path.
+//! The bench corpus, read from `fixtures/`, and globset's setup. The JS
+//! benches read the same files, so the rows of the two runtimes line up.
+//! `tools/memory-check` includes this module by path, so that it measures
+//! the matchers the benches time.
 #![allow(dead_code)]
 
 use std::sync::LazyLock;
@@ -38,62 +39,89 @@ pub static SINGLE: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
 /// `(label, patterns)`: the sets file, the three list files,
 /// `infix-dirs-100`, the three real `.gitignore` sets, and `all-cases`,
 /// every pattern of the bench but the last four in one union.
-pub fn sets() -> Vec<(&'static str, Vec<&'static str>)> {
-    let mut out: Vec<_> = lines(include_str!("../../../../fixtures/bench/sets.tsv"))
-        .into_iter()
-        .map(|l| {
-            let mut cols = l.split('\t');
-            (cols.next().unwrap(), cols.collect())
-        })
-        .collect();
-    out.push((
-        "ignore-list-40",
-        lines(include_str!("../../../../fixtures/bench/ignore-list.txt")),
-    ));
-    out.push((
-        "file-list-100",
-        lines(include_str!("../../../../fixtures/bench/file-list.txt")),
-    ));
-    out.push((
-        "gitignore-89",
-        lines(include_str!(
-            "../../../../fixtures/bench/gitignore-list.txt"
-        )),
-    ));
+pub static SETS: LazyLock<Vec<(&str, Vec<&str>)>> = LazyLock::new(|| {
+    let mut sets: Vec<(&str, Vec<&str>)> =
+        lines(include_str!("../../../../fixtures/bench/sets.tsv"))
+            .into_iter()
+            .map(|l| {
+                let mut cols = l.split('\t');
+                (cols.next().unwrap(), cols.collect())
+            })
+            .collect();
+    sets.extend([
+        (
+            "ignore-list-40",
+            lines(include_str!("../../../../fixtures/bench/ignore-list.txt")),
+        ),
+        (
+            "file-list-100",
+            lines(include_str!("../../../../fixtures/bench/file-list.txt")),
+        ),
+        (
+            "gitignore-89",
+            lines(include_str!(
+                "../../../../fixtures/bench/gitignore-list.txt"
+            )),
+        ),
+    ]);
     let mut all: Vec<&str> = Vec::new();
     for p in SINGLE
         .iter()
         .map(|&(_, p)| p)
-        .chain(out.iter().flat_map(|(_, ps)| ps.iter().copied()))
+        .chain(sets.iter().flat_map(|(_, ps)| ps.iter().copied()))
     {
         if !all.contains(&p) {
             all.push(p);
         }
     }
-    out.push((
-        "infix-dirs-100",
-        lines(include_str!("../../../../fixtures/bench/infix-list.txt")),
-    ));
-    out.push((
-        "global-586",
-        lines(include_str!(
-            "../../../../fixtures/bench/gitignore-global.txt"
-        )),
-    ));
-    out.push((
-        "openssl-500",
-        lines(include_str!(
-            "../../../../fixtures/bench/gitignore-openssl.txt"
-        )),
-    ));
-    out.push((
-        "joomla-705",
-        lines(include_str!(
-            "../../../../fixtures/bench/gitignore-joomla.txt"
-        )),
-    ));
-    out.push(("all-cases", all));
-    out
+    sets.extend([
+        (
+            "infix-dirs-100",
+            lines(include_str!("../../../../fixtures/bench/infix-list.txt")),
+        ),
+        (
+            "global-586",
+            lines(include_str!(
+                "../../../../fixtures/bench/gitignore-global.txt"
+            )),
+        ),
+        (
+            "openssl-500",
+            lines(include_str!(
+                "../../../../fixtures/bench/gitignore-openssl.txt"
+            )),
+        ),
+        (
+            "joomla-705",
+            lines(include_str!(
+                "../../../../fixtures/bench/gitignore-joomla.txt"
+            )),
+        ),
+        ("all-cases", all),
+    ]);
+    sets
+});
+
+/// globset's matcher for one pattern. `literal_separator` keeps `*` and
+/// `?` inside one segment, as in every other library of the bench.
+pub fn globset_matcher(pattern: &str) -> globset::GlobMatcher {
+    globset_glob(pattern).compile_matcher()
+}
+
+/// globset's matcher for a set: one `GlobSet`.
+pub fn globset_set(patterns: &[&str]) -> globset::GlobSet {
+    let mut set = globset::GlobSetBuilder::new();
+    for p in patterns {
+        set.add(globset_glob(p));
+    }
+    set.build().expect("globset build")
+}
+
+fn globset_glob(pattern: &str) -> globset::Glob {
+    globset::GlobBuilder::new(pattern)
+        .literal_separator(true)
+        .build()
+        .expect("globset parse")
 }
 
 fn lines(text: &'static str) -> Vec<&'static str> {

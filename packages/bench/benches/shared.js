@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { GCProfiler } from "node:v8";
 import { bench, run, group, summary, do_not_optimize } from "mitata";
 
-const N_TRIAL = 1000;
+const MAX_BUILDS = 1000;
 // The builds a memory trial keeps hold their compiled regex code at once,
 // and V8's code space ran out at 50,000 members (500 picomatch builds of
 // infix-dirs-100, ~100 MB of code), far below the heap limit.
@@ -15,11 +15,17 @@ const fixture = (name) =>
     .split("\n")
     .filter((l) => l !== "" && !l.startsWith("#"));
 
-// The A/B driver (`bench.mjs --compare`) passes `--compare`, which adds the
+const flag = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+// `--lib=<name>` times that library alone, so that the timed call meets
+// one library's matchers only, as in a program that uses it. The A/B
+// driver (`bench.mjs --compare`) passes `--compare`, which adds the
 // directory rows and drops the memory table, and `--only=<regex>`, which
-// registers only the groups it matches.
+// registers only the groups it matches. `--peak` prints the peak memory
+// table alone.
+const LIB = flag("lib");
+const ONLY = new RegExp(flag("only") ?? "");
 const COMPARE = process.argv.includes("--compare");
-const ONLY = new RegExp(process.argv.find((a) => a.startsWith("--only="))?.slice(7) ?? "");
+const PEAK = process.argv.includes("--peak");
 
 export const PATHS = fixture("paths.txt");
 // The directories above PATHS, each once, in the order a walk meets them.
@@ -30,10 +36,7 @@ for (const path of PATHS) {
     if (!DIRS.includes(dir)) DIRS.push(dir);
   }
 }
-export const PATTERNS = fixture("single.tsv").map((l) => {
-  const [label, pattern] = l.split("\t");
-  return [label, pattern];
-});
+export const PATTERNS = fixture("single.tsv").map((l) => l.split("\t"));
 export const PATTERN_SETS = [
   ...fixture("sets.tsv").map((l) => {
     const [label, ...patterns] = l.split("\t");
@@ -105,17 +108,14 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
     process.exit(1);
   }
   const inputs = rows.map(([, input]) => input);
-  // `--lib=<name>` times that library alone, so that the timed call meets
-  // one library's matchers only, as in a program that uses it.
-  const lib = process.argv.find((a) => a.startsWith("--lib="))?.slice(6);
-  if (lib !== undefined && !libs.some(([name]) => name === lib)) {
-    throw new Error(`no library ${lib}`);
+  if (LIB !== undefined && !libs.some(([name]) => name === LIB)) {
+    throw new Error(`no library ${LIB}`);
   }
-  const timed = lib === undefined ? libs : libs.filter(([name]) => name === lib);
+  const timed = LIB === undefined ? libs : libs.filter(([name]) => name === LIB);
 
   const timedGroup = (name, f) => ONLY.test(name) && group(name, f);
 
-  if (process.argv.includes("--peak")) {
+  if (PEAK) {
     assertAgree(libs, inputs);
     console.log(`===== PEAK MEMORY (median of ${PEAK_TRIALS}, B/build) =====\n`);
     const bias = peakOf(
@@ -136,10 +136,10 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   // Match and directory rows time every path (directory) per iteration, as
   // criterion does; the driver divides a match row by the number of paths.
   for (const [label, input] of rows) {
-    const matchers = timed.map(([name, build, call]) => [name, build(input), call]);
     timedGroup(`match: ${label}`, () => {
       summary(() => {
-        for (const [name, m, call] of matchers) {
+        for (const [name, build, call] of timed) {
+          const m = build(input);
           bench(name, () => {
             for (const path of PATHS) do_not_optimize(call(m, path));
           });
@@ -149,10 +149,10 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
   }
 
   const [dirName, dirBuild, dirCall] = dirLib;
-  if (COMPARE && (lib === undefined || lib === dirName)) {
+  if (COMPARE && (LIB === undefined || LIB === dirName)) {
     for (const [label, input] of rows) {
-      const m = dirBuild(input);
       timedGroup(`dir: ${label}`, () => {
+        const m = dirBuild(input);
         bench(dirName, () => {
           for (const dir of DIRS) do_not_optimize(dirCall(m, dir));
         });
@@ -199,18 +199,14 @@ export async function matcherBench(header, rows, libs, freshen, dirLib) {
 }
 
 function memoryTable(header, rows, libs, cell) {
-  const widths = [22, 12, 16, 12, 12, 12];
-  const head = [header, ...libs.map(([n]) => n)]
-    .map((s, i) => s.padEnd(widths[i] || 12))
-    .join(" | ");
+  const head = [header.padEnd(22), ...libs.map(([name]) => name.padStart(12))].join(" | ");
   console.log(head);
   console.log("-".repeat(head.length));
   for (const [label, input] of rows) {
-    const cells = [label.padEnd(widths[0])];
-    libs.forEach(([, build, call], i) => {
-      cells.push(`${Math.round(cell(build, call, input))} B`.padStart(widths[i + 1] || 12));
-    });
-    console.log(cells.join(" | "));
+    const cells = libs.map(([, build, call]) =>
+      `${Math.round(cell(build, call, input))} B`.padStart(12),
+    );
+    console.log([label.padEnd(22), ...cells].join(" | "));
   }
 }
 
@@ -225,7 +221,7 @@ function snapHeap() {
 
 function trialMem(build, call, input, freshen) {
   const members = Array.isArray(input) ? input.length : 1;
-  const n = Math.min(N_TRIAL, Math.max(20, Math.floor(MEMBERS_PER_TRIAL / members)));
+  const n = Math.min(MAX_BUILDS, Math.max(20, Math.floor(MEMBERS_PER_TRIAL / members)));
   for (let i = 0; i < 100; i++) call(build(freshen(input)), PATHS[0]);
   gcSweep();
   const before = snapHeap();
@@ -241,12 +237,12 @@ function trialMem(build, call, input, freshen) {
 
 function trialPeak(build, call, input, freshen) {
   for (let tries = 0; tries < 10; tries++) {
-    const fresh = freshen(input);
+    const pattern = freshen(input);
     gcSweep();
     const gcs = new GCProfiler();
     gcs.start();
     const before = process.memoryUsage();
-    const m = build(fresh);
+    const m = build(pattern);
     for (let i = 0; i < PATHS.length; i++) call(m, PATHS[i]);
     const after = process.memoryUsage();
     if (gcs.stop().statistics.length === 0) return heap(after) - heap(before);

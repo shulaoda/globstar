@@ -5,18 +5,20 @@
 //! stateless, so it has a `match` row only.
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use fast_glob::glob_match as fg_glob_match;
-use globset::GlobBuilder;
 use globstar::Glob;
 use std::hint::black_box;
 use std::path::Path;
-use wax::Program as WaxPattern;
+use wax::Program as _;
 
 mod common;
-use common::{MISS, PATHS, SINGLE};
+use common::{MISS, PATHS, SINGLE, globset_matcher};
 
 fn build_globstar(pattern: &str) -> Glob {
-    Glob::new(pattern).expect("compile")
+    Glob::new(pattern).expect("globstar parse")
+}
+
+fn build_wax(pattern: &str) -> wax::Glob<'_> {
+    wax::Glob::new(pattern).expect("wax parse")
 }
 
 /// Every library gives globstar's answer on every pair, the miss path
@@ -24,8 +26,8 @@ fn build_globstar(pattern: &str) -> Glob {
 fn assert_all_agree() {
     for &(label, pattern) in SINGLE.iter() {
         let globstar = build_globstar(pattern);
-        let gs = strict_globset(pattern);
-        let wax_g = wax::Glob::new(pattern).expect("wax parse");
+        let globset = globset_matcher(pattern);
+        let wax = build_wax(pattern);
         assert!(
             !globstar.is_match(MISS.as_bytes()),
             "`{label}` matches {MISS}"
@@ -33,25 +35,17 @@ fn assert_all_agree() {
         for &path in PATHS.iter().chain([&MISS]) {
             let want = globstar.is_match(path.as_bytes());
             for (name, got) in [
-                ("globset", gs.is_match(Path::new(path))),
-                ("wax", wax_g.is_match(path)),
-                ("fast_glob", fg_glob_match(pattern, path)),
+                ("globset", globset.is_match(Path::new(path))),
+                ("wax", wax.is_match(path)),
+                ("fast_glob", fast_glob::glob_match(pattern, path)),
             ] {
                 assert_eq!(
                     want, got,
-                    "globstar vs {name} disagree on `{label}` `{pattern}` / `{path}`"
+                    "globstar and {name} disagree on `{label}` / `{path}`"
                 );
             }
         }
     }
-}
-
-fn strict_globset(pattern: &str) -> globset::GlobMatcher {
-    GlobBuilder::new(pattern)
-        .literal_separator(true)
-        .build()
-        .expect("globset parse")
-        .compile_matcher()
 }
 
 fn bench_build(c: &mut Criterion, label: &str, pattern: &str) {
@@ -60,10 +54,10 @@ fn bench_build(c: &mut Criterion, label: &str, pattern: &str) {
         b.iter(|| black_box(build_globstar(black_box(pattern))));
     });
     group.bench_function("globset", |b| {
-        b.iter(|| black_box(strict_globset(black_box(pattern))));
+        b.iter(|| black_box(globset_matcher(black_box(pattern))));
     });
     group.bench_function("wax", |b| {
-        b.iter(|| black_box(wax::Glob::new(black_box(pattern)).expect("wax parse")));
+        b.iter(|| black_box(build_wax(black_box(pattern))));
     });
     group.finish();
 }
@@ -71,27 +65,23 @@ fn bench_build(c: &mut Criterion, label: &str, pattern: &str) {
 /// Regex-backed matchers build their search cache on first use, so the
 /// build alone undercounts them.
 fn bench_compile(c: &mut Criterion, label: &str, pattern: &str) {
-    let first = MISS;
     let mut group = c.benchmark_group(format!("compile_{label}"));
     group.bench_function("globstar", |b| {
-        b.iter(|| black_box(build_globstar(black_box(pattern)).is_match(first.as_bytes())));
+        b.iter(|| black_box(build_globstar(black_box(pattern)).is_match(MISS.as_bytes())));
     });
     group.bench_function("globset", |b| {
-        b.iter(|| black_box(strict_globset(black_box(pattern)).is_match(Path::new(first))));
+        b.iter(|| black_box(globset_matcher(black_box(pattern)).is_match(Path::new(MISS))));
     });
     group.bench_function("wax", |b| {
-        b.iter(|| {
-            let g = wax::Glob::new(black_box(pattern)).expect("wax parse");
-            black_box(g.is_match(first))
-        });
+        b.iter(|| black_box(build_wax(black_box(pattern)).is_match(MISS)));
     });
     group.finish();
 }
 
 fn bench_match(c: &mut Criterion, label: &str, pattern: &str) {
     let globstar = build_globstar(pattern);
-    let gs = strict_globset(pattern);
-    let wax_g = wax::Glob::new(pattern).expect("wax parse");
+    let globset = globset_matcher(pattern);
+    let wax = build_wax(pattern);
 
     let mut group = c.benchmark_group(format!("match_{label}"));
     group.bench_function("globstar", |b| {
@@ -104,22 +94,22 @@ fn bench_match(c: &mut Criterion, label: &str, pattern: &str) {
     group.bench_function("globset", |b| {
         b.iter(|| {
             for p in PATHS.iter() {
-                black_box(gs.is_match(black_box(Path::new(p))));
+                black_box(globset.is_match(black_box(Path::new(p))));
             }
         });
     });
     group.bench_function("wax", |b| {
         b.iter(|| {
             for p in PATHS.iter() {
-                black_box(wax_g.is_match(black_box(*p)));
+                black_box(wax.is_match(black_box(*p)));
             }
         });
     });
-    // Parse and match per call, over the same paths as the others.
+    // Parses the pattern on every call.
     group.bench_function("fast_glob", |b| {
         b.iter(|| {
             for p in PATHS.iter() {
-                black_box(fg_glob_match(black_box(pattern), black_box(*p)));
+                black_box(fast_glob::glob_match(black_box(pattern), black_box(*p)));
             }
         });
     });

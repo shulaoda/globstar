@@ -4,14 +4,13 @@
 
 use std::path::Path;
 
-use globset::GlobBuilder;
 use globstar::Glob;
 use wax::Program as _;
 
 #[path = "../../../crates/globstar/benches/common/mod.rs"]
 mod common;
 mod counter;
-use common::PATHS;
+use common::{PATHS, SETS, globset_set};
 use counter::kept_and_peak;
 
 const TRIALS: usize = 9;
@@ -19,13 +18,6 @@ const TRIALS: usize = 9;
 fn main() {
     let peak = std::env::args().any(|a| a == "--peak");
     let cell = |(kept, most): (usize, usize)| if peak { most } else { kept };
-    let build_globset = |patterns: &[&str]| {
-        let mut b = globset::GlobSetBuilder::new();
-        for p in patterns {
-            b.add(GlobBuilder::new(p).literal_separator(true).build().unwrap());
-        }
-        b.build().unwrap()
-    };
 
     println!(
         "{:<18} {:>3} {:>12} {:>12} {:>12}",
@@ -33,23 +25,23 @@ fn main() {
     );
     println!("{:-<18} {:->3} {:->12} {:->12} {:->12}", "", "", "", "", "");
 
-    for (label, patterns) in common::sets() {
+    for (label, patterns) in SETS.iter() {
         let globstar = cell(kept_and_peak(
             TRIALS,
             &PATHS,
-            || Glob::union(patterns.iter().copied()).unwrap(),
+            || Glob::union(patterns.iter().copied()).expect("globstar parse"),
             |g, p| g.is_match(p.as_bytes()),
         ));
         let globset = cell(kept_and_peak(
             TRIALS,
             &PATHS,
-            || build_globset(&patterns),
+            || globset_set(patterns),
             |g, p| g.is_match(Path::new(p)),
         ));
         let wax = cell(kept_and_peak(
             TRIALS,
             &PATHS,
-            || wax::any(patterns.iter().copied()).unwrap(),
+            || wax::any(patterns.iter().copied()).expect("wax parse"),
             |g, p| g.is_match(p),
         ));
         let n = patterns.len();
