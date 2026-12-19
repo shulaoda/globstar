@@ -23,7 +23,6 @@ release version="patch":
 # corpus can't reach; Rust built with debug checks on). The nightly
 # workflow sweeps 20 seeds of 100k cases and the stress lane (`--mode x`).
 fuzz *args:
-    cargo build --profile fuzz -p difftest
     node scripts/fuzz.mjs {{args}}
 
 # The walker fuzzer: random trees on disk, walked by JS (sync and async)

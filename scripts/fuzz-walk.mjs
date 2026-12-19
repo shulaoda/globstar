@@ -157,7 +157,8 @@ function buildTree(root) {
     if (run(step, () => fs.symlinkSync(target, at(name), type))) links.push(name);
   }
   if (!WINDOWS && chance(0.15)) {
-    const q = (pick(dirs) ? pick(dirs) + "/" : "") + "pipe";
+    const d = pick(dirs);
+    const q = (d ? d + "/" : "") + "pipe";
     run(`fifo ${q}`, () => execFileSync("mkfifo", [at(q)]));
   }
   if (LINUX && chance(0.3)) {

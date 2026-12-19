@@ -158,7 +158,7 @@ fn walk(cols: &[&str]) -> String {
     let w = match Walk::from_patterns(&patterns, opts) {
         Ok(w) => w,
         Err(WalkError::InvalidPattern { pattern, .. }) => {
-            return format!("pat:{}", escape(pattern.as_bytes()))
+            return format!("pat:{}", escape(pattern.as_bytes()));
         }
         Err(e) => return format!("err:{e}"),
     };

@@ -27,7 +27,6 @@ jobs:
         with:
           node-version: 26
       - run: pnpm install --frozen-lockfile
-      - run: cargo build --profile fuzz -p difftest
       - name: Seed sweep
         shell: bash
         run: |
