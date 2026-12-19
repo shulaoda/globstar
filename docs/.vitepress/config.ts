@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { copyFile, mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { defineConfig } from "vitepress";
@@ -56,6 +57,15 @@ const API_SIDEBAR = [
 ];
 
 const SPEC = "https://github.com/shulaoda/globstar/blob/main/references/spec/GLOB_SPEC.md";
+
+// A page's "Last updated" is the date of its last commit. A shallow clone
+// holds one commit, which would date every page, so it is refused.
+const shallow = execFileSync("git", ["rev-parse", "--is-shallow-repository"], {
+  encoding: "utf8",
+}).trim();
+if (shallow === "true") {
+  throw new Error("the docs build needs the full git history (fetch-depth: 0)");
+}
 
 export default defineConfig({
   title: "globstar",
