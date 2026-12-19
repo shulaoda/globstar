@@ -70,7 +70,7 @@ if (shallow === "true") {
 export default defineConfig({
   title: "globstar",
   description:
-    "One glob dialect, implemented twice: a Rust crate and a JavaScript package that match byte for byte.",
+    "One glob dialect, implemented twice: a Rust crate and a JavaScript package with the same answer for every pattern and path.",
   lang: "en-US",
   cleanUrls: true,
   lastUpdated: true,
