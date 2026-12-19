@@ -408,6 +408,8 @@ for (const bad of [
   { __engine: 42 },
   { __engine: "NFA" },
   "x",
+  7,
+  [],
   [true],
 ]) {
   assert.throws(() => compileMatcher("*.txt", bad), TypeError, JSON.stringify(bad));

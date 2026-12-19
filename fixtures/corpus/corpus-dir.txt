@@ -370,6 +370,8 @@ x{a/b}y*	x	pruned
 x{a/b}y*	xa	pruned
 
 ## nested.brace.globstar.dirs
+# `d/bb` lies below `d` and matches no expansion: not everything below.
+d/{?,a*}{,/**}	d	descend	dot=true
 {a/{**,},x}/y	a	descend
 {a/{**,},x}/**	a	descend-match
 {a/{**,},x}/**	a/	descend-match

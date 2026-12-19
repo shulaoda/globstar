@@ -461,6 +461,11 @@ a/**/b/**/c	a/x/b/y/c	match
 a/**/b/**/c	a/x/y/b/m/n/c	match
 a/**/b/**/c	a/x/y/c	no-match
 a/**/b/**/c	a/c	no-match
+# A run of three elements between two `**` matches in place, every one of them.
+**/a/b/*/**/c	a/b/y/c	match
+**/a/b/*/**/c	a/x/y/c	no-match
+**/a/b/c/**/c/d	a/b/c/c/d	match
+**/a/b/c/**/c/d	a/b/c/d	no-match
 
 ## globstar.middle.realistic
 src/**/tests/**/*.rs	src/tests/foo.rs	match
@@ -662,6 +667,10 @@ file{,_bak}	file_bak	match
 {src,lib}/**/*.ts	lib/a/b/c.ts	match
 {src,lib}/**/*.ts	docs/main.ts	no-match
 {src,lib}/**/*.ts	src/a.js	no-match
+# A `**` that a brace may leave last takes no segment, so the path need not
+# hold `/c.txt`.
+**{,x}/c.txt	c.txt	match
+{{,x}**,b}/c.txt	c.txt	match
 
 ## brace.globstar_beside_its_own_head (§9.3)
 {a,a/**}	a	match
@@ -1840,3 +1849,9 @@ a/**	a/x/	match	dot=false
 **{**,a}	xa	match
 **{**,a}	x/y	no-match
 **{**,a}	x/a	no-match
+
+## nfa.sparse.line
+# 33 elements in one line, past the 32 states a JS int32 holds: the sparse
+# NFA steps from each element to the next.
+**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/b	a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/b	match
+**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/**/a/b	a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/b	no-match
