@@ -57,10 +57,12 @@ async function check(name, fn) {
 async function expectBoth(root, patterns, options, expected, note) {
   const want = expected.slice().sort();
   const opts = { cwd: root, ...options };
-  assert.deepEqual(globSync(patterns, opts).sort(), want, `${note} (sync)`);
+  const relative = globSync(patterns, opts);
+  assert.deepEqual(relative.toSorted(), want, `${note} (sync)`);
   assert.deepEqual((await glob(patterns, opts)).sort(), want, `${note} (async)`);
-  const absolute = rel(root, globSync(patterns, { ...opts, absolute: true }));
-  assert.deepEqual(absolute, want, `${note} (absolute)`);
+  // `absolute` gives the same files in the same order, as `path.resolve` would.
+  const absolute = relative.map((p) => path.resolve(opts.cwd, p));
+  assert.deepEqual(globSync(patterns, { ...opts, absolute: true }), absolute, `${note} (absolute)`);
 }
 
 async function throwsBoth(patterns, options, check, note) {
@@ -229,26 +231,6 @@ await check("option misuse throws clear TypeErrors", async () => {
   } finally {
     delete Object.prototype.dot;
     delete Object.prototype.cwd;
-  }
-});
-
-await check("a path is the text the patterns matched", async () => {
-  const root = tmpTree("relative", ["a.ts", "src/b.ts", "src/sub/c.ts", "src/sub/.d.ts"]);
-  for (const patterns of [
-    ["**/*.ts"],
-    ["src/sub/c.ts"],
-    ["src/**", "!src/b.ts"],
-    ["{src,x}/*/*"],
-  ]) {
-    const relative = globSync(patterns, { cwd: root, dot: true });
-    const absolute = globSync(patterns, { cwd: root, dot: true, absolute: true });
-    assert.ok(relative.length > 0, String(patterns));
-    // `absolute` puts the cwd and a `/` before the same paths, in the same order.
-    assert.deepEqual(
-      absolute,
-      relative.map((p) => root + "/" + p),
-      String(patterns),
-    );
   }
 });
 
@@ -695,9 +677,8 @@ await check("cwd resolves `..` as text", async () => {
     jump: "real/inner",
   });
   for (const run of [globSync, glob]) {
-    const out = await run(["*.txt"], { cwd: path.join(root, "jump", ".."), absolute: true });
-    assert.deepEqual(rel(root, out), ["top.txt"]);
-    assert.ok(!out[0].includes(".."), out[0]);
+    const out = await run(["*.txt"], { cwd: `${root}/jump/..`, absolute: true });
+    assert.deepEqual(out, [path.join(root, "top.txt")]);
   }
 });
 
@@ -1103,7 +1084,7 @@ await check("a drive-root or verbatim cwd gives paths Win32 opens", async () => 
     await glob(`${below}/src/*.ts`, { cwd: drive, absolute: true }),
   ]) {
     assert.equal(out.length, 1);
-    assert.ok(!out[0].includes("\\/"), out[0]);
+    assert.ok(!out[0].includes("/"), out[0]);
     fs.statSync(out[0]);
   }
   const unc = `\\\\localhost\\${drive[0]}$\\${path.relative(drive, root)}`;
@@ -1117,7 +1098,7 @@ await check("a drive-root or verbatim cwd gives paths Win32 opens", async () => 
       await glob(pattern, { cwd: unc, absolute: true }),
     ]) {
       assert.equal(out.length, 1);
-      assert.ok(out[0].startsWith("\\\\localhost\\"), out[0]);
+      assert.ok(out[0].startsWith("\\\\localhost\\") && !out[0].includes("/"), out[0]);
       fs.statSync(out[0]);
     }
   }
@@ -1177,7 +1158,7 @@ await check("seeds reach what a root walk lists", async () => {
     ["src\\\\sub/*.ts", "src/sub/*.ts"],
   ]) {
     const out = globSync(patterns, { cwd: root, absolute: true });
-    assert.deepEqual(out, [root + "/src/sub/b.ts"], patterns);
+    assert.deepEqual(out, [path.join(root, "src", "sub", "b.ts")], patterns);
     await expectBoth(root, patterns, {}, ["src/sub/b.ts"], String(patterns));
   }
   fs.writeFileSync(path.join(root, "src", "a.ts:s"), "");

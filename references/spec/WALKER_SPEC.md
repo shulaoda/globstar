@@ -367,13 +367,11 @@ Each entry of a frame's listing is judged by the steps below, in order. The entr
 
 ### 6.4 Path joining
 
-A child's absolute path is its directory's absolute path, one separator and the child's name.
+A child's absolute path is its directory's absolute path, the platform's separator and the child's name. The separator is `/`, and `\` on Windows. None is inserted after a path that already ends in one, such as `/` or a drive root `C:\`.
 
-- The package inserts `/`. Under a verbatim `cwd` on Windows (`\\?\C:\proj`), where Win32 reads no `/`, it inserts `\`.
-- The crate inserts the platform's separator.
-- Neither inserts a separator after a path that already ends in one, such as `/` or a drive root `C:\`.
+Nothing else is joined or normalized. The resolved `cwd` keeps its own form (`C:\proj` on Windows), and only names from listings and prefix segments that passed step 1 of §7.1 are appended to it. A file's absolute path is therefore its relative path (§8.2) resolved against `cwd`, as Node's `path.resolve(cwd, relative)` gives it.
 
-Nothing else is joined or normalized. The resolved `cwd` keeps its own form (`C:\proj` on Windows), and only names from listings and prefix segments that passed step 1 of §7.1 are appended to it.
+*Remark.* Win32 reads `/` as a separator too, but not under a verbatim `cwd` (`\\?\C:\proj`). One separator throughout also lets a path be compared with what `path.resolve` and `path.join` return.
 
 ## 7. Seeding
 

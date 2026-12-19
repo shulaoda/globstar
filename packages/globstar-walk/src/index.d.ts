@@ -30,9 +30,10 @@ export interface GlobOptions {
    */
   followSymlinks?: boolean | undefined;
   /**
-   * Return absolute paths. Default `false`: paths relative to `cwd`, the
-   * text the patterns matched (`src/a.ts`), `/`-separated on every
-   * platform.
+   * Return absolute paths, with the platform's separator, as
+   * `path.resolve(cwd, file)` gives them. Default `false`: paths relative
+   * to `cwd`, the text the patterns matched (`src/a.ts`), `/`-separated on
+   * every platform.
    */
   absolute?: boolean | undefined;
   /**

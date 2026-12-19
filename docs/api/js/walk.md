@@ -26,7 +26,7 @@ function globSync(
 ): string[];
 ```
 
-- The result holds files only, as paths relative to `cwd` with `/` (`src/a.ts`), in no fixed order. `absolute: true` returns absolute paths.
+- The result holds files only, as paths relative to `cwd` with `/` (`src/a.ts`), in no fixed order. `absolute: true` returns absolute paths with the platform's separator, as `path.resolve(cwd, file)` gives them.
 - A pattern that starts with `!` leaves out the files it matches. A pattern that ends in `/` stands for every file in that folder, so `!dist/` is `!dist/**`.
 - `glob` reads several folders at once. `globSync` reads one at a time and blocks.
 - An error rejects the promise (`glob`) or throws (`globSync`) a [`WalkError`](#walkerror), and there is no partial result. Arguments of the wrong type are a `TypeError`.
