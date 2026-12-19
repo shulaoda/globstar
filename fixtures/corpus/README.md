@@ -65,8 +65,8 @@ example, `*<TAB><TAB>match` is "pattern `*` matches the empty path".
 ### Default flags
 
 When FLAGS is omitted, the matcher defaults apply: `dot = true` for the
-`is_match` and multi corpora, `dot = false` for the dir corpora (the
-walker-layer default), case-sensitive everywhere.
+`is_match` corpora, `corpus-multi.txt` among them, and `dot = false` for the
+two dir corpora (the walker-layer default), case-sensitive everywhere.
 
 ## Provenance
 

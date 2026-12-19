@@ -250,7 +250,8 @@ console.log("✓ members apart in one literal merge however deep they lie");
 }
 console.log("✓ a union of many file names keeps its literal set");
 
-// One chain more than a word has bits: the index picks by id, not by bit.
+// One id more than a word has bits (64 chains and the literal set): the
+// index picks by id, not by bit.
 {
   const members = Array.from({ length: 64 }, (_, i) => `d${i}/**/*.x${i}`);
   const union = engineOf([...members, "a/b.txt", "c.txt"]);
@@ -438,34 +439,6 @@ console.log("✓ matcher options are checked");
   assert.equal(member.at, 4);
   assert.ok(member.message.startsWith("pattern 2: "), member.message);
   assert.equal(thrown(() => compileMatcher("lib/[a")).index, undefined);
-  const heavy = "{a,b,/}".repeat(100);
-  const each = "{a,b,/}".repeat(28);
-  for (const members of [
-    ["a", heavy],
-    [each, `x/${each}`],
-  ]) {
-    const union = compileMatcher(members);
-    const alone = members.map((p) => compileMatcher(p));
-    for (const path of ["a", "ab/ba", "x/a/b", "x//", "/a/b/", "abc", "x/ab"]) {
-      assert.equal(
-        union.match(path),
-        alone.some((m) => m.match(path)),
-        path,
-      );
-    }
-  }
-  const each10 = "{,/}".repeat(10) + "**/f";
-  const members = Array.from({ length: 10 }, (_, i) => `${each10}${i}`);
-  const union = compileMatcher(members);
-  const alone = members.map((p) => compileMatcher(p));
-  for (const path of ["f0", "a/f3", "/f9", "a//b/f1", "///f2", "f", "a/f10"]) {
-    assert.equal(
-      union.match(path),
-      alone.some((m) => m.match(path)),
-      path,
-    );
-  }
-  assert.ok(union.match("a/f3") && !union.match("f"));
   const range = thrown(() => compileMatcher("src/[abcz-a].ts"));
   assert.equal(range.at, 8);
   const json = JSON.parse(JSON.stringify(range));
@@ -497,6 +470,38 @@ console.log("✓ matcher options are checked");
 console.log("✓ errors and API surface");
 
 {
+  const heavy = "{a,b,/}".repeat(100);
+  const each = "{a,b,/}".repeat(28);
+  for (const members of [
+    ["a", heavy],
+    [each, `x/${each}`],
+  ]) {
+    const union = compileMatcher(members);
+    const alone = members.map((p) => compileMatcher(p));
+    for (const path of ["a", "ab/ba", "x/a/b", "x//", "/a/b/", "abc", "x/ab"]) {
+      assert.equal(
+        union.match(path),
+        alone.some((m) => m.match(path)),
+        path,
+      );
+    }
+  }
+  const each10 = "{,/}".repeat(10) + "**/f";
+  const members = Array.from({ length: 10 }, (_, i) => `${each10}${i}`);
+  const union = compileMatcher(members);
+  const alone = members.map((p) => compileMatcher(p));
+  for (const path of ["f0", "a/f3", "/f9", "a//b/f1", "///f2", "f", "a/f10"]) {
+    assert.equal(
+      union.match(path),
+      alone.some((m) => m.match(path)),
+      path,
+    );
+  }
+  assert.ok(union.match("a/f3") && !union.match("f"));
+}
+console.log("✓ members that compile alone compile together");
+
+{
   const { MAX_PATTERN_LEN } = await import("../src/index.js");
   compileMatcher("a".repeat(MAX_PATTERN_LEN));
   assert.throws(() => compileMatcher("a".repeat(MAX_PATTERN_LEN + 1)), {
@@ -508,13 +513,14 @@ console.log("✓ errors and API surface");
   assert.throws(() => compileMatcher("é".repeat(MAX_PATTERN_LEN / 2) + "a"), { kind: "TooLong" });
   for (const [unit, bytes] of [
     ["é", 2],
+    ["中", 3],
     ["😀", 4],
   ]) {
-    const pattern = unit.repeat(MAX_PATTERN_LEN);
+    const pattern = unit.repeat(MAX_PATTERN_LEN + 1);
     const len = (pattern.length / unit.length) * bytes;
     assert.throws(() => compileMatcher(pattern), { kind: "TooLong", len });
   }
-  const big = "a".repeat(16 << 20);
+  const big = "é".repeat(8 << 20);
   big.charCodeAt(0);
   const before = process.memoryUsage().arrayBuffers;
   assert.throws(() => compileMatcher(big), { kind: "TooLong", len: 16 << 20 });

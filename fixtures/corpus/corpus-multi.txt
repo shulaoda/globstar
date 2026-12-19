@@ -55,7 +55,7 @@
 ["src/**/foo.ts","tests/**/bar.ts"]	src/a/b/c/baz.ts	no-match
 ["src/**/foo.ts","tests/**/bar.ts"]	src/foo.ts	match
 
-## or.literal_set (all literals — one segment with a set)
+## or.literal_set (all literals: one sorted set of whole paths)
 ["foo","bar","baz"]	foo	match
 ["foo","bar","baz"]	bar	match
 ["foo","bar","baz"]	qux	no-match
@@ -112,19 +112,19 @@
 ["a[x]","b[x]"]	bx	match
 ["a[x]","b[x]"]	cx	no-match
 
-## empty.brace.factoring
-# Factoring `{}`-bearing members leaves an empty branch; the union still
-# compiles (one in-segment NFA) and matches as its members do.
+## union.single_branch_braces
+# `{}`, `{*}` and `{a}` are braces of one branch, so literal text (§10.4),
+# and the `**` beside them is a star: the union matches as its members do.
 ["**{}","**{*}"]	a{}	match
 ["**{}","**{*}"]	{}	match
 ["**{}","**{*}"]	a{b}	match
 ["**{}","**{*}"]	x	no-match
 ["{}**","{a}**"]	{}x	match
 
-## union.factored-suffix.leading-seps
-# Factoring a shared trailing `**/` leaves an empty branch whose expansion
-# starts with `**/`; it must keep the §9.4 leading-separator leniency, for
-# a large brace fan-out (the long rows) and a small one (the short rows).
+## union.leading_globstar.leading_seps
+# A member that is `**/`, or begins with it, keeps the leading-separator
+# leniency of §9.4 beside a member that begins with a brace: a large brace
+# fan-out (the long rows) and a small one (the short rows).
 ["**/","{a/,b/}{a/,b/}{a/,b/}{a/,b/}{a/,b/}{a/,b/}**/"]	/	match
 ["**/","{a/,b/}{a/,b/}{a/,b/}{a/,b/}{a/,b/}{a/,b/}**/"]		match
 ["**/","{a/,b/}{a/,b/}{a/,b/}{a/,b/}{a/,b/}{a/,b/}**/"]	a/	match

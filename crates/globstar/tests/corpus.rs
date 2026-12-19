@@ -352,7 +352,7 @@ fn corpus_multi_engines_vs_truth() {
 /// `corpus-dir.txt` rows default to `dot=false`, the walker convention.
 /// Negated rows run too (GLOB_SPEC §15.4).
 #[test]
-fn corpus_dir_engines_vs_truth() {
+fn corpus_dir_vs_truth() {
     let mut globstar = Stats::default();
     let rows = rows_of(DIR_FILE, false);
     assert!(!rows.is_empty(), "no dir corpus rows loaded");
@@ -367,7 +367,7 @@ fn corpus_dir_engines_vs_truth() {
 }
 
 #[test]
-fn corpus_multi_dir_engines_vs_truth() {
+fn corpus_multi_dir_vs_truth() {
     let mut globstar = Stats::default();
     let rows = rows_of(MULTI_DIR_FILE, false);
     assert!(!rows.is_empty(), "no multi-dir corpus rows loaded");

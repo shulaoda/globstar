@@ -1752,13 +1752,17 @@ a/{{**/c,x}d,y}	a/b/cd	match
 
 ## engine.paths
 # Answers only these rows pin: a list of nine suffixes, with its prefix,
-# its length check and case folding; short suffix lists after `?`; a
-# brace whose empty branch leaves the bare segment.
+# its length check and case folding; a brace after a lone `?`, which the
+# in-segment NFA takes; a brace whose empty branch leaves the bare segment.
 *.{a,b,c,d,e,f,g,h,i}	x.a	match
 *.{a,b,c,d,e,f,g,h,i}	x.j	no-match
 *.{a,b,c,d,e,f,g,h,i}	X.A	match	case_insensitive=true
 p*.{a,b,c,d,e,f,g,h,i}	x.a	no-match
 p*.{a,b,c,d,e,f,g,h,i}	px.i	match
+p{a,b,c,d,e,f,g,h,ii}.x	pxii.x	no-match
+p{a,b,c,d,e,f,g,h,ii}.x	pii.x	match
+a{b,c}.x	axb.x	no-match
+a{b,c}.x	ab.x	match
 p?{a,b,c,d,e,f,g,h,ii}	pxxa	no-match
 p?{a,b,c,d,e,f,g,h,ii}	pxii	match
 ?.{ts,js}	a.ts	match

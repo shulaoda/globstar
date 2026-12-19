@@ -164,7 +164,7 @@ fn edges_that_multiply_stay_linear() {
     }
 }
 
-// The all-below proof feeds at most 64 wildcard-only segments, and a
+// The all-below proof feeds at most 65 wildcard-only segments, and a
 // chain's tail tokens are budgeted.
 #[test]
 fn match_dir_stays_cheap_on_long_wildcard_chains() {
@@ -326,7 +326,8 @@ fn prefix_expansion_stays_within_the_budget() {
     let bytes: usize = p.iter().map(Vec::len).sum();
     assert!(bytes <= 4 * pattern.len(), "{bytes} bytes of prefixes");
     // A head costs the bytes read to reach it: a file list keeps its heads;
-    // 4,096 names behind a 16 KB folder pass 64 budgets and keep the folder.
+    // 4,096 names behind a 16 KB folder cost more than the room and keep the
+    // folder.
     let files: Vec<String> = (0..4000)
         .map(|i| format!("packages/foo/src/components/xyz/Comp{i:04}.tsx"))
         .collect();

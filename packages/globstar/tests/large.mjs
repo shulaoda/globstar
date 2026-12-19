@@ -549,12 +549,7 @@ for (const [name, ms, ok] of await onWorker(
     ["16 copies of a class", copied(16, "[a-z", "\\x01-\\x7f", "]"), true],
   ].map(([name, pattern, want]) => {
     const start = performance.now();
-    let got;
-    try {
-      got = compileMatcher(pattern).match("a/3x");
-    } catch (e) {
-      got = e.kind;
-    }
+    const got = compileMatcher(pattern).match("a/3x");
     return [name, performance.now() - start, got === want];
   });
 `,

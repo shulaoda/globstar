@@ -57,8 +57,8 @@ fn folders_not_entries(root: &Path) {
 
 // With links not followed, a long literal head names its folders through
 // one member, the whole prefix, and not one member per folder on the way,
-// whose text would grow with the square of the head: these 4 KB held
-// 290 MB that way, and hold 0.3 MB.
+// whose text grows with the square of the head: 290 MB for these 4 KB,
+// against 0.3 MB.
 fn long_head_named_once(root: &Path) {
     let pattern = "a/".repeat(2_000) + "*";
     let opts = WalkOptions {

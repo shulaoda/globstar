@@ -6,7 +6,7 @@
 # Class is the trickiest piece of glob syntax — many overlapping rules:
 #   - POSIX first-`]` literal-member rule
 #   - `-` is literal at first/last position, range separator otherwise
-#   - `\X` lenient escape (any byte literal, including `]`/`-`/`^`/`!`)
+#   - `\X` lenient escape (any character literal, including `]`/`-`/`^`/`!`)
 #   - `/` always parse error (segment-local)
 #   - Brace metachars decay to literals inside class
 #   - Negation by leading `!` or `^`
@@ -153,7 +153,8 @@ file[0-9].txt	fileA.txt	no-match
 [\]-a]	^	match
 
 ## class.posix_names_not_supported (§8.7)
-# `[[:alpha:]]` is the class `[[:alph]` followed by a `]`.
+# `[[:alpha:]]` is the class `[[:alpha:]` (members `[`, `:`, `a`, `l`, `p`,
+# `h`) followed by a literal `]`.
 [[:alpha:]]	a]	match
 [[:alpha:]]	:]	match
 [[:alpha:]]	a	no-match
@@ -352,8 +353,8 @@ src/[a-z]*.{ts,rs}	src/main.txt	no-match
 [{}]	}	match
 
 ## class.semantics.escape_lenient
-# `\X` inside class is a lenient escape: the next byte is taken as a literal,
-# regardless of whether it's a metacharacter or a regular byte.
+# `\X` inside class is a lenient escape: the next character is taken as a
+# literal, whether it is a metacharacter or not.
 [\a]	a	match
 [\a]	b	no-match
 [\?]	?	match
@@ -415,14 +416,6 @@ src/[a-z]*.{ts,rs}	src/main.txt	no-match
 [\]abc]	]	match
 [\]abc]	a	match
 [\]abc]	z	no-match
-
-# ============================================================================
-# brace.globstar.boundaries — how a `**` in or beside a brace is judged (§10.5).
-# Each pattern is covered across ALL its branches and match depths, the
-# near-miss / impossible paths just outside its language, AND both `dot`
-# settings wherever a segment-start wildcard could expose a dotfile.
-# corpus.txt default is dot=true; dot=false rows are marked explicitly.
-# ============================================================================
 
 ## class.positive.single_element
 [a]	a	match

@@ -17,7 +17,8 @@ fn empty_throws() {
     assert!(matches!(result, Err(GlobError::EmptyPatternSet)));
 }
 
-// No budget is shared between members.
+// A union compiles whenever each member does, and answers as they do
+// (GLOB_SPEC §16.1).
 #[test]
 fn members_that_compile_alone_compile_together() {
     let member = "{,/}".repeat(10) + "**/f";
@@ -31,7 +32,8 @@ fn members_that_compile_alone_compile_together() {
     assert!(union.is_match(b"a/f3") && !union.is_match(b"f"));
 }
 
-// One chain more than a word has bits: the index picks by id, not by bit.
+// One id more than a word has bits (64 chains and the literal set): the
+// index picks by id, not by bit.
 #[test]
 fn a_union_past_a_words_chains_names_each_by_id() {
     let mut members: Vec<String> = (0..64).map(|i| format!("d{i}/**/*.x{i}")).collect();
@@ -291,9 +293,9 @@ fn a_union_of_literals_may_match_below_exactly() {
 }
 
 #[test]
-fn a_union_past_the_key_room_answers_as_its_members() {
-    // One member gives more keys than the room: its chain is found by its
-    // head, the others by their keys.
+fn a_union_with_a_keyless_member_or_heavy_chains_answers_as_its_members() {
+    // One member ends in an in-segment NFA, which gives the index no key:
+    // its chain is filed by its head, the others by their keys.
     let classes: Vec<String> = (0..1000).map(|i| format!("[a-z]{i:x}")).collect();
     let mut members: Vec<String> = (0..20).map(|i| format!("d{i}/**/*.x{i}")).collect();
     members.push(format!("big/{{{}}}", classes.join(",")));

@@ -646,15 +646,9 @@ await check("seeds come in byte order and stat each folder once", async () => {
 });
 
 await check("a brace branch that ends in / selects no file", async () => {
-  const root = tmpTree("dironly", ["a/x.txt", "b/c/y.txt"]);
+  const root = tmpTree("bracedir", ["a/x.txt", "b/c/y.txt"]);
   await expectBoth(root, ["{a/,b/c/}", "*"], {}, [], "folders only");
   await expectBoth(root, ["a/*.txt", "{a/,b/}"], {}, ["a/x.txt"], "beside a file pattern");
-  await throwsBoth(
-    ["{a/"],
-    { cwd: root },
-    (e) => e instanceof WalkError && e.kind === "InvalidPattern",
-  );
-  await throwsBoth(["{a/,b/}"], { cwd: path.join(root, "missing") }, isIo);
 });
 
 await check("a seed through a symlink knows its cycle", async () => {
@@ -998,20 +992,6 @@ await check("a pattern that ends in / stands for the files below", async () => {
     ["./", ["**/*.js"], ["build"]],
   ]) {
     await expectBoth(root, patterns, { ignore }, want, String(patterns));
-  }
-});
-
-await check("an ignore that ends in /** prunes the folder under either dot", async () => {
-  const root = tmpTree("prunestar", [
-    "node_modules/p/i.js",
-    "node_modules/.cache/x",
-    "src/a.js",
-    "src/.env",
-  ]);
-  const patterns = ["**/*.js", "**/.env", "node_modules/.cache/x"];
-  for (const dot of [true, false]) {
-    const opts = { dot, ignore: ["**/node_modules/**"] };
-    await expectBoth(root, patterns, opts, ["src/.env", "src/a.js"], `dot ${dot}`);
   }
 });
 

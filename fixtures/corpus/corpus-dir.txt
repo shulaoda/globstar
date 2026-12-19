@@ -446,7 +446,7 @@ x{a/b}y*	xa	pruned
 # not provable. A union of the same two is judged as their brace
 # (corpus-multi-dir.txt).
 {**/?,**/??*}	a	descend-match	dot=true
-# /p/abc/xyz — no branch takes three bytes
+# /p/abc/xyz — no branch takes three characters
 {**/?,**/??}	/p/abc	descend	dot=true
 {?/**/?,**/??*}	a	descend	dot=true
 

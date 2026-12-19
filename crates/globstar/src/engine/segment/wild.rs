@@ -1354,11 +1354,7 @@ mod tests {
     fn any_seg_is_found_in_one_pass() {
         let any_seg = |pattern: &str| {
             let ast = crate::parse::parse(pattern.as_bytes()).unwrap();
-            let nodes: Vec<&Node> = match &ast.body {
-                Node::Concat(nodes) => nodes.iter().collect(),
-                node => vec![node],
-            };
-            SegNfa::wild(&nodes, true, false).any_seg
+            SegNfa::wild(&nodes(&ast.body), true, false).any_seg
         };
         let run = |unit: &str, n: usize| unit.repeat(n);
         assert!(!any_seg(&run("{?,}", 100)));

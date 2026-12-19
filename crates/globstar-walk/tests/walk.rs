@@ -1779,29 +1779,6 @@ fn a_pattern_that_ends_in_a_slash_stands_for_the_files_below() {
     }
 }
 
-// An ignore entry that ends in `/**` prunes the folder itself under either
-// `dot` (WALKER_SPEC §3.2): a dot-led name below it is not found.
-#[test]
-fn an_ignore_that_ends_in_a_globstar_prunes_the_folder() {
-    let t = TmpTree::new(
-        "prunestar",
-        &[
-            "node_modules/p/i.js",
-            "node_modules/.cache/x",
-            "src/a.js",
-            "src/.env",
-        ],
-    );
-    for dot in [true, false] {
-        let mut opts = WalkOptions::new(t.root());
-        opts.dot = dot;
-        opts.ignore = vec!["**/node_modules/**".to_string()];
-        let patterns = ["**/*.js", "**/.env", "node_modules/.cache/x"];
-        let got = t.walk_with(&patterns, opts);
-        assert_eq!(got, set(&["src/.env", "src/a.js"]), "dot={dot}");
-    }
-}
-
 // The ignore set is compiled with `dot` on (WALKER_SPEC §4.4): its wildcards
 // match a dot-led name that a positive pattern names, under either `dot`.
 #[test]

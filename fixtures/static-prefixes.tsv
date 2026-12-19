@@ -11,7 +11,7 @@ src/**/*.ts	=>	src
 /usr/*	=>	/usr
 /*	=>	
 a/b/**/c	=>	a/b
-# a strict trailing `/**` keeps the whole literal head
+# a trailing `/**` keeps the whole literal head
 src/**	=>	src
 a/b/**	=>	a/b
 {src,tests}/**	=>	src	tests
