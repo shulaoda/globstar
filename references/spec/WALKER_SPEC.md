@@ -1,6 +1,6 @@
 # WALKER_SPEC: The Filesystem Walker
 
-**Status.** This document defines the filesystem walker of globstar: the JS package `@globstar/walk` and the Rust crate `globstar-walk`. It is normative: where code, tests or other documents disagree with it, they are wrong. The walker is built on the matcher of [GLOB_SPEC.md](./GLOB_SPEC.md), which defines the pattern language, matching and directory matching. This document defines what the walker adds.
+**Status.** This document defines the filesystem walker of globstar: the JS package `@globstar/walk` and the Rust crate `globstar-walk`. It is normative: where code, tests or other documents disagree with it, they are wrong. A change that alters what this document gives for input it accepted before is released only in a new minor version (`0.2.0`, `0.3.0`, …). The walker is built on the matcher of [GLOB_SPEC.md](./GLOB_SPEC.md), which defines the pattern language, matching and directory matching. This document defines what the walker adds.
 
 **Conformance.** The executable form of this document is the two test suites, `packages/globstar-walk/tests/walk.mjs` and `crates/globstar-walk/tests/walk.rs`, and the fuzzer `scripts/fuzz-walk.mjs`. The fuzzer walks random trees with the package and the crate and checks each result against a reference written from this document. A behavior is specified only where this document states it or a test pins it.
 

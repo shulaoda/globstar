@@ -65,8 +65,19 @@ compiles, in time and memory linear in its length.
 
 Guide, playground and the spec: **<https://globstar.void.app>**
 
-## Status
+## Versioning
 
-Every package stays on `0.0.x` while the spec settles. Any release may
-change syntax, behavior or the public API with no migration path; a
-behavior is stable only once the corpus has a row for it.
+From `0.1.0` on, the version number tells what a release may change.
+
+- A minor version (`0.2.0`, `0.3.0`, …) may change a rule of the specs:
+  what a pattern, path or option accepted before gives, such as a match,
+  an error or the files a walk returns. It may also change the public API
+  in a way that breaks code.
+- A patch version (`0.1.1`, `0.1.2`, …) adds features, fixes code that
+  does not follow the specs, and makes things faster or clearer. Input
+  accepted before keeps the result the specs give it. A pattern refused
+  before may become valid.
+
+So `globstar = "0.1"` in Cargo and `^0.1.0` in npm take every patch and
+no change of rule. The crate's `#[doc(hidden)]` modules and `internals`
+feature exist for its tests and are outside this promise.

@@ -2,9 +2,9 @@
 // One version bump across Cargo.toml (workspace.package and the
 // path-dependency pin), both package.json files and Cargo.lock.
 //
-//   node scripts/release.mjs            # patch (0.0.1 -> 0.0.2)
-//   node scripts/release.mjs minor      # 0.0.2 -> 0.1.0
-//   node scripts/release.mjs major      # 0.1.0 -> 1.0.0
+//   node scripts/release.mjs            # patch (0.1.0 -> 0.1.1)
+//   node scripts/release.mjs minor      # 0.1.1 -> 0.2.0, for a change of rule
+//   node scripts/release.mjs major      # 0.2.0 -> 1.0.0
 //   node scripts/release.mjs 1.2.3      # explicit
 
 import { readFileSync, writeFileSync } from "node:fs";

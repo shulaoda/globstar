@@ -2,8 +2,8 @@
 
 globstar is a glob pattern matcher for Rust and JavaScript. It decides whether a path such as `src/lib/util.ts` matches a pattern such as `src/**/*.ts`. globstar also has a walker, which finds the matching files under a folder and skips the subfolders that cannot contain a match. Both languages follow one specification and give the same result for the same pattern and path.
 
-::: warning Early versions
-All packages are at version `0.0.x`. Any release may change the syntax, the behavior or the API.
+::: tip Versions
+A rule of the specification changes only in a new minor version, such as `0.2.0`. A patch version, such as `0.1.1`, adds features and fixes bugs, and every pattern, path and option accepted before keeps the result the specification gives it. So `globstar = "0.1"` in Cargo and `^0.1.0` in npm take every patch and no change of rule.
 :::
 
 ## The four packages

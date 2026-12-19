@@ -1,6 +1,6 @@
 # GLOB_SPEC: The Glob Pattern Language
 
-**Status.** This document defines the glob dialect of the `globstar` Rust crate and the `@globstar/core` JS package. It is normative: where code, tests or other documents disagree with it, they are wrong.
+**Status.** This document defines the glob dialect of the `globstar` Rust crate and the `@globstar/core` JS package. It is normative: where code, tests or other documents disagree with it, they are wrong. A change that alters what this document gives for input it accepted before is released only in a new minor version (`0.2.0`, `0.3.0`, …).
 
 **Conformance.** The executable form of this document is the corpus in `fixtures/corpus/`, which has one row per pattern, path and expected answer. The crate and the package both run every row. The rows that depend on the platform sit in two files, and each file runs on its own platform only. The rows of `fixtures/ecosystem/`, taken from the test suites of other libraries, run as well, except on Windows. A behavior is specified only where this document states it or a row pins it.
 
