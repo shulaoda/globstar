@@ -43,10 +43,6 @@ const REJECTS = {
     title: "The empty pattern",
     text: `The empty pattern is refused (${SPEC} §6.1); the library compiles it and matches the empty path.`,
   },
-  TooLong: {
-    title: "A pattern over the length limit",
-    text: `The pattern is longer than ${SPEC} §6.2 allows.`,
-  },
   BraceNestingTooDeep: {
     title: "Braces nested past the limit",
     text: `The braces nest deeper than ${SPEC} §6.2 allows.`,

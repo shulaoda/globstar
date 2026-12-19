@@ -6,7 +6,7 @@
 # minimatch runs with `preserveMultipleSlashes: true`: `//` is two boundaries (GLOB_SPEC §14.2); `optimizationLevel: 0`: `.` and `..` are plain names (§3.1).
 # Rows where globstar and minimatch differ, by reason; each row asserts globstar's answer and
 # the comment above it gives minimatch's. Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS].
-# 1203 rows: 1039 agree (0 as a refusal), 21 disagree, 143 globstar refuses, 0 minimatch refuses.
+# 1190 rows: 1026 agree (0 as a refusal), 21 disagree, 143 globstar refuses, 0 minimatch refuses.
 
 ## minimatch.diff.we-reject-InvalidRange
 # A reversed class range (103 rows)

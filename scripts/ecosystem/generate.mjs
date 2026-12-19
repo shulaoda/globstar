@@ -138,7 +138,7 @@ const HARVEST = {
 
 // Options the JS suites pass that cannot change an `isMatch` answer, and
 // options globstar lacks that are off unless set (on POSIX, for `windows`).
-const JS_IGNORED = new Set(["nonull", "null", "matches"]);
+const JS_IGNORED = new Set(["nonull", "null"]);
 const OFF_BY_DEFAULT = new Set(["windows", "bash", "unescape", "noglobstar"]);
 // globset's option constants: what each means for the row.
 const GLOBSET_OPTS = { SLASHLIT: {}, BSESC: {}, EALTRE: {}, CASEI: { ci: true } };
@@ -153,6 +153,8 @@ function normalize(source, c) {
   const drop = (why) => ({ drop: why });
   if (c.pattern.length > MAX_ROW_BYTES || c.path.length > MAX_ROW_BYTES)
     return drop(`longer than ${MAX_ROW_BYTES} bytes`);
+  if (c.pattern.startsWith("#"))
+    return drop("a pattern starting with `#`, which the corpus reads as a comment");
   if (INLINE_FLAG.test(c.pattern)) return drop("syntax: inline flag");
   if (EXTGLOB.test(c.pattern)) return drop("syntax: extglob");
   if (POSIX_CLASS.test(c.pattern)) return drop("syntax: POSIX class");
@@ -512,12 +514,13 @@ fetches the suites and needs the network and a Rust toolchain.
 ## Reading a diff file
 
 \`\`\`
-## picomatch.diff.trailing-globstar
-# A trailing \`/**\` and the directory itself (10 rows)
-# \`a/**\` needs the \`a/\` prefix: it matches \`a/\` and everything below, not
-# \`a\` itself (GLOB_SPEC §9.3). picomatch and micromatch match \`a\` too …
-# picomatch: match  [test/globstars.js:39]
-a/**<TAB>a<TAB>no-match<TAB>dot=false
+## picomatch.diff.trailing-slash
+# A trailing \`/\` (10 rows)
+# A trailing \`/\` ends in an empty name: \`a/*\` matches \`a/\`, \`a\` does not match
+# \`a/\` (GLOB_SPEC §2.3, §14.2). The library ignores a trailing \`/\`, or needs
+# one on both sides.
+# picomatch: no-match  [test/globstars.js:388]
+a/**/*<TAB>a/<TAB>match<TAB>dot=false
 \`\`\`
 
 A group names the reason, says how many rows it holds and explains both

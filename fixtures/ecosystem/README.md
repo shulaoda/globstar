@@ -51,12 +51,13 @@ fetches the suites and needs the network and a Rust toolchain.
 ## Reading a diff file
 
 ```
-## picomatch.diff.trailing-globstar
-# A trailing `/**` and the directory itself (10 rows)
-# `a/**` needs the `a/` prefix: it matches `a/` and everything below, not
-# `a` itself (GLOB_SPEC §9.3). picomatch and micromatch match `a` too …
-# picomatch: match  [test/globstars.js:39]
-a/**<TAB>a<TAB>no-match<TAB>dot=false
+## picomatch.diff.trailing-slash
+# A trailing `/` (10 rows)
+# A trailing `/` ends in an empty name: `a/*` matches `a/`, `a` does not match
+# `a/` (GLOB_SPEC §2.3, §14.2). The library ignores a trailing `/`, or needs
+# one on both sides.
+# picomatch: no-match  [test/globstars.js:388]
+a/**/*<TAB>a/<TAB>match<TAB>dot=false
 ```
 
 A group names the reason, says how many rows it holds and explains both
@@ -71,7 +72,7 @@ tried it on.
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [picomatch](https://github.com/micromatch/picomatch/tree/4.0.7/test) | 4.0.7 | [agree](js/picomatch.txt) · [diff](js/picomatch-diff.txt) | 11046 | 4396 | 4068 (92.5%) | 321 | 7 | 0 |
 | [micromatch](https://github.com/micromatch/micromatch/tree/4.0.8/test) | 4.0.8 | [agree](js/micromatch.txt) · [diff](js/micromatch-diff.txt) | 8250 | 2471 | 2205 (89.2%) | 183 | 83 | 0 |
-| [minimatch](https://github.com/isaacs/minimatch/tree/v11.0.13/test) | 11.0.13 | [agree](js/minimatch.txt) · [diff](js/minimatch-diff.txt) | 1647 | 1203 | 1039 (86.4%) | 21 | 143 | 0 |
+| [minimatch](https://github.com/isaacs/minimatch/tree/v11.0.13/test) | 11.0.13 | [agree](js/minimatch.txt) · [diff](js/minimatch-diff.txt) | 1647 | 1190 | 1026 (86.2%) | 21 | 143 | 0 |
 | [globset](https://github.com/BurntSushi/ripgrep/blob/master/crates/globset/src/glob.rs) | 0.4.22 | [agree](rust/globset.txt) · [diff](rust/globset-diff.txt) | 185 | 141 | 135 (95.7%) | 2 | 2 | 2 |
 | [fast-glob](https://github.com/oxc-project/fast-glob/blob/v1.1.2/tests/test.rs) | 1.1.2 | [agree](rust/fast-glob.txt) · [diff](rust/fast-glob-diff.txt) | 1376 | 1252 | 1232 (98.4%) | 4 | 16 | 0 |
 | [wax](https://github.com/olson-sean-k/wax/blob/v0.7.0/src/lib.rs) | 0.7.0 | [agree](rust/wax.txt) · [diff](rust/wax-diff.txt) | 284 | 162 | 64 (39.5%) | 14 | 7 | 77 |
@@ -84,7 +85,7 @@ tried it on.
 
 - **picomatch**: syntax: extglob (2756), option: format (787), option: windows (524), option: ignore (504), option: bash (270), syntax: POSIX class (185), a list of patterns (66), option: posix (17), option: matchBase (14), option: nonegate (12), longer than 512 bytes (6), option: keepQuotes (6), option: flags (6), option: unescape (5), option: noglobstar (5), option: nobracket (3), option: regex (2), a pattern or path that is not a string (1), option: basename (1), option: noextglob (1), option: relaxSlashes (1); 1478 duplicate rows merged.
 - **micromatch**: syntax: extglob (2843), a list of patterns (1107), option: bash (264), syntax: POSIX class (190), option: format (169), option: posix (61), option: windows (10), option: nobrace (9), option: regex (5), a pattern or path that is not a string (3), longer than 512 bytes (3), option: toPosixSlashes (2); 1113 duplicate rows merged.
-- **minimatch**: syntax: extglob (351), syntax: POSIX class (40), option: noglobstar (13), option: nonegate (6), option: matchBase (4), option: nocomment (3); 27 duplicate rows merged.
+- **minimatch**: syntax: extglob (351), syntax: POSIX class (40), a pattern starting with `#`, which the corpus reads as a comment (16), option: noglobstar (13), option: nonegate (6), option: matchBase (4); 27 duplicate rows merged.
 - **globset**: syntax: POSIX class (37), option: NOBSESC (3); 4 duplicate rows merged.
 - **fast-glob**: nothing; 124 duplicate rows merged.
 - **wax**: compiles-only assertion (no path) (113), syntax: inline flag (9); 0 duplicate rows merged.
@@ -111,7 +112,7 @@ only the rows the library can be asked about.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | picomatch | 92.5% (4396) | 100% (4396) | 100% (4396) | 97.5% (4396) | 89.5% (3775) | 92.3% (3774) | 71.2% (3774) |
 | micromatch | 89.2% (2471) | 100% (2471) | 100% (2471) | 92.4% (2471) | 86.5% (2340) | 91.8% (2314) | 58.5% (2314) |
-| minimatch | 86.4% (1203) | 98.5% (1203) | 98.5% (1203) | 100% (1203) | 89.7% (863) | 97.4% (769) | 68.9% (769) |
+| minimatch | 86.2% (1190) | 98.5% (1190) | 98.5% (1190) | 100% (1190) | 89.7% (863) | 97.4% (769) | 68.9% (769) |
 | globset | 95.7% (141) | 82.3% (141) | 82.3% (141) | 88.7% (141) | 100% (141) | 92.7% (137) | 79.6% (137) |
 | fast-glob | 98.4% (1252) | 98.4% (1252) | 98.4% (1252) | 98% (1252) | 92.6% (1252) | 100% (1252) | 67.3% (1252) |
 | wax | 39.5% (162) | 37% (162) | 37% (162) | 43.2% (162) | 40.7% (162) | 42% (162) | 100% (162) |

@@ -75,8 +75,10 @@ function rowsOf(files, defaultDot, answer, multi = false) {
       .split("\n")
       .flatMap((raw, i) => {
         const line = raw.replace(/\r$/, "");
-        if (!line || line.startsWith("#")) return [];
         const at = `${file}:${i + 1}`;
+        if (line.startsWith("#") && line.includes("\t"))
+          throw new Error(`${at}: a comment holds no tab`);
+        if (!line || line.startsWith("#")) return [];
         const cols = line.split("\t");
         if (cols.length < 3) throw new Error(`${at}: a row needs PATTERN, PATH and EXPECTED`);
         const flags = { dot: defaultDot, caseInsensitive: false };

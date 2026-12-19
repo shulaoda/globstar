@@ -48,6 +48,9 @@ PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS]
 - **FLAGS** (column 4, optional): `k=v[,k=v]` with keys `dot` and
   `case_insensitive`, values `true` or `false`, e.g. `dot=true`.
 
+A row cannot begin with `#`, since such a line is a comment, and a comment
+holds no tab: both runners stop at one that does.
+
 Nothing is skipped. A row whose pattern fails to compile where it expects
 an answer is a failure, and a short row, an unknown EXPECTED word or an
 unknown flag stops the run, in both runners.

@@ -170,10 +170,14 @@ fn rows_of(file: &str, default_dot: bool) -> Vec<Cols> {
         .unwrap_or_else(|e| panic!("could not read {}: {}", path.display(), e));
     let mut rows = Vec::new();
     for (idx, line) in text.lines().enumerate() {
-        if line.is_empty() || line.starts_with('#') {
+        let at = format!("{file}:{}", idx + 1);
+        if line.starts_with('#') {
+            assert!(!line.contains('\t'), "{at}: a comment holds no tab");
             continue;
         }
-        let at = format!("{file}:{}", idx + 1);
+        if line.is_empty() {
+            continue;
+        }
         let cols: Vec<&str> = line.split('\t').collect();
         assert!(
             cols.len() >= 3,
