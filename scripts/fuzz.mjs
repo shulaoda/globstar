@@ -270,7 +270,7 @@ const DIR_TOKEN = {
   DescendAllAndMatch: "descend-all-match",
 };
 
-// Paths of one or more non-empty segments (GLOB_SPEC §15.5): a covered
+// Paths of one or more non-empty segments (GLOB_SPEC §15.2): a covered
 // directory matches each of them below it.
 const TAILS = ["q", "Q", ".h", ".", "..", "x.ts", "é", "É", "a/b", ".git/x/y", "a/../b"];
 
@@ -279,6 +279,9 @@ const TAILS = ["q", "Q", ".h", ".", "..", "x.ts", "é", "É", "a/b", ".git/x/y",
 const WINDOWS = process.platform === "win32";
 const isSep = (b) => b === 0x2f || (WINDOWS && b === 0x5c);
 const DOT_LED = WINDOWS ? /(^|[/\\])\./ : /(^|\/)\./;
+// A path below a directory continues it with non-empty segments, so a tail
+// with an empty one, as in `src//x`, names no entry (GLOB_SPEC §15.2).
+const EMPTY_SEG = WINDOWS ? /(^|[/\\])([/\\]|$)/ : /(^|\/)(\/|$)/;
 // A directory's path without its trailing separators (GLOB_SPEC §15.3).
 const trimDir = (p) => p.replace(WINDOWS ? /(?<=[^])[/\\]+$/ : /(?<=[^])\/+$/, "");
 
@@ -353,7 +356,8 @@ function propertyFailure(c) {
     if (v.matches() !== named) return `${said}, its members say ${named}`;
     const under = dir === "" ? "" : dir + "/";
     if (!v.mayMatchBelow()) {
-      const path = c.sample.find((p) => p.length > under.length && p.startsWith(under) && hit(p));
+      const below = (p) => p.startsWith(under) && !EMPTY_SEG.test(p.slice(under.length));
+      const path = c.sample.find((p) => below(p) && hit(p));
       if (path !== undefined) return `${said}, yet ${JSON.stringify(path)} matches`;
     }
     if (v.matchesAllBelow()) {

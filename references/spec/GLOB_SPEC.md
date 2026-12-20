@@ -705,7 +705,7 @@ For a pattern `P` and the path `d` of a directory, `match_dir(P, d)` answers thr
 | Question                     | Name                | Meaning                                      |
 | ---------------------------- | ------------------- | -------------------------------------------- |
 | does the directory match?    | `matches`           | `d ∈ L(P)`, or `P` names `d · "/"` (§15.2)   |
-| may something below match?   | `may_match_below`   | some path below `d` may be in `L(P)` (§15.2) |
+| may something below match?   | `may_match_below`   | something below `d` may match (§15.2)       |
 | does everything below match? | `matches_all_below` | every path below `d` is in `L(P)` (§15.5)    |
 
 The third implies the second.
@@ -735,13 +735,17 @@ The names of the results read from the side of the pattern. Each use reads the t
 ### 15.2 Semantics
 
 ```
-below(d)         :=  Σ⁺                               if d = ""   (the root of a walk)
-                     { d · "/" · w : w ∈ Σ⁺ }         otherwise
+below(d)         :=  R                                if d = ""   (the root of a walk)
+                     { d · "/" · s : s ∈ R }          otherwise
+R                :=  seg ( "/" seg )*                 ; one or more segments
+seg              :=  one or more non-separator characters
 
 matches(P, d)    :=  d ∈ L(P), or d ≠ "" and P names d · "/"
-may_below(P, d)  :=  some path of below(d) is in L(P)
-all_below(P, d)  :=  see §15.5
+may_below(P, d)  :=  matches(P, p) for some p of below(d)
+all_below(P, d)  :=  p ∈ L(P) for every p of below(d)
 ```
+
+`below(d)` holds the paths of the files and directories inside `d`, which continue `d` with non-empty names. A string with an empty segment, such as `src//x`, names no entry and lies below no directory. Something below `d` matches as a file, by its path, or as a directory, by `matches`.
 
 `P` names `d · "/"` when it matches that string with the empty name after the last `/` taken in one of two ways:
 
@@ -752,21 +756,19 @@ A segment written with stars alone does not take that empty name, so `src/*` and
 
 The rule reads how the pattern is written, not only its language. `src/*` and `{src/,src/?*}` match the same strings, and only the second names `src/`.
 
-`d · "/"` is not below `d`: it is the other spelling of `d` (§15.1). So `match_dir("src/", "src")` is `Match`. `match_dir("src/*/", "src")` is `Descend`, because `src/a/` is below `src`.
+`d · "/"` is not below `d`: it is the other spelling of `d` (§15.1). So `match_dir("src/", "src")` is `Match`. `match_dir("src/*/", "src")` is `Descend`, because `src/*/` names `src/a/`, so the directory `src/a` below `src` matches.
 
 `matches` is exact. The two flags about "below" are guarantees in one direction:
 
 - `may_match_below = false` guarantees that no path of `below(d)` matches. It is never reported while `may_below(P, d)` holds. `true` can be conservative, and at the root (`d = ""`) it is `true` for every pattern.
-- `matches_all_below = true` guarantees that every path named in §15.5 matches. It is never reported unless `all_below(P, d)` holds. `false` can be conservative (§15.5).
-
-The two flags read "below" differently, each in the way that keeps its guarantee safe. `may_match_below` speaks of every string in `below(d)`, empty segments included. `matches_all_below` speaks only of the paths that continue `d` with non-empty segments, which are the paths of the entries inside a directory (§15.5).
+- `matches_all_below = true` guarantees that every path of `below(d)` matches. It is never reported unless `all_below(P, d)` holds. `false` can be conservative (§15.5).
 
 ### 15.3 The query path
 
 `d` is taken as the bytes given, with one change: trailing separators are removed, since they spell the same directory (§15.1).
 
 - `match_dir(P, "src/")` is `match_dir(P, "src")`. On Windows a trailing `\` is removed as well (§14.4). A drive `C:/` is the segment `C:`.
-- The root of a walk is passed as `""`. There `may_match_below` is `true` for every pattern (§15.2), and a covering result speaks of the paths of §15.5, which begin with a non-empty segment. The root of the filesystem has no form of its own: at `""`, `{?*,?*/**}` is `DescendAll` under `dot = true`, yet `/a` does not match it.
+- The root of a walk is passed as `""`. There `may_match_below` is `true` for every pattern (§15.2), and a covering result speaks of the paths of `below("")`, which begin with a non-empty segment. The root of the filesystem has no form of its own: at `""`, `{?*,?*/**}` is `DescendAll` under `dot = true`, yet `/a` does not match it.
 - A path of separators alone keeps its first, so `/` and `//` are both `/`, never `""`. It asks about the paths that start with `//`: `match_dir("/p/**", "/")` is `Pruned`.
 - Nothing else is changed. A `//` inside `d`, a `.` and a `..` stay as written (§14.2).
 
@@ -785,10 +787,8 @@ Under `dot = true` every path below matches, and the three results are `DescendA
 A negated pattern `!P` answers from the answer of `P` at `d`:
 
 - `matches` is the opposite of the one of `P`, and exact (§15.2). So `!src/**` does not match the directory `src`, though it matches the string `src`.
-- `may_match_below` is always `true`.
-- `matches_all_below` is the opposite of `may_match_below` of `P`. Where no path of `below(d)` matches `P`, every path below `d` matches `!P`.
-
-The other flag cannot be turned around the same way. `matches_all_below` of `P` speaks only of the paths with non-empty segments (§15.5), and `may_match_below` of `!P` of every string in `below(d)`. `src/{?*,?*/**}` is `DescendAll` at `src`, yet `src//x` does not match it, so `!src/{?*,?*/**}` matches a string below `src`.
+- `may_match_below` is the opposite of `matches_all_below` of `P`, except at the root, where it is `true` (§15.2). Where every path below `d` matches `P`, none matches `!P`.
+- `matches_all_below` is the opposite of `may_match_below` of `P`. Where no path below `d` matches `P`, every path below `d` matches `!P`.
 
 The rows use `dot = true`:
 
@@ -797,23 +797,14 @@ The rows use `dot = true`:
 | `!**/*.ts`        | `src`     | `DescendAndMatch`    | `src/a.js` matches, `src/a.ts` does not                           |
 | `!dist/**`        | `src`     | `DescendAllAndMatch` | every path below `src` matches                                    |
 | `!a`              | `a`       | `DescendAll`         | `a` does not match, every path below does                         |
-| `!src/{?*,?*/**}` | `src`     | `DescendAndMatch`    | `src//x` matches                                                  |
-| `!src/**`         | `src`     | `Descend`            | nothing below matches, which the answer of `src/**` does not show |
+| `!src/**`         | `src`     | `Pruned`             | every path below matches `src/**`                                 |
 | `!src/`           | `src`     | `DescendAll`         | `src/` names `src`, and nothing below matches it                  |
 
-Under `dot = false` the results are the same. `!dist/**` still covers `src`, since the dot-led names that `dist/**` leaves out are names that `!dist/**` matches.
+Under `dot = false` the results are the same but one. `src/**` leaves out the dot-led names below `src`, such as `src/.cache`, and `!src/**` matches them, so it gives `Descend` at `src`. `!dist/**` still covers `src`, since the names that `dist/**` leaves out are names that `!dist/**` matches.
 
 ### 15.5 All-below
 
-**Definition.** The flag speaks of the files and directories inside `d`: the paths that continue `d` with one or more non-empty segments.
-
-```
-all_below(P, d)  :=  for every s in R:  (d = "" ? s : d · "/" · s) ∈ L(P)
-R                :=  seg ( "/" seg )*        ; one or more segments
-seg              :=  one or more non-separator characters
-```
-
-Whether `d` itself matches plays no part.
+**Definition.** The flag speaks of the files and directories inside `d`, the paths of `below(d)` (§15.2). Whether `d` itself matches plays no part.
 
 *Remark.* A pattern that excludes files says nothing about a directory by matching it. `**/*.log` matches a directory named `foo.log` and not the file `foo.log/a.js` inside it. A consumer that skips a whole directory, such as a watcher applying an exclude list, needs to know that nothing below it escapes the pattern. That is what this flag states.
 

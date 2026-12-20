@@ -173,16 +173,18 @@ A pattern that ends in `/`, like `node_modules/`, matches the folder and nothing
 
 ### Patterns that start with `!`
 
-A `!` pattern matches what its body does not, the folder itself included. Its verdict always says to go in. When nothing inside a folder can match the body, everything inside matches the `!` pattern, and the verdict is `DescendAll` or `DescendAllAndMatch`.
+A `!` pattern matches what its body does not, the folder itself included. When everything inside a folder matches the body, nothing inside matches the `!` pattern, and the verdict is `Pruned` or `Match`. When nothing inside can match the body, everything inside matches the `!` pattern, and the verdict is `DescendAll` or `DescendAllAndMatch`.
 
 | Pattern    | Folder | Verdict              |
 | ---------- | ------ | -------------------- |
 | `!**/*.ts` | `src`  | `DescendAndMatch`    |
 | `!dist/**` | `src`  | `DescendAllAndMatch` |
-| `!dist/**` | `dist` | `Descend`            |
+| `!dist/**` | `dist` | `Pruned`             |
 | `!dist/`   | `dist` | `DescendAll`         |
 
-`dist/**` matches the folder `dist`, so `!dist/**` does not. `dist/` matches the folder and nothing inside it, so everything inside matches `!dist/`.
+`dist/**` matches the folder `dist` and everything inside it, so `!dist/**` matches none of them. `dist/` matches only the folder, so `!dist/` matches everything inside it.
+
+With `dot: false`, `!dist/**` gives `Descend` at `dist`. There `dist/**` leaves out names that start with `.`, like `dist/.cache`, and `!dist/**` matches them.
 
 ### Writing the folder path
 

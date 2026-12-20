@@ -331,7 +331,7 @@ a{b,c}d/x          →  { "abd/x", "acd/x" }
 
 ### 15.1 Definition
 
-GLOB_SPEC §15.2 and §15.5 define, for a pattern `P` and a directory `d`, the three facts `matches(P, d)` (`d ∈ L(P)`, or `d ≠ ""` and `P` names `d · "/"`), `prefix(P, d) = below(d) ∩ L(P) ≠ ∅` and `all_below(P, d)`, and the result as their combination:
+GLOB_SPEC §15.2 and §15.5 define, for a pattern `P` and a directory `d`, the three facts `matches(P, d)` (`d ∈ L(P)`, or `d ≠ ""` and `P` names `d · "/"`), `prefix(P, d)` (`matches(P, p)` for some `p` of `below(d)`) and `all_below(P, d)`, and the result as their combination:
 
 ```
 combine(true,  _,     true)  = DescendAllAndMatch
@@ -360,7 +360,7 @@ The chain path and the one-word NFA allocate nothing per call. Past that, Rust a
 
 ### 15.3 Negated patterns
 
-A negated pattern answers from the body's verdict (GLOB_SPEC §15.4): `matches` and `all_below` are the opposites of the body's `matches` and `prefix`, and `prefix` is always true. The body's `all_below` cannot give the negation's `prefix`, since it speaks of non-empty segments only. A union refuses a negated member (GLOB_SPEC §16.1), and the walkers route `!`-prefixed patterns into their ignore sets (note 04, §2), so their matchers hold positive patterns only.
+A negated pattern answers from the body's verdict (GLOB_SPEC §15.4): `matches`, `all_below` and `prefix` are the opposites of the body's `matches`, `prefix` and `all_below`, but `prefix` stays true at the root. Where every path of `below(d)` is in the body's language, each of them matches the body as a file and as a directory, so none matches the negation. A union refuses a negated member (GLOB_SPEC §16.1), and the walkers route `!`-prefixed patterns into their ignore sets (note 04, §2), so their matchers hold positive patterns only.
 
 ### 15.4 All-below
 

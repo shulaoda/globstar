@@ -116,7 +116,8 @@ function makeMatcher(engine, negated) {
     let end = input.length;
     while (end > 1 && isPathSep(input.charCodeAt(end - 1))) end--;
     const d = engine.matchDir(end === input.length ? input : input.slice(0, end));
-    return negated ? dirMatch(!d.matches(), true, !d.mayMatchBelow()) : d;
+    if (!negated) return d;
+    return dirMatch(!d.matches(), end === 0 || !d.matchesAllBelow(), !d.mayMatchBelow());
   };
 
   const staticPrefixes = () => (negated ? [""] : engine.staticPrefixes());

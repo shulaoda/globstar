@@ -223,11 +223,14 @@ x/{**,a}/**	xy	pruned	dot=true
 {**/a}	{a}	descend	dot=true
 
 ## negated-pattern-match_dir (§15.4)
-# Covering where the body prunes, never pruned; `matches` is the
-# negation's own answer.
+# Covering where the body prunes, pruned where the body covers, but never
+# at the root; `matches` is the negation's own answer. Under dot=false the
+# body leaves out `src/.x`, which the negation then matches.
 !src/**	docs	descend-all-match	dot=true
-!src/**	src	descend	dot=true
-!src/**	src/x	descend	dot=true
+!src/**	src	pruned	dot=true
+!src/**	src/x	pruned	dot=true
+!src/**	src	descend	dot=false
+!**		descend	dot=true
 !a	a	descend-all	dot=true
 !a	b	descend-all-match	dot=true
 

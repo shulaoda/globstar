@@ -188,7 +188,11 @@ impl Glob {
         if !self.negated {
             return d;
         }
-        DirMatch::new(!d.matches(), true, !d.may_match_below())
+        DirMatch::new(
+            !d.matches(),
+            dir_path.is_empty() || !d.matches_all_below(),
+            !d.may_match_below(),
+        )
     }
 }
 
