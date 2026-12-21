@@ -1111,7 +1111,7 @@ await check("a name with a lone surrogate is skipped", async () => {
 });
 
 await check(
-  "a literal head is reached by its spelling, as the filesystem resolves it",
+  "a folding walk finds every spelling; otherwise a literal head is reached by its spelling",
   async () => {
     const root = tmpTree("case", ["SRC/a.rs", ".git/config", "café/b.txt", "backup~1/c.txt"]);
     const folds = fs.existsSync(path.join(root, "src"));
@@ -1119,14 +1119,14 @@ await check(
     const git = { ignore: ["**/.git/**"] };
     const ci = { caseInsensitive: true };
     for (const [pattern, options, want] of [
-      ["src/*.rs", ci, on(folds, ["src/a.rs"])],
+      ["src/*.rs", ci, ["SRC/a.rs"]],
+      ["{src,SRC}/*.rs", ci, ["SRC/a.rs"]],
       ["src/*.rs", {}, on(folds, ["src/a.rs"])],
       ["{src,SRC}/*.rs", {}, ["SRC/a.rs", ...on(folds, ["src/a.rs"])]],
-      ["[s]rc/*.rs", ci, ["SRC/a.rs"]],
       [".GIT/config", git, on(folds, [".GIT/config"])],
       [".GIT/config", { ...git, ...ci }, []],
-      ["CAFé/*", ci, []],
-      ["Backup~1/*", ci, on(folds && process.platform !== "win32", ["Backup~1/c.txt"])],
+      ["CAFé/*", ci, ["café/b.txt"]],
+      ["Backup~1/*", ci, ["backup~1/c.txt"]],
     ]) {
       const note = JSON.stringify([pattern, options]);
       await expectBoth(root, pattern, { dot: true, ...options }, want, note);

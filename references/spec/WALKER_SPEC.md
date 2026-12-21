@@ -120,7 +120,7 @@ In the package, one call runs every step. In the crate, building the walk runs s
 
 - `caseInsensitive` goes to every matcher the walk compiles, `ignore` included. `dot` goes to `positive` only, and `ignore` is compiled with `dot` on (§4.4).
 - The walker's default for `dot` is `false`, and the matcher's is `true` (GLOB_SPEC §3). Under `false`, `**/*` does not read `.git`. It is the one default that differs between the two.
-- `caseInsensitive` reaches the matchers only. §7.3 states how the literal head of a pattern meets the filesystem's own case rules.
+- With `caseInsensitive: true` the walk does not seed. Without it, a literal head of a pattern meets the filesystem's own case rules. §7.3 states both.
 - A bare string as `ignore` is a list of one entry.
 - The crate has no `absolute`. Each `DirEntry` carries both paths (§8.3).
 
@@ -385,6 +385,8 @@ The walker starts its traversal at the static prefixes of `positive` (GLOB_SPEC 
 | `**/*.ts`          | the empty one   | in `cwd`                                      |
 | `src/*`, `**/*.md` | the empty one   | in `cwd`: the empty prefix covers every other |
 
+With `caseInsensitive: true` the walk starts in `cwd`, whatever the prefixes are (§7.3).
+
 ### 7.1 Reaching a prefix
 
 A prefix is reached the way a walk from `cwd` reaches it, segment by segment. Each segment is judged by the per-entry rule (§6.1) as if it were the only entry of its directory. Every rule of the walk therefore holds for a seed as well: ignoring, special files, links and their cycles.
@@ -412,7 +414,7 @@ The prefixes come in byte order, so those under one directory follow each other,
 
 Seeding skips work. It returns what a walk from `cwd` returns, with two exceptions. Both come from one difference: a seed opens the path a pattern spells, and a walk from `cwd` lists every directory on the way and matches the names.
 
-- Case: a prefix reaches what its spelling opens, which is not always what the matcher accepts (§7.3).
+- Case: under `caseInsensitive: false`, a prefix reaches what its spelling opens, which is not always what the matcher accepts (§7.3).
 - Permissions and path length let one of the two see what the other does not (§9.4).
 
 Seed files and seed frames keep the order of the prefixes.
@@ -421,12 +423,23 @@ The crate seeds at the first call of the iterator, not when the walk is built.
 
 ### 7.3 Case
 
-A prefix is opened as the pattern spells it, whatever `caseInsensitive` is. The option reaches the matchers only, and what a spelling opens is the filesystem's decision.
+A spelling opens one name at most, and a matcher under `caseInsensitive: true` accepts every spelling. So a walk with `caseInsensitive: true` does not seed. It starts in `cwd`, as if every pattern had the empty prefix, and every name it judges comes from a listing. It returns what a walk from `cwd` returns, on any filesystem, and each path is spelled as its directory lists it. With the file `SRC/a.rs`, `src/*.rs` returns `SRC/a.rs`, and `{src,SRC}/*.rs` returns it once. A directory on the way that cannot be listed raises `Io`, as in any walk from `cwd` (§9.4).
 
-- **On a case-sensitive filesystem**, a prefix spelled in another case than the directory opens nothing, and its subtree is not walked. With `caseInsensitive: true`, `src/*.rs` returns nothing when the directory is `SRC`, although the matcher accepts `SRC/a.rs`. A caller who needs the matcher's answer writes the prefix in the directory's case, or begins it with a class (`[Ss]rc/*`), which leaves no literal prefix and walks from `cwd`.
-- **On a case-insensitive filesystem**, a prefix opens the directory through the filesystem's own folding, under `caseInsensitive: false` as well. A prefix spelled `src` reaches a directory `SRC`, and the returned paths carry the pattern's spelling. So a pattern with a literal head returns paths that the matcher would reject against the directory's spelling, and prefixes that differ only in case (`{src,SRC,Src}/*`) return the same file once per spelling. A caller who needs exact-case walking begins the pattern with a class.
-- **A segment that has to be listed as written** (§7.1) opens in the listing's case only, on any filesystem. `CAFé/*` returns nothing when the directory is `café`, under `caseInsensitive: true` as well. So does `Backup~1/*` on Windows when the directory is `backup~1`.
-- **Ignoring.** On a case-insensitive filesystem, an ignore pattern does not hold against a pattern that spells its literal head in another case. `.GIT/config` reaches `.git/config` past `**/.git/**`. A caller whose ignore list must hold against patterns from others walks with `caseInsensitive: true`, which folds the ignore set as the filesystem folds names.
+*Remark.* A seed that found every spelling would list each directory on the way to its prefix and compare the names folded. That is what a walk from `cwd` does.
+
+With `caseInsensitive: false`, a prefix is opened as the pattern spells it. A case-sensitive filesystem opens that exact name only, which is what the matcher accepts. A case-insensitive filesystem opens the name through its own folding:
+
+- A prefix spelled `src` reaches a directory `SRC`, and the returned paths carry the pattern's spelling. So a pattern with a literal head returns paths that the matcher would reject against the directory's spelling, and prefixes that differ only in case (`{src,SRC,Src}/*`) return the same file once per spelling. A caller who needs exact case begins the pattern with a class (`[S]RC/*`), which leaves no literal prefix.
+- An ignore pattern does not hold against a pattern that spells its literal head in another case. `.GIT/config` reaches `.git/config` past `**/.git/**`. A caller whose ignore list must hold against patterns from others walks with `caseInsensitive: true`.
+
+With the file `SRC/a.rs`, and `.git/config` under the ignore entry `**/.git/**`:
+
+| Pattern          | `caseInsensitive: true` | `false`, case-sensitive filesystem | `false`, case-insensitive filesystem |
+| ---------------- | ----------------------- | ---------------------------------- | ------------------------------------ |
+| `src/*.rs`       | `SRC/a.rs`              | nothing                            | `src/a.rs`                           |
+| `{src,SRC}/*.rs` | `SRC/a.rs`              | `SRC/a.rs`                         | `SRC/a.rs` and `src/a.rs`            |
+| `*/a.rs`         | `SRC/a.rs`              | `SRC/a.rs`                         | `SRC/a.rs`                           |
+| `.GIT/config`    | nothing                 | nothing                            | `.GIT/config`                        |
 
 ## 8. Output
 
@@ -443,7 +456,7 @@ A walk returns files and nothing else:
 
 Each path is the file's relative path (§2.3): the text the patterns matched, with `/` on every platform. It is never empty, and it never begins with `./` or `../`, since no pattern and no prefix leaves `cwd` by name (§4.3, §7.1).
 
-No path is returned twice. One file can be returned under several paths: through links (§5.4), and through prefixes that differ in case (§7.3).
+No path is returned twice. One file can be returned under several paths: through links (§5.4), and under `caseInsensitive: false` through prefixes that differ in case (§7.3).
 
 With `absolute: true`, the package returns each file's absolute path instead (§6.4).
 
@@ -552,6 +565,8 @@ Permissions and path length are where a seed and a walk from `cwd` see different
 - Under a directory that can be entered but not listed, a seed finds its file where the walk raises `Io`. The spelling test of §7.1 has no listing to use there, so the seed finds the file under any spelling the filesystem opens.
 - Under a directory that can be listed but not entered, a seed raises `Io` where the walk lists the names.
 - An entry whose path is too long as a whole, in a directory whose path is not, raises `Io` in a seed where the walk lists it.
+
+With `caseInsensitive: true` there are no seeds (§7.3), and each case goes as in a walk from `cwd`.
 
 In each case the walk returns the file or raises `Io`. It never passes over a file in silence.
 

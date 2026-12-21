@@ -73,7 +73,7 @@ impl WalkOptions {
 | ------------------ | ------- | ------------------------------------------------------------------------------------------------------------------- |
 | `cwd`              | `.`     | The folder to walk. Patterns are relative to it.                                                                    |
 | `dot`              | `false` | Lets wildcards match names that start with `.`. In patterns that leave files out, they match such names either way. |
-| `case_insensitive` | `false` | Makes letters match in any case.                                                                                    |
+| `case_insensitive` | `false` | Makes letters match in any case, and finds every spelling on any disk.                                              |
 | `follow_symlinks`  | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                              |
 | `ignore`           | empty   | More patterns for files to leave out, the same as `!` patterns. An entry cannot start with `!`.                     |
 

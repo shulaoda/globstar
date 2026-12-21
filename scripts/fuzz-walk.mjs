@@ -267,10 +267,11 @@ function linkReader(c) {
     return null;
   }
   named.delete("");
-  // §7.3: on a case-insensitive disk a seed opens a named path spelled in
-  // another case, and reads through a link there that a listing would not.
+  // §7.3: without caseInsensitive, on a case-insensitive disk a seed opens
+  // a named path spelled in another case, and reads through a link there
+  // that a listing would not.
   const folded = new Set([...named].map(fold));
-  const spell = caseInsensitiveFs && { reads: (rel) => folded.has(fold(rel)) };
+  const spell = caseInsensitiveFs && !c.ci && { reads: (rel) => folded.has(fold(rel)) };
   // GLOB_SPEC §13: a character matches its own cases, ASCII apart from
   // the characters past it.
   const same = (a, b) =>
@@ -684,10 +685,10 @@ async function fuzzTree(k) {
       const all = open.get(key);
       const want = select(rule, nodes);
       const wantOpen = select(rule, all);
-      const heads = rule.positive ? rule.positive.staticPrefixes() : [];
-      // §7.3: a seed opens the path its pattern spells, so on a
-      // case-insensitive filesystem it can reach the locked folder by a
-      // spelling that no listing holds.
+      // §7.3: a folding walk seeds `cwd` alone. Any other seed opens the
+      // path its pattern spells, so on a case-insensitive filesystem it can
+      // reach the locked folder by a spelling that no listing holds.
+      const heads = !rule.positive ? [] : c.ci ? [""] : rule.positive.staticPrefixes();
       const steps = heads.flatMap((p) =>
         p.split("/").map((_, i, s) => s.slice(0, i + 1).join("/")),
       );
@@ -710,17 +711,15 @@ async function fuzzTree(k) {
       const seen = new Set(spelled);
       const seenFolded = new Set(spelled.map(fold));
       // §7.3 and §9.4: past the locked folder a seed may find what a walk
-      // does not, and a spelling in another case may come back as written.
+      // does not, and without caseInsensitive a spelling in another case
+      // may come back as written.
       const extraOk = (rel) =>
-        below(rel, tops) || (caseInsensitiveFs && !seen.has(rel) && seenFolded.has(fold(rel)));
-      // §7.3: under caseInsensitive, a file that no static prefix
-      // reaches byte for byte may be missing.
-      const reachable = (f) => heads.some((p) => p === "" || f === p || f.startsWith(p + "/"));
-      const missOk = (f) => c.ci && !reachable(f);
+        below(rel, tops) ||
+        (caseInsensitiveFs && !c.ci && !seen.has(rel) && seenFolded.has(fold(rel)));
       const errorDue =
         t.lock &&
         t.lock.mode !== 0o311 &&
-        [...wantOpen].some((f) => below(f, unreadable) && !want.has(f) && !missOk(f));
+        [...wantOpen].some((f) => below(f, unreadable) && !want.has(f));
       const check = (name, files, errs, walksOn) => {
         const d = dupes(files);
         if (d.length) problems.push(["duplicate", name, d]);
@@ -733,13 +732,12 @@ async function fuzzTree(k) {
           }
           if (walksOn) {
             for (const f of want) {
-              if (!below(f, tops) && !files.includes(f) && !missOk(f))
+              if (!below(f, tops) && !files.includes(f))
                 problems.push(["missing-after-error", name, f]);
             }
           }
         } else {
-          for (const f of want)
-            if (!files.includes(f) && !missOk(f)) problems.push(["missing-file", name, f]);
+          for (const f of want) if (!files.includes(f)) problems.push(["missing-file", name, f]);
           if (errorDue) problems.push(["error-hidden", name, unreadable]);
         }
       };

@@ -152,14 +152,14 @@ function prepare(patterns, optsInput) {
     seedFrames: [],
     seedResults: [],
   };
-  initFromPrefixes(ctx);
+  initFromPrefixes(ctx, opts.caseInsensitive ? [""] : matcher.staticPrefixes());
   return ctx;
 }
 
-function initFromPrefixes(ctx) {
+function initFromPrefixes(ctx, prefixes) {
   const listings = new Map();
   const trail = [];
-  for (const prefix of ctx.matcher.staticPrefixes()) {
+  for (const prefix of prefixes) {
     let frame = { absolute: ctx.cwd, relative: "", links: [] };
     if (prefix === "") {
       ctx.seedFrames.push(frame);

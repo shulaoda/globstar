@@ -71,6 +71,7 @@ struct Rules {
     ignore: Option<Glob>,
     rel_start: usize,
     follow_symlinks: bool,
+    case_insensitive: bool,
 }
 
 struct Listed<'a> {
@@ -189,6 +190,7 @@ impl Walk {
             ignore,
             rel_start,
             follow_symlinks: opts.follow_symlinks,
+            case_insensitive: opts.case_insensitive,
         });
         Ok(Self {
             rules,
@@ -226,7 +228,14 @@ impl Walk {
         };
         let mut listings = Listings::new();
         let mut trail: Vec<(PathBuf, Option<Frame>)> = Vec::new();
-        for prefix in rules.matcher.static_prefixes() {
+        // A spelling opens one name, and a folding matcher takes them all,
+        // so a folding walk lists every name from `cwd` (WALKER_SPEC §7.3).
+        let prefixes = if rules.case_insensitive {
+            vec![Vec::new()]
+        } else {
+            rules.matcher.static_prefixes()
+        };
+        for prefix in prefixes {
             let mut frame = Frame {
                 absolute: self.cwd.clone(),
                 relative: Vec::new(),

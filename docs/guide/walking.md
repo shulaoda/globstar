@@ -224,8 +224,8 @@ An `ignore` entry cannot start with `!`. `ignore: ["!x"]` would leave out everyt
 
 ### Upper and lower case
 
-The fixed start of a pattern, such as `src` in `src/**/*.ts`, is opened as written. Disks on macOS and Windows ignore case by default, so there `SRC/*.ts` opens the folder `src`, and the paths you get back start with `SRC`. This works only for names written in ASCII: `CAFÉ/*.ts` does not find a folder named `café`.
+With `caseInsensitive: true`, the walk starts in the top folder and compares every name it reads in any case, so it finds the same files on every disk. `SRC/*.ts` finds `src/a.ts`, and the paths you get back are spelled as on disk. Since the walk reads each folder on the way, a folder you may enter but not list is an `Io` error with this option.
+
+Without it, the fixed start of a pattern, such as `src` in `src/**/*.ts`, is opened as written. On a disk that respects case, as on Linux, `SRC/*.ts` finds nothing when the folder is `src`. Disks on macOS and Windows ignore case by default, so there `SRC/*.ts` opens the folder `src`, and the paths you get back start with `SRC`. This works only for names written in ASCII: `CAFÉ/*.ts` does not find a folder named `café`.
 
 On these disks, a pattern can also get past an exclude spelled in another case. `.GIT/config` reaches the file `.git/config`, though `!**/.git/**` leaves out what is in `.git`. If your excludes must hold against patterns written by others, walk with `caseInsensitive: true`.
-
-On a disk that respects case, as on Linux, `caseInsensitive: true` does not help the start of a pattern find a folder. `SRC/*.ts` finds nothing when the folder is `src`. Write the start in the folder's case, or as a class: `[Ss][Rr][Cc]/*.ts`.

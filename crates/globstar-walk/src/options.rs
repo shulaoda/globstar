@@ -25,8 +25,12 @@ pub struct WalkOptions {
     pub dot: bool,
 
     /// Whether matching ignores case, so `src` also matches `SRC` and
-    /// `café` matches `CAFÉ`.
-    /// It applies to `ignore` too.
+    /// `café` matches `CAFÉ`. It applies to `ignore` too. When `true`,
+    /// the walk lists every folder on the way, so it finds each spelling on
+    /// any filesystem and yields names as the folder lists them. When
+    /// `false`, the fixed start of a pattern is opened as written, so on
+    /// macOS or Windows it reaches a name spelled otherwise, past an ignore
+    /// entry that only `true` folds (`.ENV` past `.env`).
     ///
     /// Default: `false`
     pub case_insensitive: bool,

@@ -30,7 +30,7 @@ The unit of work is a *frame*: a directory's absolute path, its path relative to
 
 ## 3. Seeding
 
-`init_from_prefixes` turns the matcher's static prefixes (note 03, §14) into seed frames. A walk from the base would reach each prefix by judging one entry per segment; seeding judges the same entries without reading the directories on the way.
+`init_from_prefixes` turns the matcher's static prefixes (note 03, §14) into seed frames. A walk from the base would reach each prefix by judging one entry per segment; seeding judges the same entries without reading the directories on the way. A walk with `case_insensitive` seeds the base alone (§3.2).
 
 ```
 for each prefix p of matcher.static_prefixes():
@@ -61,9 +61,13 @@ The Rust walker seeds on the first `next()`, so the seeds see the tree the walk 
 
 A name reaches an entry its directory lists under another spelling on a filesystem that ignores Unicode normalization (APFS opens an NFC spelling of a name stored NFD) and under Win32 for a name it rewrites: one that ends in `.` or a space, a device name (`CON`, `PRN`, `AUX`, `NUL`, `COMn`, `LPTn`, with any extension), one that holds a `:`, or one that holds a `~` (NTFS opens a long name by its 8.3 short name, `NODE_M~1`). Such a segment is accepted only when the directory lists it as written (`listed`); a directory that cannot be read leaves the decision to the `lstat`.
 
-**Proposition 1 (seeding is invisible).** The files a seeded walk returns are the files a walk from the base returns, unless the filesystem opens a prefix's spelling as an entry of another case (WALKER_SPEC §7.3) or permissions and path length differ (WALKER_SPEC §9.4).
+**Proposition 1 (seeding is invisible).** The files a seeded walk returns are the files a walk from the base returns, unless the filesystem opens a prefix's spelling as an entry of another case (§3.2, WALKER_SPEC §7.3) or permissions and path length differ (WALKER_SPEC §9.4).
 
 *Proof sketch.* By note 03, Proposition 2, every file the pattern matches lies below some static prefix, so a walk from the base returns no file outside the seeded subtrees. Within a subtree, both walks read the same directories and apply the same rule to the same entries. On the way to a prefix, the seeded walk judges each segment by the rule a walk from the base would apply to the same entry when its parent is read, with the `lstat` of the segment standing in for the listing's type; the guard of §3.1 ensures the segment is an entry that listing holds, and a segment that nothing can be at drops the prefix, as a walk from the base would never list it. The two walks therefore reach the same frames and return the same files. ∎
+
+### 3.2 Case
+
+A spelling opens one entry at most, and a matcher that folds case accepts every spelling of a name. On a case-sensitive filesystem the seed `en.js` does not open `EN.js`, though the matcher accepts `EN.js`. A seed that found every spelling would list each directory on the way and compare the names folded, which is what a walk from the base does. So a walk with `case_insensitive` takes the empty prefix alone. Every name it judges comes from a listing, each directory is read once whatever spellings the patterns hold, and the paths carry the names as listed. Proposition 1 then holds for it with no case exception. Over seeding, it costs one listing for each directory on the way to a prefix, in place of one `lstat` per segment, and `match_dir` still keeps it out of every directory that cannot hold a match.
 
 ## 4. The per-entry rule
 

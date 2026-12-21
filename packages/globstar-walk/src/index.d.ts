@@ -12,10 +12,12 @@ export interface GlobOptions {
    */
   dot?: boolean | undefined;
   /**
-   * Case-insensitive matching. Default `false`. A literal head is
-   * opened as written, so on macOS or Windows it reaches a name spelled
-   * otherwise, past an ignore entry that only `true` folds (`.ENV` past
-   * `.env`).
+   * Whether matching ignores case, `ignore` included. Default `false`.
+   * When `true`, the walk lists every folder on the way, so it finds each
+   * spelling on any disk and returns names as the folder lists them. When
+   * `false`, the fixed start of a pattern is opened as written, so on
+   * macOS or Windows it reaches a name spelled otherwise, past an ignore
+   * entry that only `true` folds (`.ENV` past `.env`).
    */
   caseInsensitive?: boolean | undefined;
   /**

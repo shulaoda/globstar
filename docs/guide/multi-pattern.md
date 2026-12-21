@@ -107,7 +107,7 @@ compileMatcher(["src/*.ts", "docs/*.md"]).staticPrefixes(); // ["docs", "src"]
 compileMatcher(["src/*.ts", "**/*.md"]).staticPrefixes(); // [""]: the top folder, which holds src too
 ```
 
-A start keeps the pattern's spelling. With `caseInsensitive: true`, `SRC/*.ts` starts at `SRC`, which a case-sensitive disk may not have.
+A start keeps the pattern's spelling. With `caseInsensitive: true`, `SRC/*.ts` also matches files in `src`, so the start is no folder to open, and the walkers begin in the top folder instead.
 
 [Directory matching](./directory-matching.md) explains `matchDir`.
 

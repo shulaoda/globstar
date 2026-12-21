@@ -1564,8 +1564,9 @@ fn windows_a_short_name_reaches_nothing() {
     }
 }
 
-// WALKER_SPEC §7.3: a literal head is reached by its spelling, as the
-// filesystem resolves it; the option reaches the matcher only.
+// WALKER_SPEC §7.3: a folding walk finds every spelling on any filesystem;
+// otherwise a literal head is reached by its spelling, as the filesystem
+// resolves it.
 #[test]
 fn walker_case_rules() {
     let t = TmpTree::new(
@@ -1584,17 +1585,16 @@ fn walker_case_rules() {
     };
     let on = |yes: bool, paths: &[&str]| if yes { set(paths) } else { set(&[]) };
     let git = &["**/.git/**"];
-    assert_eq!(walk("src/*.rs", true, &[]), on(folds, &["src/a.rs"]));
+    assert_eq!(walk("src/*.rs", true, &[]), set(&["SRC/a.rs"]));
+    assert_eq!(walk("{src,SRC}/*.rs", true, &[]), set(&["SRC/a.rs"]));
     assert_eq!(walk("src/*.rs", false, &[]), on(folds, &["src/a.rs"]));
     let mut both = set(&["SRC/a.rs"]);
     both.extend(on(folds, &["src/a.rs"]));
     assert_eq!(walk("{src,SRC}/*.rs", false, &[]), both);
-    assert_eq!(walk("[s]rc/*.rs", true, &[]), set(&["SRC/a.rs"]));
     assert_eq!(walk(".GIT/config", false, git), on(folds, &[".GIT/config"]));
     assert_eq!(walk(".GIT/config", true, git), set(&[]));
-    assert_eq!(walk("CAFé/*", true, &[]), set(&[]));
-    let short = on(folds && !cfg!(windows), &["Backup~1/c.txt"]);
-    assert_eq!(walk("Backup~1/*", true, &[]), short);
+    assert_eq!(walk("CAFé/*", true, &[]), set(&["café/b.txt"]));
+    assert_eq!(walk("Backup~1/*", true, &[]), set(&["backup~1/c.txt"]));
 }
 
 // APFS opens an NFC spelling of a name stored NFD; a root walk never
