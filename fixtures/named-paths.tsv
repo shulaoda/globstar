@@ -1,0 +1,17 @@
+# Named paths: the pattern, `=>`, the folder each of its expansions goes on
+# below, in the order of the branches (WALKER_SPEC §5.2). An empty column is
+# the top folder.
+dist/*	=>	dist
+dist/current/*	=>	dist/current
+dist/cur*	=>	dist
+# a pattern that ends goes on below the folder above it
+dist/current	=>	dist
+a.js	=>	
+# each branch counts, also beside a shorter one
+dist/{*,current/*}	=>	dist	dist/current
+{**/*.md,dist/**}	=>		dist
+dist/cur{rent,rent/*}	=>	dist	dist/current
+# the folders are names, not patterns
+\[é\]/*	=>	[é]
+# past the budget a pattern names the folder before its first brace
+dist/{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}/*	=>	dist

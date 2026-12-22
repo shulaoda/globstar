@@ -1,17 +1,17 @@
 //! What a pattern compiles to, stage by stage, on the tables the JS
 //! suite reads too: its AST (`fixtures/compiler-stages.tsv`), the
-//! shape of its matcher (`fixtures/engine-shapes.tsv`) and its static
-//! prefixes (`fixtures/static-prefixes.tsv`). A slower routing
-//! still answers right, so only the shapes see it. And the way back: the
-//! pattern `escape` writes for a string, and the parts `split_prefix`
-//! cuts a pattern into.
+//! shape of its matcher (`fixtures/engine-shapes.tsv`), its static
+//! prefixes (`fixtures/static-prefixes.tsv`) and its named paths
+//! (`fixtures/named-paths.tsv`). A slower routing still answers right, so
+//! only the shapes see it. And the way back: the pattern `escape` writes
+//! for a string, and the parts `split_prefix` cuts a pattern into.
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
 use globstar::parse::ast::Node;
 use globstar::parse::parse;
-use globstar::{CompileOptions, Glob, escape, split_prefix};
+use globstar::{CompileOptions, Glob, escape, named_paths, split_prefix};
 
 const AST_CASES: &str = include_str!("../../../fixtures/compiler-stages.tsv");
 const SHAPE_CASES: &str = include_str!("../../../fixtures/engine-shapes.tsv");
@@ -284,4 +284,16 @@ fn static_prefixes_match_the_shared_rows() {
     let ci = CompileOptions::default().case_insensitive(true);
     let glob = Glob::new_with("Src/*.ts", ci).unwrap();
     assert_eq!(glob.static_prefixes(), vec![b"Src".to_vec()]);
+}
+
+#[test]
+fn named_paths_match_the_shared_rows() {
+    for line in include_str!("../../../fixtures/named-paths.tsv").lines() {
+        if line.starts_with('#') {
+            continue;
+        }
+        let (pattern, want) = line.split_once("\t=>\t").expect("a `=>` column");
+        let want: Vec<&str> = want.split('\t').collect();
+        assert_eq!(named_paths(pattern).unwrap(), want, "{pattern}");
+    }
 }

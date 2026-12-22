@@ -15,6 +15,7 @@ import {
 } from "../src/parse/ast.js";
 import { escape, parse, splitPrefix } from "../src/parse/parser.js";
 import { buildEngine, compileMatcher, parsePatterns } from "../src/glob.js";
+import { namedPaths } from "../src/internal.js";
 import { utf8Latin1 } from "../src/utf8.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -182,6 +183,14 @@ console.log("✓ an escaped string matches itself alone");
   }
 }
 console.log("✓ a split pattern gives itself back");
+
+const namedRows = readFileSync(resolve(here, "../../../fixtures/named-paths.tsv"), "utf8");
+for (const line of namedRows.trimEnd().split("\n")) {
+  if (line.startsWith("#")) continue;
+  const [pattern, , ...want] = line.split("\t");
+  assert.deepEqual(namedPaths(pattern), want, pattern);
+}
+console.log("✓ the named paths match the shared rows");
 
 const prefixesOf = (patterns, options) => compileMatcher(patterns, options).staticPrefixes();
 const prefixRows = readFileSync(resolve(here, "../../../fixtures/static-prefixes.tsv"), "utf8");
