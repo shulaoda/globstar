@@ -309,7 +309,7 @@ For a pattern `P` with brace expansions `E(P)` (GLOB_SPEC §10.1), let `head(e)`
 
 Re-reading the continuation once per branch is the only part that can cost more than the pattern: `{a,b}{c,d}…` doubles per brace, and a brace before a long literal re-reads it once per branch. Each byte read, each branch taken and each branch looked at for its first node therefore costs one unit of the room (§9), and braces nest at most 64 deep along one head; past either, the head ends at its last whole segment, a shorter prefix that is still sound. Recording a head costs every byte read to reach it, and these could still sum to the square of the room; past a room of such bytes the reading starts again as if at the depth limit, and the result is the one head before the first brace, which every expansion shares.
 
-With several heads, `dedupe` drops every head a shorter kept one covers (`src` covers `src/a`); the empty head covers all. It reads the heads in byte order, in which the kept heads that are prefixes of the current one form a chain ending at the last of them: only that one may cover the current head, since one before it would have covered it. The kept heads stay in byte order.
+With several heads, `dedupe` drops every head a shorter kept one covers (`src` covers `src/a`); the empty head covers all. It reads the heads in byte order, in which the kept heads that are prefixes of the current one form a chain ending at the last of them: only that one may cover the current head, since one before it would have covered it. The kept heads stay in byte order. For the walker, `named_paths` makes the same reading without `dedupe`, and ends an expansion that is literal throughout at its last separator (note 04, §7).
 
 ```
 src/main.rs        →  { "src/main.rs" }

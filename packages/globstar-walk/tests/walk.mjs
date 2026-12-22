@@ -530,10 +530,12 @@ await check(
         ["*", "link/*.txt"],
         ["broken", "flink.txt", "link", "link/a.txt"],
       ],
+      [["{*,link/*.txt}"], ["broken", "flink.txt", "link", "link/a.txt"]],
       [
         ["**/*.txt", "link"],
         ["flink.txt", "link", "real/a.txt", "real/sub/b.txt"],
       ],
+      [["{**/*.txt,link}"], ["flink.txt", "link", "real/a.txt", "real/sub/b.txt"]],
       [["**/*.md", "link/*.txt"], ["link/a.txt"]],
       [["**/*.md", "LINK/*.txt"], []],
     ]) {

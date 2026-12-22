@@ -28,7 +28,8 @@
     ".": {
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
-    }
+    },
+    "./internal": "./src/internal.js"
   },
   "engines": {
     "node": ">=22"

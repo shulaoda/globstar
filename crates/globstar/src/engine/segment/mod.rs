@@ -269,8 +269,23 @@ fn suffix_set(nodes: &[Node]) -> Box<[Bytes]> {
 }
 
 fn static_prefixes(body: &Node, weight: usize) -> Box<[Bytes]> {
+    let mut out = heads(body, weight, false);
+    if out.len() > 1 {
+        out = dedupe(out);
+    }
+    out.into_boxed_slice()
+}
+
+pub(crate) fn named_paths(body: &Node) -> Vec<Bytes> {
+    heads(body, graph::survey(body.seq()).weight, true)
+}
+
+/// The literal head of each expansion. With `named` it is the folder the
+/// expansion goes on below, and a head that another covers is kept.
+fn heads(body: &Node, weight: usize, named: bool) -> Vec<Bytes> {
     let read_at = |depth| {
         let mut heads = Heads {
+            named,
             spent: 0,
             budget: room(weight),
             copied: 0,
@@ -283,12 +298,7 @@ fn static_prefixes(body: &Node, weight: usize) -> Box<[Bytes]> {
     if heads.copied > heads.budget {
         heads = read_at(MAX_HEAD_DEPTH);
     }
-    let out = if heads.out.len() > 1 {
-        dedupe(heads.out)
-    } else {
-        heads.out
-    };
-    out.into_boxed_slice()
+    heads.out
 }
 
 struct Then<'a> {
@@ -297,6 +307,7 @@ struct Then<'a> {
 }
 
 struct Heads {
+    named: bool,
     spent: usize,
     budget: usize,
     copied: usize,
@@ -313,7 +324,7 @@ impl Heads {
     }
 
     fn covered(&self) -> bool {
-        self.out.last().is_some_and(|h| h.is_empty())
+        !self.named && self.out.last().is_some_and(|h| h.is_empty())
     }
 
     fn read<'a>(
@@ -333,6 +344,7 @@ impl Heads {
                         then = t.next;
                         continue;
                     }
+                    None if self.named => break boundary,
                     None => break acc.len(),
                 }
             };

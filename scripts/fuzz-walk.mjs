@@ -250,9 +250,9 @@ function snapshot(root, { follow, reads }, met = []) {
   return nodes;
 }
 
-// §5.2: where links are not followed, a link is still entered on a path a
-// positive pattern goes on below: one of its own static prefixes, unless
-// the pattern ends there, or a folder on the way to one. Null when a
+// §5.2: where links are not followed, a link is still entered on a path an
+// expansion of a positive pattern goes on below: its static prefix, unless
+// the expansion ends there, or a folder on the way to it. Null when a
 // pattern does not compile.
 const FOLLOWED = { follow: true, reads: () => true };
 function linkReader(c) {
@@ -262,11 +262,14 @@ function linkReader(c) {
     for (const raw of c.patterns) {
       const x = split(raw);
       if (!x || x.bangs & 1) continue;
-      const m = compileMatcher(x.body, { caseInsensitive: c.ci });
-      for (const prefix of m.staticPrefixes()) {
-        const segs = prefix.split("/");
-        if (!m.matchDir(prefix).mayMatchBelow()) segs.pop();
-        for (let i = 1; i <= segs.length; i++) named.add(segs.slice(0, i).join("/"));
+      compileMatcher(x.body);
+      for (const e of expansions(x.body)) {
+        const m = compileMatcher(e.replace(/^!/, "\\!"), { caseInsensitive: c.ci });
+        for (const prefix of m.staticPrefixes()) {
+          const segs = prefix.split("/");
+          if (!m.matchDir(prefix).mayMatchBelow()) segs.pop();
+          for (let i = 1; i <= segs.length; i++) named.add(segs.slice(0, i).join("/"));
+        }
       }
     }
   } catch {
@@ -485,6 +488,12 @@ function genCase(t) {
         pick(["[z-a]", "{a", "!", "\\", "/x", "!/x", "./!x", "../x", "a/../../x", "*/../x"]),
       );
     else patterns.push(d + "/" + pick(DN) + "/" + pick(DN) + "/" + pick(FN));
+  }
+  // A brace selects what its branches do as patterns of their own.
+  const plain = patterns.filter((p) => !/[{[\\!]|(^|\/)\.{0,2}(\/|$)/.test(p));
+  if (plain.length > 1 && chance(0.3)) {
+    const rest = patterns.filter((p) => !plain.includes(p));
+    patterns.splice(0, Infinity, `{${plain.join()}}`, ...rest);
   }
   const ignore = chance(0.35)
     ? Array.from({ length: randint(1, 3) }, () =>

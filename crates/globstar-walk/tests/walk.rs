@@ -665,7 +665,15 @@ fn walker_follow_false_yields_a_link_and_enters_a_named_one() {
             &["broken", "flink.txt", "link", "link/a.txt"],
         ),
         (
+            &["{*,link/*.txt}"],
+            &["broken", "flink.txt", "link", "link/a.txt"],
+        ),
+        (
             &["**/*.txt", "link"],
+            &["flink.txt", "link", "real/a.txt", "real/sub/b.txt"],
+        ),
+        (
+            &["{**/*.txt,link}"],
             &["flink.txt", "link", "real/a.txt", "real/sub/b.txt"],
         ),
         (&["**/*.md", "link/*.txt"], &["link/a.txt"]),

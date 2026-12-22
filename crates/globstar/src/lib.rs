@@ -196,6 +196,17 @@ impl Glob {
     }
 }
 
+/// The folders that the expansions of `pattern` spell out and go on below
+/// (WALKER_SPEC §5.2). For `globstar-walk`, not part of the supported API.
+#[doc(hidden)]
+pub fn named_paths(pattern: &str) -> Result<Vec<String>, GlobError> {
+    let ast = parse::parse(pattern.as_bytes())?;
+    let paths = engine::segment::named_paths(&ast.body).into_iter();
+    Ok(paths
+        .filter_map(|p| String::from_utf8(p.into_vec()).ok())
+        .collect())
+}
+
 impl Matcher for Glob {
     fn is_match(&self, path: &[u8]) -> bool {
         Glob::is_match(self, path)

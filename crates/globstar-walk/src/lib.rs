@@ -135,19 +135,8 @@ impl Walk {
         } else {
             let mut paths = Vec::new();
             for (raw, body) in &positives {
-                let Ok(glob) = Glob::new_with(body, compile_opts) else {
-                    continue;
-                };
-                for prefix in glob.static_prefixes() {
-                    let Ok(prefix) = String::from_utf8(prefix) else {
-                        continue;
-                    };
-                    // `a/b/*` goes on below `a/b`, and `a/b` below `a`.
-                    let folder = if glob.match_dir(prefix.as_bytes()).may_match_below() {
-                        prefix.as_str()
-                    } else {
-                        prefix.rsplit_once('/').map_or("", |(folder, _)| folder)
-                    };
+                // `a/b/*` goes on below `a/b`, and `a/b` below `a`.
+                for folder in globstar::named_paths(body).unwrap_or_default() {
                     let mut literal = String::with_capacity(folder.len());
                     for (i, c) in folder.char_indices() {
                         if matches!(c, '*' | '?' | '\\' | '[' | '{') || (c == '!' && i == 0) {

@@ -2,6 +2,7 @@ import { isUtf8 } from "node:buffer";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { compileMatcher, GlobError, MAX_PATTERN_LEN } from "@globstar/core";
+import { namedPaths } from "@globstar/core/internal";
 import { WalkError } from "./error.js";
 import { normalizeOptions, normalizePattern, splitBangs, typeName } from "./options.js";
 
@@ -119,11 +120,7 @@ function prepare(patterns, optsInput) {
   if (!opts.followSymlinks) {
     const paths = [];
     for (const { raw, body } of positives) {
-      const glob = compileMatcher(body, matcherOpts);
-      for (const start of glob.staticPrefixes()) {
-        const folder = glob.matchDir(start).mayMatchBelow()
-          ? start
-          : start.slice(0, Math.max(0, start.lastIndexOf("/")));
+      for (const folder of namedPaths(body)) {
         if (folder !== "") paths.push({ raw, body: folder.replace(/^!|[*?\\[{]/g, "\\$&") });
       }
     }

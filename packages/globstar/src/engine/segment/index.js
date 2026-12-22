@@ -322,15 +322,21 @@ function suffixSet(nodes) {
   return shared.length === 0 ? [] : [shared];
 }
 
-function staticPrefixes(body, weight) {
-  const nodes = seq(body);
-  let heads = readAt(nodes, 0, weight);
-  if (heads.copied > heads.limit) heads = readAt(nodes, MAX_HEAD_DEPTH, weight);
-  return dedupe(heads.out);
+const staticPrefixes = (body, weight) => dedupe(headsOf(body, weight, false));
+
+export function namedPathsOf(body) {
+  return headsOf(body, survey(seq(body)).weight, true).map(fromUtf8Latin1);
 }
 
-function readAt(nodes, depth, weight) {
-  const heads = { spent: 0, limit: room(weight), copied: 0, out: [] };
+function headsOf(body, weight, named) {
+  const nodes = seq(body);
+  let heads = readAt(nodes, 0, weight, named);
+  if (heads.copied > heads.limit) heads = readAt(nodes, MAX_HEAD_DEPTH, weight, named);
+  return heads.out;
+}
+
+function readAt(nodes, depth, weight, named) {
+  const heads = { named, spent: 0, limit: room(weight), copied: 0, out: [] };
   readHeads(heads, nodes, 0, null, "", 0, depth);
   return heads;
 }
@@ -341,7 +347,7 @@ function readHeads(heads, nodes, at, then, acc, boundary, depth) {
   for (;;) {
     if (i === nodes.length) {
       if (then === null) {
-        end = acc.length;
+        end = heads.named ? boundary : acc.length;
         break;
       }
       nodes = then.nodes;
@@ -381,7 +387,8 @@ function readHeads(heads, nodes, at, then, acc, boundary, depth) {
   else heads.out = [""];
 }
 
-const covered = (heads) => heads.out.length > 0 && heads.out[heads.out.length - 1].length === 0;
+const covered = (heads) =>
+  !heads.named && heads.out.length > 0 && heads.out[heads.out.length - 1].length === 0;
 
 function afford(heads, n) {
   if (heads.spent + n > heads.limit) return false;

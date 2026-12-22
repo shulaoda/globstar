@@ -276,12 +276,13 @@ An entry is judged when its directory is read. A directory that is replaced by a
 
 ### 5.2 Named paths
 
-The *named paths* are the paths that a positive pattern goes on below: every directory on the way to one of the pattern's own static prefixes (GLOB_SPEC §17), and the prefix itself unless the pattern ends there, so that nothing below it can match.
+The *named paths* are the paths that a positive pattern goes on below. Each expansion of the pattern (GLOB_SPEC §10.1) names every directory on the way to its static prefix (GLOB_SPEC §17), and the prefix itself unless the expansion ends there.
 
 | Pattern                    | Named paths                                                 |
 | -------------------------- | ----------------------------------------------------------- |
 | `node_modules/foo/dist/**` | `node_modules`, `node_modules/foo`, `node_modules/foo/dist` |
 | `{src,test}/*.ts`          | `src`, `test`                                               |
+| `dist/{*,js/*}`            | `dist`, `dist/js`                                           |
 | `dist/`                    | `dist`                                                      |
 | `dist/a.js`                | `dist`                                                      |
 | `**/*.js`                  | none                                                        |
@@ -289,6 +290,7 @@ The *named paths* are the paths that a positive pattern goes on below: every dir
 - Each pattern counts alone. `dist/**` names `dist` whatever the other patterns are, also beside `**/*.md`.
 - Only the positive set names paths. An ignore pattern names none.
 - A relative path is named when it matches a named path as a literal under the walk's options. With `caseInsensitive: true`, `DIST/**` names `dist`.
+- A pattern with too many expansions to list names shorter paths, as its static prefixes are shorter (GLOB_SPEC §17).
 - A pattern does not name the path it ends at. With `followSymlinks: false`, the pattern `dist` returns a link `dist` as itself, as `*` does, and the walk does not enter it.
 - `dist/*` enters the link `dist` and does not return it, since it does not match the path `dist`. The patterns `dist` and `dist/*` together return the link and the files directly below it.
 
