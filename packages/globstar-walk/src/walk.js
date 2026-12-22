@@ -119,8 +119,12 @@ function prepare(patterns, optsInput) {
   if (!opts.followSymlinks) {
     const paths = [];
     for (const { raw, body } of positives) {
-      for (const start of compileMatcher(body, matcherOpts).staticPrefixes()) {
-        if (start !== "") paths.push({ raw, body: start.replace(/^!|[*?\\[{]/g, "\\$&") });
+      const glob = compileMatcher(body, matcherOpts);
+      for (const start of glob.staticPrefixes()) {
+        const folder = glob.matchDir(start).mayMatchBelow()
+          ? start
+          : start.slice(0, Math.max(0, start.lastIndexOf("/")));
+        if (folder !== "") paths.push({ raw, body: folder.replace(/^!|[*?\\[{]/g, "\\$&") });
       }
     }
     named = compileUnion(paths, matcherOpts);
@@ -220,7 +224,10 @@ function processDirents(ctx, dirents, frame, results, descend) {
     let target = null;
     if (
       dirent.isSymbolicLink() &&
-      (followSymlinks || (named !== null && named.matchDir(childRel).kind !== "Pruned"))
+      (followSymlinks ||
+        (named !== null &&
+          named.matchDir(childRel).kind !== "Pruned" &&
+          (ignore === null || !ignore.matchDir(childRel).matchesAllBelow())))
     ) {
       if (
         (!matcher.match(childRel) || (ignore !== null && ignore.match(childRel))) &&
@@ -232,19 +239,23 @@ function processDirents(ctx, dirents, frame, results, descend) {
       try {
         target = fs.statSync(absHead + name);
       } catch (cause) {
-        if (leadsNowhere(cause)) continue;
-        throw new WalkError("Io", { path: absHead + name, cause });
+        if (!leadsNowhere(cause)) throw new WalkError("Io", { path: absHead + name, cause });
+        if (followSymlinks) continue;
       }
+      if (!followSymlinks && !target?.isDirectory()) target = null;
     }
     const typed = target ?? dirent;
     if (!typed.isDirectory() && !typed.isFile() && !typed.isSymbolicLink()) continue;
 
-    if (!typed.isDirectory()) {
-      if (matcher.match(childRel) && (ignore === null || !ignore.match(childRel))) {
-        results.push(absolute ? absHead + name : childRel);
-      }
-      continue;
+    const shown = followSymlinks ? typed : dirent;
+    if (
+      !shown.isDirectory() &&
+      matcher.match(childRel) &&
+      (ignore === null || !ignore.match(childRel))
+    ) {
+      results.push(absolute ? absHead + name : childRel);
     }
+    if (!typed.isDirectory()) continue;
     if (ignore !== null && ignore.matchDir(childRel).matchesAllBelow()) continue;
     if (!matcher.matchDir(childRel).mayMatchBelow()) continue;
     const childAbs = absHead + name;

@@ -26,9 +26,9 @@ export interface GlobOptions {
    * already entered is not descended, so a cycle ends, but a folder that
    * links reach by several routes is read once per route: walk a tree
    * that others control with `false`, which returns a link as itself and
-   * descends none, except on a path a pattern spells out (`dist` in
-   * `dist/**`). An entry is judged when its folder is read, so `false` is
-   * no guard against a folder replaced by a link during the walk.
+   * enters one only when a pattern goes on below it (`dist/**` enters a
+   * link `dist`). An entry is judged when its folder is read, so `false`
+   * is no guard against a folder replaced by a link during the walk.
    */
   followSymlinks?: boolean | undefined;
   /**

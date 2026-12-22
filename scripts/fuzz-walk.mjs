@@ -185,12 +185,13 @@ function buildTree(root) {
   return { dirs, files, links, steps, lock };
 }
 
-// The whole tree by plain fs calls: `{ rel, kind, unreadable }` per entry,
-// a link read through where `reads` takes its path and a non-directory
-// elsewhere, a link that leads nowhere left out, one whose target cannot be
-// checked unreadable, a link that closes a cycle not entered (§5). Each
-// link met is added to `met`.
-function snapshot(root, reads, met = []) {
+// The whole tree by plain fs calls: `{ rel, kind, unreadable }` per entry.
+// A link that `reads` takes stands for its target with `follow`, and is
+// left out when it leads nowhere. Without `follow` every link is a file,
+// and one that `reads` takes is a folder as well when it leads to one. A
+// link whose target cannot be checked is unreadable, and one that closes a
+// cycle is not entered (§5). Each link met is added to `met`.
+function snapshot(root, { follow, reads }, met = []) {
   const nodes = [];
   const stack = [{ abs: root, rel: "", links: [], node: null }];
   while (stack.length) {
@@ -212,17 +213,18 @@ function snapshot(root, reads, met = []) {
       const isLink = entry.isSymbolicLink();
       if (isLink) {
         met.push(rel);
-        if (!reads(rel)) {
-          nodes.push({ rel, kind: "file" });
-          continue;
-        }
         try {
-          typed = fs.statSync(abs);
+          if (reads(rel)) typed = fs.statSync(abs);
         } catch (e) {
           if (!["ENOENT", "ENOTDIR", "ELOOP", "EINVAL"].includes(e.code)) {
-            nodes.push({ rel, kind: "link", unreadable: e.code });
+            nodes.push({ rel, kind: follow ? "link" : "folder link", unreadable: e.code });
+            continue;
           }
-          continue;
+          if (follow) continue;
+        }
+        if (!follow) {
+          nodes.push({ rel, kind: "file" });
+          if (!typed.isDirectory()) continue;
         }
       }
       if (typed.isDirectory()) {
@@ -248,18 +250,22 @@ function snapshot(root, reads, met = []) {
   return nodes;
 }
 
-// §5.2: where links are not followed, a link is still read through on a
-// path a positive pattern spells out: one of its own static prefixes, or a
-// folder on the way to one. Null when a pattern does not compile.
+// §5.2: where links are not followed, a link is still entered on a path a
+// positive pattern goes on below: one of its own static prefixes, unless
+// the pattern ends there, or a folder on the way to one. Null when a
+// pattern does not compile.
+const FOLLOWED = { follow: true, reads: () => true };
 function linkReader(c) {
-  if (c.follow) return { reads: () => true };
+  if (c.follow) return { ...FOLLOWED };
   const named = new Set();
   try {
     for (const raw of c.patterns) {
       const x = split(raw);
       if (!x || x.bangs & 1) continue;
-      for (const prefix of compileMatcher(x.body, { caseInsensitive: c.ci }).staticPrefixes()) {
+      const m = compileMatcher(x.body, { caseInsensitive: c.ci });
+      for (const prefix of m.staticPrefixes()) {
         const segs = prefix.split("/");
+        if (!m.matchDir(prefix).mayMatchBelow()) segs.pop();
         for (let i = 1; i <= segs.length; i++) named.add(segs.slice(0, i).join("/"));
       }
     }
@@ -268,10 +274,11 @@ function linkReader(c) {
   }
   named.delete("");
   // §7.3: without caseInsensitive, on a case-insensitive disk a seed opens
-  // a named path spelled in another case, and reads through a link there
-  // that a listing would not.
+  // a named path spelled in another case, and enters a link there that a
+  // listing would not.
   const folded = new Set([...named].map(fold));
-  const spell = caseInsensitiveFs && !c.ci && { reads: (rel) => folded.has(fold(rel)) };
+  const spell = caseInsensitiveFs &&
+    !c.ci && { follow: false, reads: (rel) => folded.has(fold(rel)) };
   // GLOB_SPEC §13: a character matches its own cases, ASCII apart from
   // the characters past it.
   const same = (a, b) =>
@@ -285,7 +292,7 @@ function linkReader(c) {
         const [x, r] = [[...n], [...rel]];
         return x.length === r.length && x.every((ch, i) => same(ch, r[i]));
       }));
-  return { reads, spell };
+  return { follow: false, reads, spell };
 }
 
 // WALKER_SPEC §4.3: no empty or `.` segment, a `..` takes back the name
@@ -380,11 +387,16 @@ function rules(c) {
   };
 }
 
-// WALKER_SPEC §3.2: the files the patterns match and no ignore entry does.
+// WALKER_SPEC §3.2: the files the patterns match and no ignore entry does. A
+// link that is not followed is one, and its target is not looked at when
+// everything below it is ignored.
 function select(r, nodes) {
   const files = new Set();
   for (const n of nodes) {
-    if (n.kind === "file" && r.positive?.match(n.rel) && !r.ignore?.match(n.rel)) files.add(n.rel);
+    const file =
+      n.kind === "file" ||
+      (n.kind === "folder link" && r.ignore?.matchDir(n.rel).matchesAllBelow());
+    if (file && r.positive?.match(n.rel) && !r.ignore?.match(n.rel)) files.add(n.rel);
   }
   return files;
 }
@@ -402,7 +414,7 @@ function opened(r, nodes) {
       gone.has(parent) ||
       (n.kind !== "file" &&
         r.ignore.matchDir(n.rel).matchesAllBelow() &&
-        (n.kind === "dir" || r.ignore.match(n.rel)));
+        (n.kind !== "link" || r.ignore.match(n.rel)));
     if (out) gone.add(n.rel);
     return !out;
   });
@@ -597,15 +609,16 @@ async function fuzzTree(k) {
   const cases = Array.from({ length: CASES }, () => genCase(t));
   // The tree as each walk sees it, by how it treats links; the followed
   // view always, for the spellings that §7.3 lets a seed return. A view
-  // reads through no link the followed one does not meet, so the links
-  // met that it reads through tell it apart.
-  const readers = [{ reads: () => true }, ...cases.map(linkReader)];
+  // enters no link the followed one does not meet, so `follow` and the
+  // links met that it takes tell it apart.
+  const readers = [{ ...FOLLOWED }, ...cases.map(linkReader)];
   const spells = readers.map((r) => r?.spell);
   const met = [];
-  const followed = snapshot(root, () => true, met);
-  for (const r of [...readers, ...spells]) if (r) r.key = JSON.stringify(met.filter(r.reads));
+  const followed = snapshot(root, FOLLOWED, met);
+  for (const r of [...readers, ...spells])
+    if (r) r.key = JSON.stringify([r.follow, ...met.filter(r.reads)]);
   const views = (list, out = new Map()) => {
-    for (const r of list) if (r && !out.has(r.key)) out.set(r.key, snapshot(root, r.reads));
+    for (const r of list) if (r && !out.has(r.key)) out.set(r.key, snapshot(root, r));
     return out;
   };
   // A spelling view only widens what a walk may return, so the open tree

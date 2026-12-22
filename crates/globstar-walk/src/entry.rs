@@ -44,8 +44,8 @@ impl DirEntry {
             .unwrap_or_else(|| self.path.as_os_str())
     }
 
-    /// The file type. A link that the walk followed has its target's type,
-    /// and any other link is a symlink.
+    /// The file type. A link has its target's type with `follow_symlinks`,
+    /// and is a symlink without it.
     pub fn file_type(&self) -> FileType {
         self.file_type
     }

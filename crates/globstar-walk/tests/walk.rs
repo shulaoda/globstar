@@ -628,11 +628,11 @@ fn walker_refuses_dot_dot_it_cannot_read() {
     assert_eq!(invalid(&Walk::new("*.txt", opts).unwrap_err()).1, above);
 }
 
-// With `follow_symlinks = false` a link is yielded as itself and not
-// entered, except on a path a pattern spells out, which is read through
-// whatever the other patterns are (WALKER_SPEC §5.2).
+// With `follow_symlinks = false` a link is yielded as itself, whatever it
+// leads to. One that a pattern goes on below is entered as well, whatever
+// the other patterns are (WALKER_SPEC §5.2).
 #[test]
-fn walker_follow_false_yields_a_link_and_reads_a_named_one() {
+fn walker_follow_false_yields_a_link_and_enters_a_named_one() {
     let t = TmpTree::new("nofollow", &["real/a.txt", "real/sub/b.txt"]);
     if !symlink(t.root().join("real"), t.root().join("link"))
         || !symlink(t.root().join("real/a.txt"), t.root().join("flink.txt"))
@@ -656,7 +656,18 @@ fn walker_follow_false_yields_a_link_and_reads_a_named_one() {
         (&["link/sub/*.txt"], &["link/sub/b.txt"]),
         (&["link/**/*.txt"], &["link/a.txt", "link/sub/b.txt"]),
         (&["link/*"], &["link/a.txt", "link/loop"]),
-        (&["flink.txt", "broken"], &["flink.txt"]),
+        (
+            &["flink.txt", "broken", "link"],
+            &["broken", "flink.txt", "link"],
+        ),
+        (
+            &["*", "link/*.txt"],
+            &["broken", "flink.txt", "link", "link/a.txt"],
+        ),
+        (
+            &["**/*.txt", "link"],
+            &["flink.txt", "link", "real/a.txt", "real/sub/b.txt"],
+        ),
         (&["**/*.md", "link/*.txt"], &["link/a.txt"]),
         (&["**/*.md", "LINK/*.txt"], &[]),
     ] {
@@ -669,7 +680,7 @@ fn walker_follow_false_yields_a_link_and_reads_a_named_one() {
 // A named path is spelled with the escapes a pattern of its own needs: `[`,
 // `{` and a first `!`, but not `,`, `]` or `}`.
 #[test]
-fn walker_follow_false_reads_a_named_link_with_meta_bytes() {
+fn walker_follow_false_enters_a_named_link_with_meta_bytes() {
     let t = TmpTree::new("nofollow_meta", &["real/a.txt"]);
     for name in ["!a,b]c}", "[d{e"] {
         if !symlink(t.root().join("real"), t.root().join(name)) {
@@ -741,19 +752,14 @@ fn walker_skips_broken_symlink_it_follows() {
         follow_symlinks: false,
         ..WalkOptions::new(t.root())
     };
-    let entry = Walk::new("links/*.txt", unfollowed.clone())
-        .unwrap()
-        .next()
-        .expect("one entry")
-        .expect("no error");
-    assert!(entry.file_type().is_symlink());
-    // A path the pattern names is followed all the same.
-    assert!(
-        Walk::new("links/broken.txt", unfollowed)
+    for pattern in ["links/*.txt", "links/broken.txt"] {
+        let entry = Walk::new(pattern, unfollowed.clone())
             .unwrap()
             .next()
-            .is_none()
-    );
+            .expect("one entry")
+            .expect("no error");
+        assert!(entry.file_type().is_symlink());
+    }
 }
 
 // An EACCES on a seed's lstat is one Io error, as a root walk yields it.

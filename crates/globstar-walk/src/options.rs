@@ -37,8 +37,8 @@ pub struct WalkOptions {
 
     /// Whether to follow symlinks into the folders they point to. A followed
     /// link that points to nothing is skipped. When `false`, a link is
-    /// returned as it is and not entered, unless a pattern spells out its
-    /// path: with `dist/**`, a link named `dist` is still entered.
+    /// returned as it is, and entered only when a pattern goes on below it:
+    /// `dist` returns a link named `dist`, and `dist/**` enters it.
     ///
     /// Default: `true`
     pub follow_symlinks: bool,

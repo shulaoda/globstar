@@ -74,7 +74,7 @@ impl WalkOptions {
 | `cwd`              | `.`     | The folder to walk. Patterns are relative to it.                                                                    |
 | `dot`              | `false` | Lets wildcards match names that start with `.`. In patterns that leave files out, they match such names either way. |
 | `case_insensitive` | `false` | Makes letters match in any case, and finds every spelling on any disk.                                              |
-| `follow_symlinks`  | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                              |
+| `follow_symlinks`  | `true`  | Follows symbolic links. `false` returns links as they are, and enters one only when a pattern goes on below it.     |
 | `ignore`           | empty   | More patterns for files to leave out, the same as `!` patterns. An entry cannot start with `!`.                     |
 
 `WalkOptions::new(cwd)` gives the defaults with that folder, and `WalkOptions::default()` walks `.`.
@@ -99,15 +99,15 @@ impl DirEntry {
 }
 ```
 
-| Method        | What it gives                                                  |
-| ------------- | -------------------------------------------------------------- |
-| `path()`      | The absolute path.                                             |
-| `into_path()` | The same, owned.                                               |
-| `relative()`  | The path below `cwd`, with `/` on every platform (`src/a.ts`). |
-| `file_name()` | The last part of the path.                                     |
-| `file_type()` | Its type. A link the walk followed has its target's type.      |
-| `depth()`     | How deep it is. The files right in `cwd` are at depth 1.       |
-| `metadata()`  | Its metadata, links not followed.                              |
+| Method        | What it gives                                                                        |
+| ------------- | ------------------------------------------------------------------------------------ |
+| `path()`      | The absolute path.                                                                   |
+| `into_path()` | The same, owned.                                                                     |
+| `relative()`  | The path below `cwd`, with `/` on every platform (`src/a.ts`).                       |
+| `file_name()` | The last part of the path.                                                           |
+| `file_type()` | Its type. A link has its target's type, or is a symlink when links are not followed. |
+| `depth()`     | How deep it is. The files right in `cwd` are at depth 1.                             |
+| `metadata()`  | Its metadata, links not followed.                                                    |
 
 ## `WalkError`
 

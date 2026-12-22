@@ -161,7 +161,7 @@ The rest follows from this rule:
 - The wildcards of an ignore pattern match dot-led names under either `dot` (§4.4). Under `dot: false`, `ignore: ["**/*.yml"]` takes `.github/ci.yml`, which the pattern `.github/*.yml` names, and `dist/**` takes `dist/.cache/x`.
 - Like every pattern, an ignore pattern is anchored at `cwd`. `dist/**` is the `dist` in `cwd`, and `**/dist/**` is one at any depth.
 - The path is the one the walk reaches the file by (§2.3). `**/dist/**` leaves out `out/dist/a.js` below a link `out`. It does not leave out `d2/a.js` below a link `d2` to a directory named `dist`. One file can thus be ignored on one path and returned on another.
-- A link that is not read through is returned like a file (§8.1), and is ignored like one, by its own path. `**/dist/**` does not match the path `dist`, so with `followSymlinks: false` it does not leave out a link named `dist`, unless a pattern names it (§5.2) and the walk reads it through.
+- A link that is not read through is returned like a file (§8.1), and is ignored like one, by its own path. `**/dist/**` does not match the path `dist`, so with `followSymlinks: false` it does not leave out a link named `dist`.
 - Being ignored depends on the path alone, not on where the traversal starts (§7).
 
 An entry of the `ignore` option is a pattern for what to leave out, and it cannot start with `!` (§4.2).
@@ -260,37 +260,39 @@ When a member does not compile, the walk raises `InvalidPattern` (§9.2). The er
 
 ## 5. Symbolic Links
 
-A symbolic link is either read through or taken as it is:
+A symbolic link stands for its target or for itself:
 
 - A link that is *read through* stands for its target. It has the target's type under its own name: a link to a file is a file, and a link to a directory is a directory, whose entries the walk reads.
-- A link that is not read through stands for itself. It is a non-directory: it is returned like a file when `positive` matches it, whatever it points to, and nothing below it is read.
+- Any other link stands for itself. It is a non-directory: it is returned like a file when `positive` matches it, whatever it points to. Nothing below it is read, unless the walk *enters* it: the directory it leads to is then read as well.
 
 On Windows a junction is a link in this sense.
 
 ### 5.1 Which links are read through
 
 - With `followSymlinks: true`, the default, every link is read through.
-- With `followSymlinks: false`, a link is read through only when its relative path is a named path (§5.2).
+- With `followSymlinks: false`, no link is read through. A link is entered only when its relative path is a named path (§5.2) and it leads to a directory.
 
 An entry is judged when its directory is read. A directory that is replaced by a link after that is still read, through the link. `followSymlinks: false` is therefore no protection against a tree that changes during the walk.
 
 ### 5.2 Named paths
 
-The *named paths* are the paths that the positive set spells out: each pattern's own static prefixes (GLOB_SPEC §17), and every directory on the way to one.
+The *named paths* are the paths that a positive pattern goes on below: every directory on the way to one of the pattern's own static prefixes (GLOB_SPEC §17), and the prefix itself unless the pattern ends there, so that nothing below it can match.
 
 | Pattern                    | Named paths                                                 |
 | -------------------------- | ----------------------------------------------------------- |
 | `node_modules/foo/dist/**` | `node_modules`, `node_modules/foo`, `node_modules/foo/dist` |
 | `{src,test}/*.ts`          | `src`, `test`                                               |
 | `dist/`                    | `dist`                                                      |
+| `dist/a.js`                | `dist`                                                      |
 | `**/*.js`                  | none                                                        |
 
 - Each pattern counts alone. `dist/**` names `dist` whatever the other patterns are, also beside `**/*.md`.
 - Only the positive set names paths. An ignore pattern names none.
 - A relative path is named when it matches a named path as a literal under the walk's options. With `caseInsensitive: true`, `DIST/**` names `dist`.
-- A link that a pattern spells out in full is read through as well. With `followSymlinks: false`, `*` returns a link `dist` to a directory as itself. The pattern `dist` returns nothing, since the link then stands for a directory.
+- A pattern does not name the path it ends at. With `followSymlinks: false`, the pattern `dist` returns a link `dist` as itself, as `*` does, and the walk does not enter it.
+- `dist/*` enters the link `dist` and does not return it, since it does not match the path `dist`. The patterns `dist` and `dist/*` together return the link and the files directly below it.
 
-*Remark.* A pattern that spells out a link asks for what is behind it. `node_modules/foo/dist/**` goes through the link `node_modules/foo`, as a pnpm project has it.
+*Remark.* A pattern that goes on below a link asks for what is behind it. `node_modules/foo/dist/**` goes through the link `node_modules/foo`, as a pnpm project has it.
 
 ### 5.3 The target
 
@@ -313,11 +315,13 @@ A link that could neither be returned nor lead to a file is skipped without a `s
 
 *Remark.* Any failure but "nothing there" is raised because the target may be a file the walk should return.
 
+With `followSymlinks: false`, a link on a named path is resolved by `stat` as well, unless everything below it is ignored. It is entered when its target is a directory. It is left as itself when the target is anything else or the `stat` finds nothing there, and any other failure raises `Io`. The target of every other link is never looked at.
+
 ### 5.4 Cycles
 
-Links that are read through can lead back to a directory the walk is already in. The walker ends such a cycle by the identity of the links' targets.
+Links that the walk enters can lead back to a directory it is already in. The walker ends such a cycle by the identity of the links' targets.
 
-The *route* to a directory is the list of the links the walk entered on its way there from `cwd`, each with the identity of its target. A link to a directory is not entered when its target is the target of a link already on the route. Only that descent is cut. The link stands for a directory, so it is not returned (§8.1), and the walk goes on.
+The *route* to a directory is the list of the links the walk entered on its way there from `cwd`, each with the identity of its target. A link to a directory is not entered when its target is the target of a link already on the route. Only that descent is cut, and the walk goes on. Whether the link is returned does not change: one that is read through stands for a directory and is not (§8.1).
 
 A directory that the walk reached without a link is not on the route. A link back to a directory above it is therefore entered once, and cut where the walk meets it again. With a link `loop` to `.` in `cwd`, `**/f` returns `f` and `loop/f`.
 
@@ -344,10 +348,10 @@ A walk from `cwd` starts with the frame of `cwd` alone. The walker starts with t
 Each entry of a frame's listing is judged by the steps below, in order. The entry's relative path is the frame's, then a `/` unless the frame's is empty, then the entry's name.
 
 1. **Name.** An entry whose name is not valid UTF-8 is skipped, because no string names it. The test is made on the name's bytes. A lossy decoding puts U+FFFD in place of the bad bytes, and the string it gives can be the name of another entry of the directory. No entry is judged under the name of another. On Windows the same holds for a name with a lone surrogate.
-2. **Link.** A link that is read through (§5.1) is resolved as §5.3 says: it is skipped, or it raises `Io`, or it takes its target's type. Any other link stays a link.
+2. **Link.** A link that is read through (§5.1) is resolved as §5.3 says: it is skipped, or it raises `Io`, or it takes its target's type. Any other link stays a link, and §5.3 says whether the walk enters it or raises `Io`.
 3. **Special file.** A special file is skipped (§8.1).
 4. **File.** A file, or a link that step 2 left a link, is returned when `positive` matches its relative path and `ignore` does not (§3.2).
-5. **Directory.** A directory is not returned. It gives a child frame unless one of these holds:
+5. **Directory.** A directory is not returned. It gives a child frame, as a link that the walk enters does, unless one of these holds:
    - nothing below it can match: `may_match_below` of `positive.match_dir` on its relative path is false (GLOB_SPEC §15);
    - everything below it is ignored: `matches_all_below` of `ignore.match_dir` on its relative path is true (§3.2);
    - it is a link that closes a cycle (§5.4).
@@ -587,7 +591,7 @@ In each case the walk returns the file or raises `Io`. It never passes over a fi
 | `followSymlinks: false`      | link returned, not entered ¹                            | link skipped ¹ ²                              | link skipped ¹               | link skipped ¹ ²                                           |
 | Dangling link                | skipped when read through, returned as a link when not  | dropped                                       | dropped                      | dropped                                                    |
 
-¹ A link that the pattern names in its literal head is still read through, so `link/*` returns the files of the target. tinyglobby does not read it for `link/**`.
+¹ A link in the literal head of a pattern that goes on below it is still entered, so `link/*` returns the files of the target. tinyglobby does not read it for `link/**`.
 ² With `onlyFiles: false`, the link is returned and not entered.
 
 With links not followed, walkdir, wax, node-glob and Node's `fs.glob` return a matching link as itself, as globstar does.
@@ -625,7 +629,7 @@ node-glob and wax give the result of §3.2 in every row but `dist/` and the last
 | Split         | The routing of a pattern by the count of its leading `!`s: odd to the ignore set, even to the positive set (§4.2). |
 | Body          | A pattern without its leading `!`s (§4.2).                                                                         |
 | Read through  | Said of a link that stands for its target and has the target's type (§5).                                          |
-| Named path    | A path the positive set spells out: a static prefix of one pattern, or a directory on the way to one (§5.2).       |
+| Named path    | A path a positive pattern goes on below: a directory on the way to its static prefix, or that prefix (§5.2).       |
 | Nothing there | What a `stat` or `lstat` finds when it fails with ENOENT, ENOTDIR, ELOOP or EINVAL (§5.3).                         |
 | Route         | The links the walk entered on its way from `cwd` to a directory, each with its target's identity (§5.4).           |
 | Frame         | A directory to read: its absolute path, its relative path and its route (§6).                                      |

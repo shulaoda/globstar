@@ -59,7 +59,7 @@ interface GlobOptions {
 | `cwd`             | `"."`   | The folder to walk. Patterns are relative to it.                                                                    |
 | `dot`             | `false` | Lets wildcards match names that start with `.`. In patterns that leave files out, they match such names either way. |
 | `caseInsensitive` | `false` | Makes letters match in any case, and finds every spelling on any disk.                                              |
-| `followSymlinks`  | `true`  | Follows symbolic links. `false` returns links as they are, unless a pattern names one.                              |
+| `followSymlinks`  | `true`  | Follows symbolic links. `false` returns links as they are, and enters one only when a pattern goes on below it.     |
 | `absolute`        | `false` | Returns absolute paths instead of paths relative to `cwd`.                                                          |
 | `ignore`          | `[]`    | More patterns for files to leave out, the same as `!` patterns. An entry cannot start with `!`.                     |
 

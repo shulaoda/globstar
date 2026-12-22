@@ -117,7 +117,7 @@ await check("a broken link that is followed leads nowhere", async () => {
   await expectBoth(root, both, {}, [], "seed path");
   const unfollowed = { followSymlinks: false };
   await expectBoth(root, ["links/*.txt"], unfollowed, both, "not followed");
-  await expectBoth(root, both, unfollowed, [], "named");
+  await expectBoth(root, both, unfollowed, both, "not followed, as seeds");
 });
 
 await check("seed permission error throws", async () => {
@@ -505,7 +505,7 @@ await check("a path over 260 characters is walked and seeded", async () => {
 });
 
 await check(
-  "followSymlinks: false yields a link as itself and reads one a pattern names",
+  "followSymlinks: false yields a link as itself and enters one a pattern goes on below",
   async () => {
     if (!symlinksOk) return "no symlinks here";
     const root = tmpTree("nofollow", ["real/a.txt", "real/sub/b.txt"], {
@@ -522,7 +522,18 @@ await check(
       [["link/sub/*.txt"], ["link/sub/b.txt"]],
       [["link/**/*.txt"], ["link/a.txt", "link/sub/b.txt"]],
       [["link/*"], ["link/a.txt", "link/loop"]],
-      [["flink.txt", "broken"], ["flink.txt"]],
+      [
+        ["flink.txt", "broken", "link"],
+        ["broken", "flink.txt", "link"],
+      ],
+      [
+        ["*", "link/*.txt"],
+        ["broken", "flink.txt", "link", "link/a.txt"],
+      ],
+      [
+        ["**/*.txt", "link"],
+        ["flink.txt", "link", "real/a.txt", "real/sub/b.txt"],
+      ],
       [["**/*.md", "link/*.txt"], ["link/a.txt"]],
       [["**/*.md", "LINK/*.txt"], []],
     ]) {
@@ -534,7 +545,7 @@ await check(
   },
 );
 
-await check("followSymlinks: false reads a named link whose name holds meta bytes", async () => {
+await check("followSymlinks: false enters a named link whose name holds meta bytes", async () => {
   if (!symlinksOk) return "no symlinks here";
   const root = tmpTree("nofollowmeta", ["real/a.txt"], { "!a,b]c}": "real", "[d{e": "real" });
   const patterns = ["**/*.md", "\\!a,b]c}/*.txt", "\\[d\\{e/*.txt"];

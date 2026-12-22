@@ -142,8 +142,14 @@ impl Walk {
                     let Ok(prefix) = String::from_utf8(prefix) else {
                         continue;
                     };
-                    let mut literal = String::with_capacity(prefix.len());
-                    for (i, c) in prefix.char_indices() {
+                    // `a/b/*` goes on below `a/b`, and `a/b` below `a`.
+                    let folder = if glob.match_dir(prefix.as_bytes()).may_match_below() {
+                        prefix.as_str()
+                    } else {
+                        prefix.rsplit_once('/').map_or("", |(folder, _)| folder)
+                    };
+                    let mut literal = String::with_capacity(folder.len());
+                    for (i, c) in folder.char_indices() {
                         if matches!(c, '*' | '?' | '\\' | '[' | '{') || (c == '!' && i == 0) {
                             literal.push('\\');
                         }
@@ -408,14 +414,16 @@ impl Rules {
         }
         rel.extend_from_slice(text.as_bytes());
 
-        // A named path is a static prefix or a directory on the way to
-        // one, and so not pruned by the union of the prefixes.
+        // Without `follow_symlinks` a link is returned as itself. One on a
+        // named path, a folder that a pattern goes on below or one on the
+        // way to it, is entered as well.
         let target = if file_type.is_symlink()
             && (self.follow_symlinks
-                || self
+                || (self
                     .named
                     .as_ref()
-                    .is_some_and(|n| n.match_dir(rel) != DirMatch::Pruned))
+                    .is_some_and(|n| n.match_dir(rel) != DirMatch::Pruned)
+                    && !self.ignores_below(rel)))
         {
             if (!self.matcher.is_match(rel) || self.ignores(rel))
                 && (!self.matcher.match_dir(rel).may_match_below() || self.ignores_below(rel))
@@ -423,8 +431,13 @@ impl Rules {
                 return Ok(None);
             }
             match fs::metadata(join(&frame.absolute, name)) {
-                Ok(meta) => Some(meta),
-                Err(e) if leads_nowhere(&e) => return Ok(None),
+                Ok(meta) => Some(meta).filter(|m| self.follow_symlinks || m.is_dir()),
+                Err(e) if leads_nowhere(&e) => {
+                    if self.follow_symlinks {
+                        return Ok(None);
+                    }
+                    None
+                }
                 Err(source) => {
                     return Err(WalkError::Io {
                         path: join(&frame.absolute, name),
@@ -440,20 +453,27 @@ impl Rules {
             return Ok(None);
         }
         let depth = frame.depth + 1;
-        if !typed.is_dir() {
-            return Ok(
-                (self.matcher.is_match(rel) && !self.ignores(rel)).then(|| DirEntry {
+        let shown = if self.follow_symlinks {
+            typed
+        } else {
+            file_type
+        };
+        let found =
+            (!shown.is_dir() && self.matcher.is_match(rel) && !self.ignores(rel)).then(|| {
+                DirEntry {
                     path: join(&frame.absolute, name),
                     rel_start: self.rel_start,
-                    file_type: typed,
+                    file_type: shown,
                     depth,
                     #[cfg(windows)]
                     metadata: listed.metadata,
-                }),
-            );
-        }
-        if self.ignores_below(rel) || !self.matcher.match_dir(rel).may_match_below() {
-            return Ok(None);
+                }
+            });
+        if !typed.is_dir()
+            || self.ignores_below(rel)
+            || !self.matcher.match_dir(rel).may_match_below()
+        {
+            return Ok(found);
         }
         let path = join(&frame.absolute, name);
         let mut links = frame.links.clone();
@@ -464,10 +484,10 @@ impl Rules {
             let mut same = frame.links.iter().filter(|l| l.id == id).peekable();
             if same.peek().is_some() {
                 let Ok(here) = fs::canonicalize(&path) else {
-                    return Ok(None);
+                    return Ok(found);
                 };
                 if same.any(|l| fs::canonicalize(&l.path).is_ok_and(|p| p == here)) {
-                    return Ok(None);
+                    return Ok(found);
                 }
             }
             links.push(Link {
@@ -478,10 +498,10 @@ impl Rules {
         #[cfg(not(unix))]
         if target.is_some() {
             let Ok(canonical) = fs::canonicalize(&path) else {
-                return Ok(None);
+                return Ok(found);
             };
             if frame.links.iter().any(|l| l.canonical == canonical) {
-                return Ok(None);
+                return Ok(found);
             }
             links.push(Link { canonical });
         }
@@ -491,7 +511,7 @@ impl Rules {
             depth,
             links,
         });
-        Ok(None)
+        Ok(found)
     }
 }
 

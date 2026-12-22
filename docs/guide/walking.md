@@ -164,14 +164,14 @@ A pattern that starts with `**` or a wildcard starts at the top. `**/*.ts` reads
 
 Patterns, `!` patterns included, match the path the walk took. That path holds the link's own name, never the place the link points to. If `d2` is a link to a folder named `dist` that holds `a.js`, the walk returns `d2/a.js`, and `!**/dist/**` does not leave it out.
 
-**Not following links.** With `followSymlinks: false` (in Rust, `follow_symlinks: false`), the walk does not go into links. A link that matches is returned as itself, even one that points to nothing: `*` returns the link `dist`. It is matched as a file, so `!dist/**` does not leave it out, but `!dist` does.
+**Not following links.** With `followSymlinks: false` (in Rust, `follow_symlinks: false`), a link that matches is returned as itself, whether it points to a file, a folder or nothing: `*` returns the link `dist`, and so does `dist`. It is matched as a file, so `!dist/**` does not leave it out, but `!dist` does.
 
-A link that a pattern writes out is still followed:
+The walk goes into a link only when a pattern goes on below it:
 
 - `dist/**` reads the folder that `dist` points to.
 - `node_modules/foo/dist/**` goes through the link `node_modules/foo`, as in a pnpm project.
 
-Use `false` on folders you do not control, such as a cloned repository or an unpacked archive. Only the links your patterns write out are followed, and those can still lead out of the folder.
+Use `false` on folders you do not control, such as a cloned repository or an unpacked archive. Only the links your patterns go on below are entered, and those can still lead out of the folder.
 
 **Special files.** Pipes, sockets and devices are never returned.
 
