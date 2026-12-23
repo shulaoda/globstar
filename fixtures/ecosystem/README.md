@@ -72,7 +72,7 @@ tried it on.
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [picomatch](https://github.com/micromatch/picomatch/tree/4.0.7/test) | 4.0.7 | [agree](js/picomatch.txt) · [diff](js/picomatch-diff.txt) | 11046 | 4396 | 4068 (92.5%) | 321 | 7 | 0 |
 | [micromatch](https://github.com/micromatch/micromatch/tree/4.0.8/test) | 4.0.8 | [agree](js/micromatch.txt) · [diff](js/micromatch-diff.txt) | 8250 | 2471 | 2205 (89.2%) | 183 | 83 | 0 |
-| [minimatch](https://github.com/isaacs/minimatch/tree/v11.0.13/test) | 11.0.13 | [agree](js/minimatch.txt) · [diff](js/minimatch-diff.txt) | 1647 | 1190 | 1026 (86.2%) | 21 | 143 | 0 |
+| [minimatch](https://github.com/isaacs/minimatch/tree/v11.0.21/test) | 11.0.21 | [agree](js/minimatch.txt) · [diff](js/minimatch-diff.txt) | 1647 | 1190 | 1026 (86.2%) | 21 | 143 | 0 |
 | [globset](https://github.com/BurntSushi/ripgrep/blob/master/crates/globset/src/glob.rs) | 0.4.22 | [agree](rust/globset.txt) · [diff](rust/globset-diff.txt) | 185 | 141 | 135 (95.7%) | 2 | 2 | 2 |
 | [fast-glob](https://github.com/oxc-project/fast-glob/blob/v1.1.2/tests/test.rs) | 1.1.2 | [agree](rust/fast-glob.txt) · [diff](rust/fast-glob-diff.txt) | 1376 | 1252 | 1232 (98.4%) | 4 | 16 | 0 |
 | [wax](https://github.com/olson-sean-k/wax/blob/v0.7.0/src/lib.rs) | 0.7.0 | [agree](rust/wax.txt) · [diff](rust/wax-diff.txt) | 284 | 162 | 64 (39.5%) | 14 | 7 | 77 |

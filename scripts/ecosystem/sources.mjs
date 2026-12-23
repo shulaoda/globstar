@@ -26,9 +26,9 @@ export const SOURCES = [
   {
     id: "minimatch",
     side: "js",
-    version: "11.0.13",
-    tarball: "https://codeload.github.com/isaacs/minimatch/tar.gz/refs/tags/v11.0.13",
-    tree: "https://github.com/isaacs/minimatch/tree/v11.0.13/test",
+    version: "11.0.21",
+    tarball: "https://codeload.github.com/isaacs/minimatch/tar.gz/refs/tags/v11.0.21",
+    tree: "https://github.com/isaacs/minimatch/tree/v11.0.21/test",
     note: "the Bash 1.14.7 glob-test list and its additions",
   },
   {
