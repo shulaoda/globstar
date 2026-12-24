@@ -642,13 +642,14 @@ async function fuzzTree(k) {
       return;
     }
     stats.trees++;
-    // Every route to the locked folder: a link may reach it too.
+    // Every route to the locked folder, or through it: a link may lead there
+    // too, and past the folder no path resolves.
     const lockReal = lockAbs && fs.realpathSync(lockAbs);
     const reachesLock = (rel) => {
       try {
         return lockReal !== null && fs.realpathSync(path.join(root, rel)) === lockReal;
-      } catch {
-        return false;
+      } catch (e) {
+        return e.code === "EACCES";
       }
     };
     const routes = new Map();
