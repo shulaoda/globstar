@@ -1,6 +1,6 @@
-// The test suites the ecosystem corpus is harvested from, pinned to the
-// version of the library the workspace runs (`packages/bench` for JS,
-// `Cargo.lock` for Rust).
+// The test suites the ecosystem corpus is harvested from. Each is pinned to
+// the version of its library that the workspace runs (`packages/bench` for
+// JS, `Cargo.lock` for Rust), and the generator checks that they agree.
 
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,8 +57,8 @@ export const SOURCES = [
   },
 ];
 
-// Fetched once into `cacheDir/<id>-<version>`; what an earlier version or
-// run left there goes.
+// Downloads a suite once into `cacheDir/<id>-<version>`, and deletes the
+// folders of its other versions.
 export async function fetchSource(source, cacheDir) {
   const name = `${source.id}-${source.version}`;
   const dir = join(cacheDir, name);

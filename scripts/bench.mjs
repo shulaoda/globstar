@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// BENCHMARKS.md: globstar against the ecosystem libraries in five tables
-// (build, build + first non-match, match, memory, peak memory), for single
-// and multi-pattern matchers, plus the walkers, Rust and JS columns side
-// by side.
+// Writes BENCHMARKS.md: globstar against other glob libraries, with the
+// Rust and JS columns side by side. The matchers get five tables (build,
+// build + first non-match, match, memory, peak memory), once for single
+// patterns and once for sets. The walkers get one.
 //
 //   node scripts/bench.mjs              # full run (~6.5 min on Apple Silicon)
-//   node scripts/bench.mjs --skip-rust  # JS only
-//   node scripts/bench.mjs --skip-js    # Rust only
+//   node scripts/bench.mjs --skip-rust  # JS only, to stdout
+//   node scripts/bench.mjs --skip-js    # Rust only, to stdout
 //   node scripts/bench.mjs --compare <rev> [--rounds 3] [--only <regex>]
-//                                       # A/B against <rev>, to stdout
+//                                       # this tree against <rev>, to stdout
 
 import { spawnSync } from "node:child_process";
 import {
@@ -32,15 +32,14 @@ const args = new Set(process.argv.slice(2));
 const SKIP_RUST = args.has("--skip-rust");
 const SKIP_JS = args.has("--skip-js");
 
-// What made the run, read before it: the tree it ran on and the load the
-// machine had.
+// The state of the tree and the machine's load, before the run changes them.
 const sh = (cmd, argv) => spawnSync(cmd, argv, { encoding: "utf8" }).stdout?.trim() ?? "?";
 const HEAD = sh("git", ["rev-parse", "--short", "HEAD"]);
 const DIRTY = sh("git", ["status", "--porcelain"]) === "" ? "" : "-dirty";
 const LOAD_AT_START = os.loadavg()[0].toFixed(2);
 
-// Every step gets these few variables and no others, so that the shell's
-// own (their size moves the stack) do not move a cell between runs.
+// Every step gets these variables and no others: the size of the
+// environment moves the stack, and the timings with it.
 const KEEP = [
   "PATH",
   "HOME",
@@ -65,9 +64,9 @@ const WALKER_LABELS = ["small", "large"].flatMap((scale) =>
 
 let failed = false;
 
-// Every function on a 64-byte boundary and every jump target on a 32-byte
-// one: without them, code placement alone moved a 2 ns row 1.7× between
-// builds that ran the same instructions.
+// Functions start on 64-byte boundaries and jump targets on 32-byte ones.
+// Without this, code placement alone moved a 2 ns row 1.7× between builds
+// that ran the same instructions.
 const RUST_ENV = {
   ...BASE_ENV,
   RUSTFLAGS: "-C llvm-args=-align-all-functions=6 -C llvm-args=-align-all-nofallthru-blocks=5",
@@ -114,8 +113,8 @@ function parseCriterion(text) {
   return out;
 }
 
-// A row mitata marks with `!` (its time is near an empty loop's) is no
-// number to trust: the run fails.
+// mitata marks a row with `!` when it takes about as long as an empty loop.
+// Such a time says nothing, so the run fails.
 function parseMitata(text) {
   const out = {};
   let group = null;
@@ -139,8 +138,8 @@ function parseMitata(text) {
   return out;
 }
 
-// The one memory table a step prints: its header line starts with
-// "Pattern", the cells are split on `|` or on runs of spaces.
+// The memory table in a step's output. Its header line starts with
+// "Pattern", and its cells are split on `|` or on runs of spaces.
 function parseTable(text) {
   const split = (line) =>
     (line.includes("|") ? line.split(/\s*\|\s*/) : line.split(/\s{2,}/))
@@ -189,7 +188,7 @@ function formatCell(val, opts = {}) {
     const scaled = opts.divideBy ? ns / opts.divideBy : ns;
     return nsToString(scaled);
   }
-  // A bare integer (the Rust memory tools), or JS's `424 B`.
+  // The Rust memory tools print a bare number of bytes, the JS ones `424 B`.
   if (/^\d+$/.test(val) && opts.isMem) return bytesToKb(parseInt(val, 10));
   const m = val.match(/^([\d.]+)\s*B$/);
   if (m) return bytesToKb(parseFloat(m[1]));
@@ -200,12 +199,12 @@ function bytesToKb(bytes) {
   return `${(bytes / 1024).toFixed(2)} KB`;
 }
 
-// Side A is this tree with the four packages' `src/` from <rev>, side B
-// this tree, so both run the same bench code. Each round runs the two
-// sides' own binaries and processes in turn, the first side alternating;
-// a cell is B's fastest time over A's. A control library runs the same
-// code on both sides, so its cells show the noise: a globstar cell further
-// from 1 than every control cell of its section is marked.
+// `--compare <rev>`: side A is this tree with the four `src/` folders of
+// <rev>, side B is this tree, so both run the same bench code. The sides
+// take turns, and each round swaps which one goes first. A cell is B's
+// fastest time over A's. The other library of a bench runs the same code on
+// both sides, so its cells show the noise: a globstar cell is marked when
+// it is further from 1 than all of those in its section.
 const at = process.argv.indexOf("--compare");
 if (at > 0) {
   const flag = (name, otherwise) => {
@@ -246,8 +245,8 @@ if (at > 0) {
   if (tar.status !== 0) throw new Error(`git archive: ${tar.stderr.toString()}`);
   run("tar", ["-x", "-C", join(AB, "a")], { input: tar.stdout });
 
-  // `(bench, the libraries it runs)`: globstar and a control, or globstar
-  // alone where no other library has the call.
+  // Each bench with the libraries it runs: globstar and one other, or
+  // globstar alone where no other library has the call.
   const RUST = [
     ["matcher_single", "(globstar|globset)"],
     ["matcher_multi", "(globstar|globset)"],
@@ -263,9 +262,9 @@ if (at > 0) {
     }
     if (SKIP_RUST) continue;
     const env = { ...RUST_ENV, CARGO_TARGET_DIR: resolve(ROOT, RUST_ENV.CARGO_TARGET_DIR) };
-    // Cargo names a workspace crate's build by its place in the workspace
-    // and trusts mtimes, so without this the second side reuses the first
-    // side's build of the crates under test.
+    // Both sides build into one target folder, where Cargo tells a crate's
+    // builds apart by its place in the workspace and its file times. Without
+    // this, side B could reuse side A's build.
     run("cargo", ["clean", "--release", "-p", "globstar", "-p", "globstar-walk"], { cwd, env });
     const argv = [
       "bench",
@@ -363,7 +362,7 @@ if (!SKIP_RUST) {
       "--quick",
     ]),
   );
-  // Through cargo, so a CARGO_TARGET_DIR build is the one that runs.
+  // Run through cargo, which finds the binary in CARGO_TARGET_DIR.
   const memory = (name, bin, ...flags) =>
     parseTable(
       step(name, "cargo", [
@@ -385,8 +384,8 @@ if (!SKIP_RUST) {
 }
 
 if (!SKIP_JS) {
-  // A process per library, so that no two share V8's feedback at the timed
-  // call; their groups and table rows are merged.
+  // One process per library, so that no two share V8's type feedback at the
+  // timed call. The results are merged.
   const perLib = (name, bench, flags = [], args = []) => {
     const times = {};
     const table = {};
@@ -410,9 +409,9 @@ if (!SKIP_JS) {
   ({ times: js.matcherSingle, table: js.singleMem } = perLib("js matcher single", single));
   ({ times: js.matcherMulti, table: js.multiMem } = perLib("js matcher multi", multi));
 
-  // Peak memory in processes of their own, whose young generation holds a
-  // whole build so that no GC runs inside one; the timings above run
-  // with V8's defaults.
+  // Peak memory gets its own processes, with a young generation that holds
+  // a whole build, so that no GC runs inside one. The timings above run with
+  // V8's defaults.
   const peakFlags = ["--min-semi-space-size=64", "--max-semi-space-size=64"];
   js.singlePeak = perLib("js single peak", single, peakFlags, ["--peak"]).table;
   js.multiPeak = perLib("js multi peak", multi, peakFlags, ["--peak"]).table;
@@ -432,10 +431,10 @@ function table(headers, rows) {
 
 const missingCells = [];
 
-// One table over several sources (the Rust and the JS side), joined on
-// `rowLabels`. A source is `{ data, rowKey, libCols, cellOpts }`:
-// `rowKey(label)` is the parser's group key, `libCols` is
-// `[[displayName, lookupKey], …]`, `cellOpts` goes to `formatCell`.
+// One table from several sources, the Rust side and the JS side. A source is
+// `{ data, rowKey, libCols, cellOpts }`: `rowKey(label)` finds a row in
+// `data`, `libCols` is `[[column title, library key], …]`, and `cellOpts`
+// goes to `formatCell`.
 function combinedTable(rowLabelHeader, rowLabels, sources) {
   const headers = [rowLabelHeader, ...sources.flatMap((s) => s.libCols.map((c) => c[0]))];
   const rows = rowLabels.map((label) => {
@@ -443,8 +442,8 @@ function combinedTable(rowLabelHeader, rowLabels, sources) {
       const groupKey = src.rowKey(label);
       const group = src.data[groupKey] ?? {};
       return src.libCols.map(([name, key]) => {
-        // A library that threw in mitata leaves no number, not a failed
-        // step: the hole fails the run rather than print "—".
+        // A library that throws inside mitata leaves no number, and its step
+        // still passes. The missing cell then fails the run.
         if (group[key] === undefined) missingCells.push(`${label} / ${name}`);
         return formatCell(group[key] ?? "—", src.cellOpts ?? {});
       });
@@ -456,8 +455,8 @@ function combinedTable(rowLabelHeader, rowLabels, sources) {
 
 const empty = {};
 
-// The five matcher tables of one runtime. The bench times the whole batch
-// of paths per iteration, and the cells are brought onto a per-call basis.
+// The five matcher tables of one runtime. A match iteration runs every path,
+// so its time is divided by their number.
 function matcherTables(data, mem, peak, key, cols, match = cols) {
   const src = (d, rowKey, libCols, cellOpts) => ({ data: d ?? empty, rowKey, libCols, cellOpts });
   return {
@@ -751,7 +750,7 @@ if (failed) {
   process.stderr.write("\n[bench] a step failed; BENCHMARKS.md not written\n");
   process.exit(1);
 }
-// Half a run is for reading, not for the committed report.
+// A run of one side is for reading, not for the committed report.
 if (SKIP_RUST || SKIP_JS) {
   process.stdout.write(report);
 } else {

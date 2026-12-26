@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// One version bump across Cargo.toml (workspace.package and the
-// path-dependency pin), both package.json files and Cargo.lock.
+// Raises the version in Cargo.toml (the workspace's own and the one its
+// `globstar` dependency asks for), both package.json files and Cargo.lock,
+// then prints the git commands that make the release.
 //
-//   node scripts/release.mjs            # patch (0.1.0 -> 0.1.1)
-//   node scripts/release.mjs minor      # 0.1.1 -> 0.2.0, for a change of rule
-//   node scripts/release.mjs major      # 0.2.0 -> 1.0.0
-//   node scripts/release.mjs 1.2.3      # explicit
+//   node scripts/release.mjs            # patch: 0.1.0 -> 0.1.1
+//   node scripts/release.mjs minor      # 0.1.0 -> 0.2.0
+//   node scripts/release.mjs major      # 0.1.0 -> 1.0.0
+//   node scripts/release.mjs 1.2.3      # this version
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";

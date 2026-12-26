@@ -1,29 +1,27 @@
 #!/usr/bin/env node
-// Walker fuzzer: random trees on disk, and random walks over each through
-// the JS walker, sync and async, and the Rust one (`difftest`'s `w` line).
-// A tree holds folders, files with NFC and NFD names and links of every
-// kind (to a folder, an ancestor, a file, nowhere, itself); on Unix a FIFO
-// and a folder locked by chmod, on Linux names that are not UTF-8, on
-// Windows junctions. A walk draws patterns, ignore entries, `dot`,
-// `caseInsensitive` and `followSymlinks`.
+// Walker fuzzer: builds random trees on disk and walks each with random
+// patterns and options, through the JS walker, sync and async, and the Rust
+// one (`tools/difftest`).
 //
-// A reference written from WALKER_SPEC answers each walk: it lists the whole
-// tree with plain fs calls, no seeding and no pruning, and keeps each file
-// that the patterns match on its path and no ignore entry does. Checked:
-// a pattern the spec refuses is refused, and a `..` read by text takes
-// back the same name in every expansion of a brace; no path twice;
-// nothing the reference leaves out, nothing it keeps missing, except
-// where the spec lets a seed and a walk differ (§7.3, §9.4); an error
-// only at or below the locked folder or at a link into it, and one
-// whenever a kept file lies past it; Rust walks on after an error; sync,
-// async and Rust agree.
+// A reference written from WALKER_SPEC says what a walk should return. It
+// lists the whole tree with plain fs calls, with no seeds and no pruning,
+// and keeps the files that the patterns match and no ignore entry does.
+// These must hold:
+//
+// - A pattern the spec refuses is refused.
+// - No path comes twice, no file is missing, and there is none the reference
+//   leaves out, except where the spec lets a seed differ (§7.3, §9.4).
+// - An error comes only from the folder locked by chmod or from a path that
+//   leads there, and always when the lock hides a file.
+// - After an error, Rust still returns the files outside the locked folder.
+// - Sync, async and Rust agree.
 //
 //   node scripts/fuzz-walk.mjs                     # 20 trees × 60 walks, seed 1
 //   node scripts/fuzz-walk.mjs --seed 7 --trees 300
 //   node scripts/fuzz-walk.mjs --cases 30          # walks per tree
-//   node scripts/fuzz-walk.mjs --seed 7 --tree 12  # one tree again, as a failure names it
+//   node scripts/fuzz-walk.mjs --seed 7 --tree 12  # one tree again
 //
-// A failure prints its tree as steps, its walk, and what differs.
+// A failure prints the steps that built its tree, the walk and what is wrong.
 
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -72,7 +70,7 @@ const DIFFTEST = (() => {
   return bin;
 })();
 
-// Each tree draws from its own seed, so that one replays alone.
+// Each tree has a seed of its own, so that one can be built again alone.
 function rng(seed) {
   let s = seed >>> 0;
   return () => {
@@ -105,7 +103,7 @@ const DN = [
 ];
 const FN = ["x.txt", "y.ts", "z.md", ".env", "f", "!f", "README", "é.txt", NFD + ".ts"];
 
-// The steps are kept to print the tree with a failure.
+// Builds a random tree, and keeps the steps to print with a failure.
 function buildTree(root) {
   const steps = [];
   const at = (rel) => path.join(root, rel);
@@ -146,9 +144,9 @@ function buildTree(root) {
     else if (how === 4) target = "nowhere";
     else if (how === 5) target = path.basename(name);
     else target = at(pick(dirs));
-    // Windows types a link when it makes one, and its target is absolute:
-    // Windows reads a relative target from the path the link is reached
-    // by, so through another link it could lead out of the tree.
+    // On Windows a link gets its type when it is made. Its target is absolute
+    // here, since Windows reads a relative one from the path that reached
+    // the link, which can lead out of the tree through another link.
     let type;
     if (WINDOWS) {
       target = path.resolve(at(from), target);
@@ -176,7 +174,7 @@ function buildTree(root) {
       run(`link ${pre(d)}x� -> ${to}`, () => fs.symlinkSync(to, at(pre(d) + "x�")));
     }
   }
-  // chmod locks nothing on Windows, nor for root.
+  // chmod does not lock a folder on Windows, nor for root.
   let lock = null;
   if (!WINDOWS && process.getuid?.() !== 0 && chance(0.35) && inner.length > 0) {
     lock = { rel: pick(inner), mode: pick([0o000, 0o000, 0o311, 0o644]) };
@@ -185,12 +183,14 @@ function buildTree(root) {
   return { dirs, files, links, steps, lock };
 }
 
-// The whole tree by plain fs calls: `{ rel, kind, unreadable }` per entry.
-// A link that `reads` takes stands for its target with `follow`, and is
-// left out when it leads nowhere. Without `follow` every link is a file,
-// and one that `reads` takes is a folder as well when it leads to one. A
-// link whose target cannot be checked is unreadable, and one that closes a
-// cycle is not entered (§5). Each link met is added to `met`.
+// Lists the whole tree with plain fs calls, `{ rel, kind, unreadable }` per
+// entry, or gives null when it is too big. Every link it meets goes to `met`.
+//
+// `reads` picks the links whose target is looked at (§5). With `follow` such
+// a link stands for its target, and is left out when it leads nowhere.
+// Without `follow` every link is a file, and one that `reads` picks is also
+// a folder when it leads to one. A link whose target cannot be checked is
+// unreadable, and one that closes a cycle is not entered.
 function snapshot(root, { follow, reads }, met = []) {
   const nodes = [];
   const stack = [{ abs: root, rel: "", links: [], node: null }];
@@ -250,10 +250,10 @@ function snapshot(root, { follow, reads }, met = []) {
   return nodes;
 }
 
-// §5.2: where links are not followed, a link is still entered on a path an
-// expansion of a positive pattern goes on below: its static prefix, unless
-// the expansion ends there, or a folder on the way to it. Null when a
-// pattern does not compile.
+// Picks the links whose target a walk looks at: all of them when links are
+// followed, else those on a named path (§5.2). Each expansion of a positive
+// pattern names the folders on the way to its static prefix, and the prefix
+// too unless the expansion ends there. Null when a pattern does not compile.
 const FOLLOWED = { follow: true, reads: () => true };
 function linkReader(c) {
   if (c.follow) return { ...FOLLOWED };
@@ -276,14 +276,14 @@ function linkReader(c) {
     return null;
   }
   named.delete("");
-  // §7.3: without caseInsensitive, on a case-insensitive disk a seed opens
-  // a named path spelled in another case, and enters a link there that a
-  // listing would not.
+  // §7.3: without caseInsensitive, a case-insensitive disk still opens a seed
+  // that is spelled in another case, so the walk may enter a link there that
+  // no named path matches. `spell` picks those links too.
   const folded = new Set([...named].map(fold));
   const spell = caseInsensitiveFs &&
     !c.ci && { follow: false, reads: (rel) => folded.has(fold(rel)) };
-  // GLOB_SPEC §13: a character matches its own cases, ASCII apart from
-  // the characters past it.
+  // GLOB_SPEC §13: a character matches its other cases, but ASCII never
+  // matches a character past it.
   const same = (a, b) =>
     a === b ||
     (a < "\x80" === b < "\x80" &&
@@ -298,10 +298,10 @@ function linkReader(c) {
   return { follow: false, reads, spell };
 }
 
-// WALKER_SPEC §4.3: no empty or `.` segment, a `..` takes back the name
-// before it, a trailing `/` read as `/**`; null when nothing is left,
-// undefined for a `..` the walker refuses. A `!` brought to the front is
-// escaped, since only the leading `!`s count (§4.2).
+// WALKER_SPEC §4.3: drops empty and `.` segments, takes back the name before
+// a `..`, and reads a trailing `/` as `/**`. Null when nothing is left, and
+// undefined for a `..` that the walker refuses. A `!` that comes to the front
+// this way is escaped, since it is part of a name (§4.2).
 function normalize(raw) {
   const segs = [];
   for (const x of raw.split("/")) {
@@ -318,11 +318,10 @@ function normalize(raw) {
   return body.startsWith("!") ? "\\" + body : body;
 }
 
-// A check of §4.3 that leans on no list of characters: a `..` read by
-// text takes back one name in every expansion, so the expansions of the
-// read pattern are those of the written one with its written `.`, `..`
-// and empty segments resolved in each. Only for patterns with braces, and
-// none with a class or an escape.
+// Checks the rule of §4.3 for a `..` beside a brace. Resolving the written
+// `.`, `..` and empty segments first and expanding the braces after must give
+// the same patterns as expanding first and resolving in each. Only for
+// patterns with a brace and without a class or an escape.
 function readsAsExpanded(raw, body) {
   if (!raw.includes("{") || /[[\\]/.test(raw + body)) return true;
   const [drop, back] = ["\u0001", "\u0002"];
@@ -341,7 +340,7 @@ function readsAsExpanded(raw, body) {
   return a.size === b.size && [...a].every((x) => b.has(x));
 }
 
-// The expansions of a brace pattern's text; a brace of one branch stays
+// Every expansion of a pattern's braces, as text. A brace with one branch is
 // literal (GLOB_SPEC §10.4).
 function expansions(s) {
   const open = s.indexOf("{");
@@ -362,7 +361,8 @@ function expansions(s) {
   return [s];
 }
 
-// WALKER_SPEC §4.2: the leading `!`s counted, the rest normalized.
+// WALKER_SPEC §4.2: counts the leading `!`s and normalizes the rest. Null and
+// undefined as in `normalize`, and undefined for a leading `/` too.
 function split(raw) {
   const bangs = /^!*/.exec(raw)[0].length;
   if (raw[bangs] === "/") return undefined;
@@ -390,9 +390,10 @@ function rules(c) {
   };
 }
 
-// WALKER_SPEC §3.2: the files the patterns match and no ignore entry does. A
-// link that is not followed is one, and its target is not looked at when
-// everything below it is ignored.
+// WALKER_SPEC §3.2: the files that the patterns match and no ignore entry
+// does. A link that is not followed is a file. When its target cannot be
+// checked, it counts only if everything below it is ignored, since the walk
+// then does not look at the target (§5.3).
 function select(r, nodes) {
   const files = new Set();
   for (const n of nodes) {
@@ -404,10 +405,10 @@ function select(r, nodes) {
   return files;
 }
 
-// WALKER_SPEC §5.3, §6.1: the entries the walk may open. A folder that has
-// everything below it ignored is not read, and a link there is not looked
-// at when it is ignored as a file too. A snapshot lists a folder before
-// what is in it.
+// WALKER_SPEC §5.3, §6.1: the entries the walk may open. A folder is not read
+// when everything below it is ignored. The target of a followed link is not
+// looked at when the link is ignored as a file as well. A snapshot lists a
+// folder before its entries.
 function opened(r, nodes) {
   if (!r.ignore) return nodes;
   const gone = new Set();
@@ -475,8 +476,8 @@ function genCase(t) {
         ]),
       );
     else if (how === 10) {
-      // A branch may end in `..`, `.` or an empty segment, which no walked
-      // path holds, or hold a `..` after a name (§4.3).
+      // A branch may end in `..`, `.` or an empty segment, or hold a `..`
+      // after a name (§4.3).
       const side = () =>
         anyDir() + (chance(0.3) ? pick(["/..", "/.", "/", "/../" + anyDir()]) : "");
       patterns.push(`{${side()},${side()}}/${pick(["*", "x.txt", "**/*.ts"])}`);
@@ -489,7 +490,8 @@ function genCase(t) {
       );
     else patterns.push(d + "/" + pick(DN) + "/" + pick(DN) + "/" + pick(FN));
   }
-  // A brace selects what its branches do as patterns of their own.
+  // Sometimes the plain patterns become the branches of one brace, which
+  // selects the same files.
   const plain = patterns.filter((p) => !/[{[\\!]|(^|\/)\.{0,2}(\/|$)/.test(p));
   if (plain.length > 1 && chance(0.3)) {
     const rest = patterns.filter((p) => !plain.includes(p));
@@ -536,8 +538,8 @@ const unwire = (s) =>
     "latin1",
   ).toString();
 
-// One difftest run per tree, all its walks on stdin, in a time limit so
-// that a hang is a failure.
+// One Rust process per tree, with all its walks on stdin. It has a time
+// limit, so that a hang is a failure.
 function runRust(root, cases) {
   const lines = cases.map((c) => {
     const flags = `${+c.dot}${+c.ci}${+c.follow}`;
@@ -616,10 +618,9 @@ async function fuzzTree(k) {
   rootSlash = slash(root);
   const t = buildTree(root);
   const cases = Array.from({ length: CASES }, () => genCase(t));
-  // The tree as each walk sees it, by how it treats links; the followed
-  // view always, for the spellings that §7.3 lets a seed return. A view
-  // enters no link the followed one does not meet, so `follow` and the
-  // links met that it takes tell it apart.
+  // Walks that look at the same links share one view, a snapshot of the
+  // tree. The view with links followed is always taken: it meets every link
+  // that another can, and holds the spellings a seed may return (§7.3).
   const readers = [{ ...FOLLOWED }, ...cases.map(linkReader)];
   const spells = readers.map((r) => r?.spell);
   const met = [];
@@ -630,8 +631,8 @@ async function fuzzTree(k) {
     for (const r of list) if (r && !out.has(r.key)) out.set(r.key, snapshot(root, r));
     return out;
   };
-  // A spelling view only widens what a walk may return, so the open tree
-  // is enough for it.
+  // A `spell` view only widens what a walk may return, so it is taken once,
+  // before a folder is locked.
   const open = views([...readers, ...spells], new Map([[readers[0].key, followed]]));
   const lockAbs = t.lock ? path.join(root, t.lock.rel) : null;
   if (lockAbs) fs.chmodSync(lockAbs, t.lock.mode);
@@ -642,8 +643,8 @@ async function fuzzTree(k) {
       return;
     }
     stats.trees++;
-    // Every route to the locked folder, or through it: a link may lead there
-    // too, and past the folder no path resolves.
+    // Whether a path leads to the locked folder or through it. A link may
+    // lead there too, and a path past the folder does not resolve.
     const lockReal = lockAbs && fs.realpathSync(lockAbs);
     const reachesLock = (rel) => {
       try {
@@ -667,7 +668,7 @@ async function fuzzTree(k) {
         caseInsensitive: c.ci,
         followSymlinks: c.follow,
       };
-      // One walk returns relative paths, the default, and one absolute.
+      // Sync returns relative paths, the default, and async absolute ones.
       const js = await outcome(() => globSync(c.patterns, opts));
       const jsAsync = await outcome(() => glob(c.patterns, { ...opts, absolute: true }), relOf);
       const r = rust.answers[i];
@@ -681,12 +682,12 @@ async function fuzzTree(k) {
       }
       if (r.other) problems.push(["rust-other", r.other]);
 
-      // A pattern error: the twins name the same pattern.
+      // All three refuse the same pattern, or none does.
       const named = (o) => (o.err?.kind === "InvalidPattern" ? o.err.pattern : null);
       if (named(js) !== (r.pattern ?? null))
         problems.push(["pattern-error", errKey(js.err), r.pattern]);
       if (named(jsAsync) !== named(js)) problems.push(["sync-async-pattern", errKey(jsAsync.err)]);
-      // §4.3: what the spec refuses is refused.
+      // §4.2, §4.3: what the spec refuses is refused.
       const refused = [
         ...c.patterns.filter((p) => split(p) === undefined),
         ...c.ignore.filter((p) => /^[!/]/.test(p) || normalize(p) === undefined),
@@ -708,9 +709,9 @@ async function fuzzTree(k) {
       const all = open.get(key);
       const want = select(rule, nodes);
       const wantOpen = select(rule, all);
-      // §7.3: a folding walk seeds `cwd` alone. Any other seed opens the
-      // path its pattern spells, so on a case-insensitive filesystem it can
-      // reach the locked folder by a spelling that no listing holds.
+      // §7.3: with caseInsensitive a walk starts at `cwd`. Any other seed
+      // opens the path as its pattern spells it, so on a case-insensitive
+      // disk it can reach the locked folder by a spelling no listing holds.
       const heads = !rule.positive ? [] : c.ci ? [""] : rule.positive.staticPrefixes();
       const steps = heads.flatMap((p) =>
         p.split("/").map((_, i, s) => s.slice(0, i + 1).join("/")),
@@ -724,18 +725,18 @@ async function fuzzTree(k) {
       const unreadable = opened(rule, nodes)
         .filter((n) => n.unreadable)
         .map((n) => n.rel);
-      // Every spelling the tree holds: the followed view, and this walk's
-      // own, where a link that leads nowhere is still a file, also as a
-      // seed in another case reads it.
+      // Every spelling the tree holds: in the followed view, in this walk's
+      // own, where a link that leads nowhere is still a file, and in its
+      // `spell` view.
       const spell = readers[i + 1].spell;
       const spelled = [...followed, ...all, ...(spell ? open.get(spell.key) : [])].map(
         (n) => n.rel,
       );
       const seen = new Set(spelled);
       const seenFolded = new Set(spelled.map(fold));
-      // §7.3 and §9.4: past the locked folder a seed may find what a walk
-      // does not, and without caseInsensitive a spelling in another case
-      // may come back as written.
+      // A seed may find files past the locked folder that a listing does not
+      // (§9.4). On a case-insensitive disk it returns them as the pattern
+      // spells them (§7.3).
       const extraOk = (rel) =>
         below(rel, tops) ||
         (caseInsensitiveFs && !c.ci && !seen.has(rel) && seenFolded.has(fold(rel)));

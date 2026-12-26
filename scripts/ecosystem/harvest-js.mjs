@@ -1,23 +1,24 @@
-// The cases a JS library's own test suite exercises. picomatch and
-// micromatch are mocha suites, run as they are under a fake mocha with the
-// library replaced by a recorder that notes every (pattern, path, options)
-// and answers from the real library, so computed fixtures and loops are
-// harvested too. minimatch's `test/patterns.js` is a table, read directly.
+// Harvests the cases of the JS libraries' own test suites. Those of picomatch
+// and micromatch are written for mocha. They run unchanged under a small
+// stand-in for it, with the library replaced by a recorder that notes each
+// pattern, path and options and answers from the real library, so cases
+// built in a loop are harvested too. minimatch's `test/patterns.js` is a
+// table and is read directly.
 
 import Module from "node:module";
 import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
-// `options` as the suite passed them; `at` is `file:line` in the suite;
-// `group` names the test.
+// `options` are as the suite passed them, `at` is the place in the suite, and
+// `group` the name of the test.
 function makeCase(pattern, path, options, at, group) {
   return { pattern, path, options: options ?? {}, at, group };
 }
 
-// Every `test/*.js` of `dir`. `wrap(real, record)` builds the recorder
-// that replaces `require('..')`; `extra` maps other module requests to
-// replacements.
+// Runs every `test/*.js` of `dir`. `wrap(real, record)` builds the recorder
+// that the tests get as the library, and `extra` replaces other modules they
+// load.
 export async function harvestMocha({ dir, real, wrap, extra = {} }) {
   const testDir = join(dir, "test");
   const files = readdirSync(testDir)
@@ -51,7 +52,8 @@ export async function harvestMocha({ dir, real, wrap, extra = {} }) {
   };
   const recorder = wrap(real, record);
 
-  // Enough of mocha: `describe` collects, the tree runs afterwards.
+  // The part of mocha the suites use. `describe` only collects the tests, and
+  // they run afterwards.
   const makeSuite = (title) => ({
     title,
     suites: [],
@@ -133,8 +135,8 @@ export async function harvestMocha({ dir, real, wrap, extra = {} }) {
     for (const fn of suite.hooks.after) await call(fn).catch(() => failures++);
   };
 
-  // An `assert` that stops nothing: a failing upstream assertion must not
-  // hide the calls after it.
+  // An `assert` that never throws, so that a failed assertion does not hide
+  // the calls after it.
   const lenientAssert = (() => {
     const real = Module.createRequire(import.meta.url)("node:assert");
     const lenient = (...a) => {
@@ -198,8 +200,8 @@ export async function harvestMocha({ dir, real, wrap, extra = {} }) {
   return { cases, skipped, failures };
 }
 
-// picomatch: `picomatch(pattern, options)` returns a matcher;
-// `isMatch(path, pattern, options)` answers directly.
+// `picomatch(pattern, options)` returns a matcher, and
+// `picomatch.isMatch(path, pattern, options)` answers directly.
 export function wrapPicomatch(real, record) {
   const recorder = (pattern, options, returnState) => {
     const matcher = real(pattern, options, returnState);
@@ -216,8 +218,8 @@ export function wrapPicomatch(real, record) {
   return recorder;
 }
 
-// micromatch: list in, matches out at the top, plus the predicates.
-// `contains` is substring matching, passed through unrecorded.
+// Some calls of micromatch take a list of paths, others a single one.
+// `contains` matches a part of the path, so it is not recorded.
 export function wrapMicromatch(real, record) {
   const each = (list, patterns, options) => {
     for (const item of [].concat(list)) record(patterns, item, options);
@@ -249,10 +251,10 @@ export function wrapMicromatch(real, record) {
   return recorder;
 }
 
-// `test/patterns.js`: a string starts a section, a function changes the
-// file list, an entry is `[pattern, matches, options, files, tapOptions]`.
-// The matches column is minimatch's own claim; the generator asks the
-// library instead.
+// In `test/patterns.js` a string starts a section, a function changes the
+// list of files, and a case is `[pattern, matches, options, files,
+// tapOptions]`. `matches` is not used, since the generator asks the library
+// itself.
 export async function harvestMinimatch(dir) {
   const file = join(dir, "test", "patterns.js");
   const { default: patterns } = await import(pathToFileURL(file).href);

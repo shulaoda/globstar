@@ -1,13 +1,12 @@
-// The cases a Rust library's own tests assert, read from the test source:
-// `matches!`/`nmatches!`/`syntaxerr!` in globset's glob.rs,
-// `assert!(glob_match(..))` in fast-glob's test.rs, rstest rows in wax's
-// lib.rs.
+// Harvests the cases of the Rust libraries' own tests, read from their
+// source: the `matches!`, `nmatches!` and `syntaxerr!` calls of globset, the
+// `assert!(glob_match(…))` calls of fast-glob, and the rstest rows of wax.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-// A Rust string literal at `src[i]` (`"…"`, `r"…"`, `r#"…"#`): its value
-// and the index after it, or null.
+// Reads the Rust string literal at `src[i]` (`"…"`, `r"…"`, `r#"…"#`).
+// Returns its value and the index after it, or null when there is none.
 function literalAt(src, i) {
   let hashes = 0;
   let j = i;
@@ -62,8 +61,8 @@ function enclosingFn(src, i) {
 
 const lineOf = (src, i) => src.slice(0, i).split("\n").length;
 
-// The test source with each line comment emptied, so a commented-out
-// assertion is no case; the line numbers stay.
+// The source with every comment line emptied, so that an assertion in a
+// comment is not a case. The line numbers stay the same.
 const testSource = (dir, file) =>
   readFileSync(join(dir, file), "utf8").replace(/^[ \t]*\/\/.*$/gm, "");
 
@@ -71,9 +70,9 @@ function makeCase(pattern, path, options, at, group) {
   return { pattern, path, options, at, group };
 }
 
-// `matches!(name, pat, path[, OPTS])`, `nmatches!(…)` and
-// `syntaxerr!(name, pat, kind)`; OPTS is one of the test module's option
-// constants, kept by name for the generator to map or drop.
+// `matches!(name, pat, path[, OPTS])`, `nmatches!` with the same arguments,
+// and `syntaxerr!(name, pat, kind)`. OPTS is a constant of the test module.
+// It is kept by name, and the generator knows what it means.
 export function harvestGlobset(dir) {
   const file = "src/glob.rs";
   const src = testSource(dir, file);
@@ -99,7 +98,8 @@ export function harvestGlobset(dir) {
   return { cases, skipped: {}, failures: 0 };
 }
 
-// `assert!(glob_match(pat, path))` and its negation, grouped by test fn.
+// `assert!(glob_match(pat, path))` and `assert!(!glob_match(pat, path))`,
+// grouped by test.
 export function harvestFastGlob(dir) {
   const file = "tests/test.rs";
   const src = testSource(dir, file);
@@ -123,13 +123,15 @@ export function harvestFastGlob(dir) {
   return { cases, skipped: {}, failures: 0 };
 }
 
-// A `#[rstest]` block lists `#[case(…)]` rows, then a fn whose body says
-// what they are: `assert_match_program_with(harness::assert_new_glob_is_ok("pat"),
-// path, f)` matches one pattern against each row's path, or with
-// `expression` in place of the literal each row is a (pattern, path) pair;
-// `assert_new_glob_is_err(expression)` rows are rejected patterns;
-// `assert_new_glob_is_ok(expression)` alone only says the pattern
-// compiles and is counted, not harvested.
+// A `#[rstest]` block is a list of `#[case(…)]` rows and a function whose
+// body tells what a row is:
+//
+// - `assert_match_program_with(harness::assert_new_glob_is_ok("pat"), …)`:
+//   a path for that pattern, or a pattern and a path when `expression`
+//   stands in place of the literal.
+// - `assert_new_glob_is_err(expression)`: a pattern that wax refuses.
+// - `assert_new_glob_is_ok(expression)` alone: a pattern that compiles, with
+//   no path. These rows are counted and not harvested.
 export function harvestWax(dir) {
   const file = "src/lib.rs";
   const src = testSource(dir, file);

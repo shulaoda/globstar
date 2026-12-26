@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Regenerates `fixtures/ecosystem/`: the cases other glob libraries assert
-// in their own test suites, answered by globstar and by every library the
-// benchmarks compare against, at the versions the workspace pins. Per
-// suite: `<side>/<lib>.txt` (rows where globstar and the library agree),
-// `<side>/<lib>-diff.txt` (rows where they differ, grouped by reason, the
-// library's answer in a comment), and the README with the counts and the
-// cross-library matrix. The suites are fetched once into
-// `node_modules/.cache/ecosystem/`; the Rust libraries answer through
-// `tools/ecosystem`.
+// Writes `fixtures/ecosystem/`: the cases of other glob libraries' own test
+// suites, answered by globstar and by every library the benchmarks compare
+// it with, at the versions the workspace pins. Each suite gives two files:
+// `<side>/<lib>.txt` holds the rows where globstar and the library agree,
+// and `<side>/<lib>-diff.txt` the rows where they differ, grouped by reason,
+// with the library's answer in a comment. The README holds the counts and
+// the table across libraries.
+//
+// The suites are downloaded once into `node_modules/.cache/ecosystem/`. The
+// Rust libraries answer through `tools/ecosystem`.
 //
 //   node scripts/ecosystem/generate.mjs
 
@@ -27,10 +28,9 @@ const OUT = join(ROOT, "fixtures/ecosystem");
 const CACHE = join(ROOT, "node_modules/.cache/ecosystem");
 const require = createRequire(join(ROOT, "packages/bench/package.json"));
 
-// Which options each library can be asked about: the cross-library table
-// leaves out a row that needs one a library lacks, unless the option
-// cannot change the answer (`dot` only matters when a name starts with
-// `.`).
+// The options each library has. The table across libraries leaves out a row
+// that needs an option the library lacks, unless the option cannot change
+// the answer: `dot` only matters when a name starts with `.`.
 const LIBS = [
   { id: "globstar", dot: true, ci: true },
   { id: "picomatch", dot: true, ci: true },
@@ -42,9 +42,9 @@ const LIBS = [
 ];
 const PROBE_ORDER = ["globset", "fast-glob", "wax"];
 
-// Every library runs in the configuration closest to this dialect. A
-// suite's test that sets one of these options to this value is imported;
-// one that sets it to the other value tests the other behavior and is not.
+// Every library runs in the configuration closest to this dialect. A test
+// that sets one of these options to another value tests other behavior, and
+// is not imported.
 const CONFIG = {
   picomatch: {
     options: { strictSlashes: true },
@@ -136,11 +136,13 @@ const HARVEST = {
   wax: () => harvestWax(dirs.wax),
 };
 
-// Options the JS suites pass that cannot change an `isMatch` answer, and
-// options globstar lacks that are off unless set (on POSIX, for `windows`).
+// Options in the JS suites that leave the answer as it is: the first set
+// whatever their value, the second when they are `false`, their default on
+// POSIX.
 const JS_IGNORED = new Set(["nonull", "null"]);
 const OFF_BY_DEFAULT = new Set(["windows", "bash", "unescape", "noglobstar"]);
-// globset's option constants: what each means for the row.
+// The option constants of globset's tests, and what each changes in a row.
+// Every row runs with the first three on (`CONFIG`).
 const GLOBSET_OPTS = { SLASHLIT: {}, BSESC: {}, EALTRE: {}, CASEI: { ci: true } };
 // A pattern or path past this length is a stress test, not a case.
 const MAX_ROW_BYTES = 512;
@@ -148,7 +150,7 @@ const INLINE_FLAG = /\(\?-?[a-z]+\)/;
 const EXTGLOB = /[@!+?*]\(/;
 const POSIX_CLASS = /\[(\[:|[^\]]*\[:[a-z]+:\])/;
 
-// A harvested case as a row, or dropped with a reason.
+// Turns a harvested case into a row, or drops it with a reason.
 function normalize(source, c) {
   const drop = (why) => ({ drop: why });
   if (c.pattern.length > MAX_ROW_BYTES || c.path.length > MAX_ROW_BYTES)
@@ -161,7 +163,7 @@ function normalize(source, c) {
   let dot = true;
   let ci = false;
   if (source.side === "js") {
-    // The three libraries' default.
+    // The default of all three libraries.
     dot = false;
     const options =
       c.options && typeof c.options === "object" && !Array.isArray(c.options) ? c.options : {};
@@ -235,7 +237,7 @@ const JS_ANSWER = {
     ),
 };
 
-// The probe's wire escapes, and a corpus field (a tab is `⇥`, a newline `⏎`).
+// `wire` escapes a field for the probe, and `esc` one for a corpus file.
 const wire = (s) => s.replaceAll("\\", "\\\\").replaceAll("\t", "\\t").replaceAll("\n", "\\n");
 const esc = (s) => s.replaceAll("\t", "⇥").replaceAll("\n", "⏎");
 
@@ -331,7 +333,8 @@ const flagsOf = (row) => {
 const tsv = (row) =>
   `${esc(row.pattern)}\t${esc(row.path)}\t${row.answers.globstar}${flagsOf(row)}`;
 
-// The upstream test's name as a section id, cut at a word past 60 chars.
+// The name of a test as a section id of at most 60 characters, cut between
+// words where it can be.
 function groupId(title) {
   const id = title
     .replace(/[^A-Za-z0-9]+/g, "_")
@@ -417,7 +420,7 @@ for (const suite of suites) {
     const list = diffByReason.get(id);
     diff += `\n## ${source.id}.diff.${id}\n# ${reason.title} (${list.length} row${list.length === 1 ? "" : "s"})\n`;
     for (const line of wrap(reason.text, 76)) diff += `# ${line}\n`;
-    // globstar's refusal does not depend on the path: one row per pattern.
+    // globstar refuses a pattern whatever the path, so one row is enough.
     const shown =
       reason.kind === "we-reject" ? collapse(list) : list.map((row) => ({ row, more: 0 }));
     if (reason.kind === "they-reject")
@@ -440,7 +443,7 @@ function cmp(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-// One entry per (pattern, flags), with how many other paths it stood for.
+// One entry per pattern and flags, with the number of its other paths.
 function collapse(rows) {
   const out = new Map();
   for (const row of rows) {

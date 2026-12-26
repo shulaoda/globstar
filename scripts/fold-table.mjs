@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-// Regenerates the tables that `case_insensitive` reads (GLOB_SPEC §13):
-// `crates/globstar/src/fold_table.rs` and `packages/globstar/src/fold-table.js`.
-// The source is the simple case folding of the regex-syntax crate that
-// Cargo.lock pins. Each character past ASCII that has other cases past
-// ASCII goes to the next of them in code point order, the last back to the
-// first. Characters in a row that go the same way share one entry, and so
-// do pairs in a row whose two characters go to each other.
+// Writes the tables that `case_insensitive` reads (GLOB_SPEC §13):
+// `crates/globstar/src/fold_table.rs` and
+// `packages/globstar/src/fold-table.js`. The source is the simple case
+// folding table of the regex-syntax crate that Cargo.lock pins.
+//
+// Each character past ASCII that has other cases past ASCII points to the
+// next of them in code point order, and the last one back to the first.
+// Characters in a row that are the same distance from their next case share
+// one entry. So do pairs in a row, such as `Ā` `ā`, whose two characters
+// point to each other.
 //
 //   node scripts/fold-table.mjs
 

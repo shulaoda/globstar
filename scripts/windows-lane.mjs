@@ -1,9 +1,11 @@
-// A local Windows lane: the Rust tests cross-built for
-// x86_64-pc-windows-gnu and the JS suites on a Windows node.exe, both
-// under wine in Docker. The first run builds the container
-// `globstar-wine` (several minutes, about 2 GB); `docker rm -f
-// globstar-wine` starts over, and WINE_CONTAINER names another prepared
-// container. Not covered: real NTFS, and symlinks, which wine cannot make.
+// Runs the Windows checks on this machine, in Docker: clippy and the Rust
+// tests, cross-built for x86_64-pc-windows-gnu, and the JS suites on a
+// Windows node.exe. The tests run under wine. Not covered: a real NTFS disk,
+// and symlinks, which wine cannot make.
+//
+// The first run builds the container `globstar-wine` (several minutes, about
+// 2 GB). `docker rm -f globstar-wine` starts over, and WINE_CONTAINER names
+// another container that is already set up.
 //
 //   node scripts/windows-lane.mjs           # both runtimes
 //   node scripts/windows-lane.mjs --rust    # the Rust crates only
@@ -25,11 +27,12 @@ for (const arg of args) {
 const want = (flag) => args.length === 0 || args.includes(flag);
 const container = process.env.WINE_CONTAINER ?? "globstar-wine";
 const NODE = "v24.15.0";
-// One by one: `node --test` reads its children through pipes, which
-// node.exe under wine cannot write to.
+// One by one: `node --test` reads its children through pipes, and node.exe
+// cannot write to a pipe under wine.
 const JS_SUITES = globSync("packages/*/tests/*.mjs", { cwd: root }).sort();
 
-// Runs `script` in the container from the repo root; the exit status.
+// Runs `script` in the container, from the repo root, and returns its exit
+// status.
 function inContainer(script) {
   const env = "export WINEDEBUG=-all CARGO_TARGET_DIR=/opt/target-win";
   const r = spawnSync(
@@ -80,7 +83,7 @@ function ensureContainer() {
 ensureContainer();
 let failed = 0;
 if (want("--rust")) {
-  // Code under `cfg(windows)` is only compiled here.
+  // Clippy on another platform skips the code under `cfg(windows)`.
   console.log("[lane] Rust: cargo clippy --target x86_64-pc-windows-gnu");
   if (
     inContainer(
@@ -99,8 +102,7 @@ if (want("--rust")) {
 if (want("--js")) {
   for (const suite of JS_SUITES) {
     console.log(`[lane] JS: ${suite} (node.exe under wine)`);
-    // node.exe under wine cannot write to a pipe: its streams go to files,
-    // printed after.
+    // The output goes to files, since it cannot go to a pipe.
     const status = inContainer(
       `wine /opt/node-win/node.exe ${suite} > /tmp/lane.out 2> /tmp/lane.err; s=$?; ` +
         `tr -d '\\r' < /tmp/lane.out; grep -v XDG_RUNTIME_DIR /tmp/lane.err | tr -d '\\r'; exit $s`,

@@ -1,9 +1,8 @@
-// A reference matcher written from GLOB_SPEC.md (posix Seps = {/}):
-// parse (§4, §5, §8, §10), expand braces as token lists (§10.1), judge
-// each `**` on its expansion (§9.1), and build one RegExp per expansion
-// over the path's characters, a lone surrogate read as U+FFFD (§2.1, §7,
-// §9, §12, §13). Error offsets count bytes of UTF-8 (§6). A directory
-// matches as §15.2 and §15.3 have it.
+// A matcher written from GLOB_SPEC alone, which `fuzz.mjs` compares the twins
+// with. It parses the pattern (§4, §5, §8, §10), expands its braces (§10.1)
+// and turns each expansion into a RegExp over the characters of the path
+// (§7, §9, §12, §13). Only `/` is a separator, a lone surrogate reads as
+// U+FFFD (§2.1), and error offsets count bytes of UTF-8 (§6.3).
 class RefError extends Error {
   constructor(kind, at) {
     super(kind);
@@ -25,7 +24,7 @@ function parse(pattern) {
   while (b[pos] === 0x21) pos++;
   const negated = pos % 2 === 1;
   if (pos === b.length) throw new RefError("Empty");
-  // The character at `pos`, as its code point.
+  // Reads the character at `pos` and returns its code point.
   const char = () => {
     const c = b[pos];
     const n = c < 0x80 ? 1 : c < 0xe0 ? 2 : c < 0xf0 ? 3 : 4;
@@ -94,7 +93,8 @@ function parse(pattern) {
       } else ranges.push([lo, lo]);
     }
   };
-  // A brace is a list of branches; one with no comma is the literal `{`, its content, `}` (§10.4).
+  // A brace with no comma is a literal `{`, its content and a literal `}`
+  // (§10.4).
   const brace = (depth) => {
     const start = pos++;
     if (depth > 32) throw new RefError("BraceNestingTooDeep");
@@ -112,7 +112,7 @@ function parse(pattern) {
   return { negated, body };
 }
 
-// Every expansion as a flat token list; null past 512 expansions.
+// Every expansion as a flat token list, or null when there are more than 512.
 function expand(tokens) {
   let acc = [[]];
   for (const tok of tokens) {
@@ -136,17 +136,17 @@ function expand(tokens) {
 
 const isLetter = (c) => (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a);
 const hex = (c) => `\\u{${c.toString(16)}}`;
-// Under `ci`, a character past ASCII matches the characters past ASCII
-// that Unicode simple case folding maps to the same one, which is what an
-// `(?i:…)` group compares with the `u` flag (§13). Two of them fold to
-// ASCII letters, the Kelvin sign to `k` and `ſ` to `s`, and §13 keeps
-// those apart: they match only themselves, and no other folds to ASCII.
-// (No lookahead marks a character past ASCII: V8 14.6 answers some
-// regexes with one and a few `(?i:…)` groups wrongly.)
+// Under `ci`, characters past ASCII match when Unicode's simple case folding
+// maps them to the same one (§13), and an `(?i:…)` group with the `u` flag
+// compares just that. Only two characters past ASCII fold to an ASCII
+// letter, the Kelvin sign to `k` and `ſ` to `s`. §13 keeps them apart from
+// it, so they match only themselves and stay out of the group.
+// Do not mark the characters past ASCII with a lookahead instead: V8 14.6
+// answers some regexes wrongly that hold one and a few `(?i:…)` groups.
 const FOLDS_TO_ASCII = [0x17f, 0x212a];
 const pastAscii = (re, ci) => (ci ? `(?i:${re})` : re);
-// A class as a RegExp: its ASCII members one by one (letters in both cases
-// under `ci`), its ranges past ASCII, and never a `/` (§8.2).
+// A class as a RegExp: its ASCII members one by one, letters in both cases
+// under `ci`, then its ranges past ASCII. It never holds a `/` (§8.2).
 function charSet(tok, ci) {
   const has = (c) => tok.ranges.some(([lo, hi]) => lo <= c && c <= hi);
   let s = "";
@@ -172,21 +172,24 @@ function charSet(tok, ci) {
 }
 
 function regexOf(exp, dot, ci) {
-  // §9.1: a run of exactly two stars owns a segment when a `/` or an end is on each side.
   let re = "";
   let segStart = true;
   for (let i = 0; i < exp.length; i++) {
     const tok = exp[i];
     const before = i === 0 || exp[i - 1].t === SEP;
     const after = i + 1 === exp.length || exp[i + 1].t === SEP;
+    // §12: without `dot`, no wildcard takes a `.` at the start of a segment.
     const protect = !dot && segStart ? "(?!\\.)" : "";
+    // §9: `**` with a `/` or an end on each side. At the end of the pattern
+    // it takes everything left, and before a `/` any number of segments,
+    // each with its `/`.
     if (tok.t === STAR && tok.n === 2 && before && after) {
       const seg = dot ? "[^/]*" : "(?:(?!\\.)[^/]*)";
-      if (i + 1 === exp.length) re += `(?:${seg}(?:/${seg})*)`; // L(**) = Σ*
+      if (i + 1 === exp.length) re += `(?:${seg}(?:/${seg})*)`;
       else {
         re += `(?:${seg}/)*`;
         i++;
-      } // L(**/) = ε or ends in /
+      }
       segStart = true;
       continue;
     }
@@ -202,7 +205,6 @@ function regexOf(exp, dot, ci) {
       re += protect + "[^/]";
       segStart = false;
     } else if (tok.t === STAR) {
-      // A star at a protected segment start cannot begin with a dot (§12).
       re += protect + "[^/]*";
       segStart = false;
     } else if (tok.t === CLASS) {
@@ -226,11 +228,11 @@ export function compileRef(pattern, { dot = true, caseInsensitive = false } = {}
   return (path) => re.test(path.toWellFormed()) !== negated;
 }
 
-// Whether a directory matches (§15.2): its path does, or `d/` does with
-// its last, empty name left by a written `/` or a globstar. An expansion
-// whose last segment is stars alone, not a globstar, takes no empty name
-// there, so that segment is read as `?*`. Trailing `/`s are dropped,
-// and a path of them alone keeps one (§15.3).
+// Whether a directory `d` matches (§15.2): the path `d` matches, or `d/`
+// does and the empty name at its end is taken by a written `/` or a
+// globstar. Other stars may not take that name, so a last segment of such
+// stars alone is read as `?*`. Trailing `/`s of the path are dropped, and a
+// path of `/`s alone keeps one (§15.3).
 export function compileRefDir(pattern, { dot = true, caseInsensitive = false } = {}) {
   const { negated, body } = parse(pattern);
   const exps = expand(body);

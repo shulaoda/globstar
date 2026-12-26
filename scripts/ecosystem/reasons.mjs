@@ -1,11 +1,10 @@
-// Why a row's answer differs from the library whose suite it came from: a
-// reason id, a title and a short explanation, by the first rule that fits.
-// The ids name the groups in the `-diff.txt` files and the README's
-// breakdown, so they stay stable across regenerations.
+// Why globstar and the library a row came from answer differently: an id, a
+// title and a short explanation, from the first rule that fits. The ids name
+// the groups in the `-diff.txt` files, so keep them as they are.
 
 const SPEC = "GLOB_SPEC";
 
-// A pattern globstar refuses, by `GlobError` kind.
+// The patterns globstar refuses, by `GlobError` kind.
 const REJECTS = {
   UnterminatedClass: {
     title: "A `[` that never closes",
@@ -56,7 +55,7 @@ const THEY_REJECT = {
     "globstar's answer on the path shown (`-` when the upstream test gave none).",
 };
 
-// Two answers that disagree, in the order the rules are tried.
+// Both sides answer and the answers differ. The rules are tried in this order.
 const DISAGREE = [
   {
     id: "quoted-text",
@@ -235,8 +234,8 @@ const DISAGREE = [
   },
 ];
 
-// `ours` is a token (`match`, `no-match`, `err:Kind`); `theirs` a token or
-// `{ err }`.
+// `ours` is `match`, `no-match` or `err:<kind>`, and `theirs` is `match`,
+// `no-match` or `{ err }`.
 export function reasonFor(row, ours, theirs) {
   if (ours.startsWith("err:")) {
     const kind = ours.slice(4);

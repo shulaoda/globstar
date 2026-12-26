@@ -1,49 +1,30 @@
 #!/usr/bin/env node
-// JS↔Rust differential fuzzer: random (pattern, path, flags) cases run
-// through the JS matcher and, over one stdin stream, through the Rust
-// `difftest` harness (the `fuzz` profile: release speed with
-// `debug_assert!` and overflow checks on); every token must agree. A
-// divergence reproduces from its seed. About 5% of the cases are long.
-// Half the single-pattern paths are an instance of the pattern, each `?`
-// filled with one character, at times with one character added or dropped.
-// One single pattern in five is a line of segments, `**` often among names
-// that repeat, which is where a chain runs between two `**` and where a
-// `**` beside a brace may take no segment.
-// Three properties hold besides, checked on the JS side (Rust agrees with
-// it token for token): a union answers what its members do together,
-// every path a pattern matches lies under one of its static prefixes,
-// which come in byte order and none under another, and a directory's
-// verdict holds for the directory and the paths below it. So do the
-// spec's cheaper rules, on every case but a prefix one (`ruleFailure`),
-// among them that `escape` turns each path into a pattern matching that
-// path alone, and that a pattern's `splitPrefix` parts give it back.
-// A single pattern answers as `reference.mjs`, a matcher written from the
-// spec alone, off Windows, on a path and on whether a directory matches: a
-// bug in both twins passes every check but this.
-// Half the union and prefix cases are variants of one member, and their
-// paths instances of a member with one segment swapped, which is where
-// factoring merges. One union case in ten is an ignore list of 20 to 400
-// members, which is where the chain index picks. One case in fifty is from
-// the stress lane, past the caps and budgets: a brace that crosses `/`
-// repeated until the pieces glue, a tail behind `**/` too long to check
-// below a directory or to fit one NFA word, and lists where one key holds
-// more than 64 members.
+// Matcher fuzzer: random patterns and paths go through the JS matcher and
+// the Rust one (`tools/difftest`, optimized but with debug assertions and
+// overflow checks), and both must give the same answer.
 //
-//   node scripts/fuzz.mjs                         # 50k mixed cases, seed 1
+// Three more checks run on the JS side: what must hold for any pattern
+// (`propertyFailure`), rules of GLOB_SPEC that are cheap to check
+// (`ruleFailure`), and the answers of a matcher written from the spec alone
+// (`referenceFailure`).
+//
+//   node scripts/fuzz.mjs                       # 50,000 mixed cases, seed 1
 //   node scripts/fuzz.mjs --seed 99 --count 200000
-//   node scripts/fuzz.mjs --mode m                # is_match (negation included)
-//   node scripts/fuzz.mjs --mode n                # is_match on the NFA (no chains)
-//   node scripts/fuzz.mjs --mode d                # match_dir (negation included)
-//   node scripts/fuzz.mjs --mode u                # union is_match
-//   node scripts/fuzz.mjs --mode un               # union is_match on the NFA
-//   node scripts/fuzz.mjs --mode ud               # union match_dir
-//   node scripts/fuzz.mjs --mode s                # static_prefixes
-//   node scripts/fuzz.mjs --mode big              # ignore lists only (u, un, ud)
-//   node scripts/fuzz.mjs --mode x                # the stress lane alone
-//   node scripts/fuzz.mjs --seeds 1-20 --count 100000  # a seed sweep, as each night runs
-//   node scripts/fuzz.mjs --mode m --seed 7 --case 42   # one case again, as a failure names it
+//   node scripts/fuzz.mjs --seeds 1-20          # one run per seed
+//   node scripts/fuzz.mjs --mode m              # one kind of case, see below
+//   node scripts/fuzz.mjs --mode m --seed 7 --case 42   # one case again
 //
-// A failure names its seed and case; the first one is also shrunk.
+// A failure prints its seed and case, and the first one is made small.
+//
+// The kinds of `--mode`:
+//
+//   m, n    is_match, and the same on the NFA alone
+//   d       match_dir
+//   u, un   is_match of a union, and the same on the NFA alone
+//   ud      match_dir of a union
+//   s       static_prefixes
+//   big     u, un and ud on ignore lists
+//   x       the stress lane
 
 import { spawnSync } from "node:child_process";
 import { dirname } from "node:path";
@@ -100,9 +81,9 @@ function rng(seed) {
   };
 }
 
-// Valid UTF-8 (patterns cross Rust's `&str` API), biased toward what
-// drifts: classes, braces, every `**` position, escapes, stray closers,
-// non-ASCII.
+// Mostly what the twins could read differently: classes, braces, `**` in
+// every position, escapes, stray closers, characters past ASCII. All of it is
+// valid UTF-8, since a Rust pattern is a `&str`.
 const PAT_TOKENS = [
   "a",
   "b",
@@ -193,9 +174,9 @@ const PAT_TOKENS = [
   "foo",
   "node_modules",
 ];
-// JS strings: the `\xHH` tokens are Latin-1 characters, and a lone
-// surrogate goes to Rust as U+FFFD, which is how the JS package reads it
-// (GLOB_SPEC §2.1), so a divergence finds a JS that reads it otherwise.
+// In these JS strings `\xHH` is a character, not a byte. A lone surrogate
+// goes to Rust as U+FFFD, which is how the JS package must read it
+// (GLOB_SPEC §2.1).
 const PATH_TOKENS = [
   "a",
   "b",
@@ -246,7 +227,7 @@ const PATH_TOKENS = [
   ".txt",
 ];
 
-// The wire codec of tools/difftest/src/main.rs.
+// The escapes that `tools/difftest` reads.
 const ENC = new TextEncoder();
 function escapeBytes(bytes) {
   let out = "";
@@ -260,7 +241,7 @@ function escapeBytes(bytes) {
 const patternWire = (s) => escapeBytes(ENC.encode(s));
 const pathWire = patternWire;
 
-// The corpus token of each `DirMatch` kind.
+// What `tools/difftest` prints for each `DirMatch` kind.
 const DIR_TOKEN = {
   Match: "match",
   Pruned: "pruned",
@@ -270,17 +251,16 @@ const DIR_TOKEN = {
   DescendAllAndMatch: "descend-all-match",
 };
 
-// Paths of one or more non-empty segments (GLOB_SPEC §15.2): a covered
-// directory matches each of them below it.
+// When `matchDir` says that everything below a directory matches, each of
+// these must match there (GLOB_SPEC §15.5).
 const TAILS = ["q", "Q", ".h", ".", "..", "x.ts", "é", "É", "a/b", ".git/x/y", "a/../b"];
 
-// On Windows `\` is a separator in a path too (GLOB_SPEC §2.2), and CI
-// fuzzes there as well.
+// On Windows `\` is a separator in a path too (GLOB_SPEC §2.2).
 const WINDOWS = process.platform === "win32";
 const isSep = (b) => b === 0x2f || (WINDOWS && b === 0x5c);
 const DOT_LED = WINDOWS ? /(^|[/\\])\./ : /(^|\/)\./;
-// A path below a directory continues it with non-empty segments, so a tail
-// with an empty one, as in `src//x`, names no entry (GLOB_SPEC §15.2).
+// A path below a directory goes on with non-empty segments, so `src//x` does
+// not count as one below `src` (GLOB_SPEC §15.2).
 const EMPTY_SEG = WINDOWS ? /(^|[/\\])([/\\]|$)/ : /(^|\/)(\/|$)/;
 // A directory's path without its trailing separators (GLOB_SPEC §15.3).
 const trimDir = (p) => p.replace(WINDOWS ? /(?<=[^])[/\\]+$/ : /(?<=[^])\/+$/, "");
@@ -309,10 +289,14 @@ function jsResult(c) {
   }
 }
 
-// A matched path lies under a static prefix (theory 03, Proposition 2);
-// a union's answer is its members' together; a directory matches as its
-// members say and whenever its path does, is pruned only above no match
-// and covered only above matches (GLOB_SPEC §15.2, §15.5, §16.2).
+// What must hold for any pattern, on the paths of the case:
+//
+// - A union matches when one of its members does (GLOB_SPEC §16).
+// - Static prefixes come in byte order and none lies under another. Every
+//   path that matches lies under one of them (§17).
+// - A directory matches when its path does. `matchDir` rules out what is
+//   below only when none of it matches, and says that all of it matches only
+//   when it does (§15).
 function propertyFailure(c) {
   if (c.sample === undefined && !UNION.has(c.cmd)) return null;
   const opts = { dot: c.dot, caseInsensitive: c.ci };
@@ -347,7 +331,7 @@ function propertyFailure(c) {
     const dir = trimDir(c.input);
     const v = union.matchDir(c.input);
     const said = `matchDir ${DIR_TOKEN[v.kind]} on ${JSON.stringify(c.input)}`;
-    // A directory matches `P` when its path does, and `!P` only then.
+    // When its path matches `P`, a directory matches `P` and not `!P`.
     const negated = c.patterns === undefined && /^(!!)*!(?!!)/.test(c.pat);
     if (hit(dir) !== negated && v.matches() === negated) {
       return `${said}, whose path ${negated ? "does not match" : "matches"}`;
@@ -368,8 +352,9 @@ function propertyFailure(c) {
   return null;
 }
 
-// Each letter to its other case when that is one character on the same
-// side of ASCII (GLOB_SPEC §13): `ß` does not become `SS`, nor `K` `k`.
+// Swaps the case of each letter whose other case is one character, and on
+// the same side of ASCII (GLOB_SPEC §13). `ß` does not become `SS`, and the
+// Kelvin sign does not become `k`.
 const flip = (p) =>
   p.replace(/\p{L}/gu, (ch) => {
     const to = ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase();
@@ -377,14 +362,19 @@ const flip = (p) =>
     return same && new RegExp(`^${to}$`, "iu").test(ch) ? to : ch;
   });
 
-// On the engine the case names: `escape(p)` matches `p` alone (GLOB_SPEC
-// §18); `!P` answers the opposite of `P` (§11.1); `dot` changes nothing
-// on a path with no name led by `.` (§12), and under `case_insensitive` a
-// letter's case changes nothing (§13); the root is never pruned, a child
-// of a pruned directory neither matches nor is covered, and a child of a
-// covered one matches (§15.2); `splitPrefix` gives a head and a body that
-// answer as the pattern does (§19). The brace and tail stress cases skip
-// them: there they cost much and catch nothing the other checks miss.
+// Rules of GLOB_SPEC that are cheap to check:
+//
+// - `!P` answers the opposite of `P` (§11.1).
+// - `dot` changes nothing on a path without a name that starts with `.`
+//   (§12).
+// - Under `case_insensitive` the case of a letter changes nothing (§13).
+// - Something may always match below the root. What `matchDir` says about
+//   everything below a directory also holds for the directories in it (§15).
+// - `escape(p)` matches `p` alone (§18).
+// - The parts that `splitPrefix` gives answer as the pattern does (§19).
+//
+// Prefix cases skip them. So do the stress cases with a long brace or tail,
+// where they are slow and find nothing that the other checks miss.
 function ruleFailure(c) {
   if (c.cmd === "s" || c.stress) return null;
   const opts = { dot: c.dot, caseInsensitive: c.ci, __engine: NFA.has(c.cmd) ? "nfa" : undefined };
@@ -452,10 +442,10 @@ function ruleFailure(c) {
   return null;
 }
 
-// A single pattern answers as the reference written from GLOB_SPEC does,
-// error and place included: the one check a bug in both twins cannot pass.
-// The reference knows `/` alone as a separator and no budget, and gives up
-// past 512 expansions.
+// A single pattern must answer as `reference.mjs` does, with the same error
+// at the same place. Only this check can find a bug that both twins share.
+// The reference takes only `/` as a separator, so it does not run on
+// Windows, and it gives up past 512 expansions.
 function referenceFailure(c) {
   if (c.cmd === "d" && !WINDOWS) return referenceDirFailure(c);
   if (c.cmd !== "m" || WINDOWS) return null;
@@ -487,8 +477,8 @@ function referenceDirFailure(c) {
 
 const failure = (c) => propertyFailure(c) ?? ruleFailure(c) ?? referenceFailure(c);
 
-// By characters, folded as GLOB_SPEC §13 folds them: ASCII with ASCII,
-// and past ASCII with past ASCII.
+// Whether `path` lies under one of `prefixes`. Under `ci`, characters match
+// as in GLOB_SPEC §13: ASCII with ASCII, and past ASCII with past ASCII.
 function underPrefix(prefixes, path, ci) {
   const p = [...path.toWellFormed()];
   const sep = (ch) => isSep(ch.charCodeAt(0));
@@ -521,8 +511,8 @@ function makeGen(seed) {
   const chance = (p) => rnd() < p;
   const randint = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
 
-  // A token is at times a brace of a few tokens, or of one; a pattern
-  // ends now and then in a broken tail, so that every parse error comes.
+  // A token is sometimes a brace of random branches, and a pattern sometimes
+  // ends in a broken tail, so that every parse error comes up.
   const branch = () => {
     let s = "";
     for (let i = randint(0, 3); i > 0; i--) s += pick(PAT_TOKENS);
@@ -561,14 +551,12 @@ function makeGen(seed) {
     return s;
   };
 
-  // One member made of segments, and variants of it that swap one or two
-  // of its literal segments for others of a few, or now and then a
-  // segment for any; a path is an instance of one variant, at times with
-  // one literal segment swapped.
+  // A union of variants of one pattern, each with one or two segments
+  // changed. Such members are factored together.
   const LITERALS = ["a", "b", "c", "src", ".git", "A"];
   const SEGMENTS = ["*", "*.ts", "?", "**", "a*", "[ab]", "[aé]", "{a,b}", "*x", "*a*"];
   const genSegment = () => (chance(0.6) ? pick(LITERALS) : pick(SEGMENTS));
-  // At times an empty segment, as in `a//b` or a trailing `/`.
+  // Sometimes adds an empty segment, as in `a//b` or a trailing `/`.
   const withEmpty = (segs) => {
     if (chance(0.3)) segs.splice(randint(1, segs.length), 0, "");
     return segs;
@@ -589,9 +577,9 @@ function makeGen(seed) {
     });
   };
   const genSegments = () => withEmpty(Array.from({ length: randint(1, 5) }, genSegment)).join("/");
-  // A line of up to eight segments: `**` often, names that repeat, and at
-  // times a brace that may be empty, with a `**` beside or inside it, or
-  // with everything below it.
+  // A pattern of up to eight segments: many `**`s among names that repeat, so
+  // that what stands between two `**`s has several places to match, and
+  // braces that may be empty, with a `**` beside or inside them.
   const lineSegment = () => {
     const r = rnd();
     if (r < 0.25) return "**";
@@ -602,6 +590,7 @@ function makeGen(seed) {
     return pick([`${b}**`, `**${b}`, `{${b}**,b}`, `{**${b},b}`, `${b}{,/**}`]);
   };
   const genLine = () => Array.from({ length: randint(2, 8) }, lineSegment).join("/");
+  // A path that a variant should often match.
   const instance = (segs) => {
     const out = [];
     for (const s of segs) {
@@ -620,10 +609,11 @@ function makeGen(seed) {
     return out.join("/");
   };
 
-  // An ignore list: members of the shapes real lists hold, over few names
-  // and extensions, so that many of them share a key of the chain index;
-  // `*/?/*` has no key at all, and `*a*` in any segment is searched for.
-  // One list in seven may hold a member no chain walks.
+  // An ignore list of 20 to 400 members, in the shapes real lists hold. The
+  // names and extensions are few, so that many members share a key of the
+  // chain index. `*/?/*` has no key, and the key of `*a*` is searched for.
+  // One list in seven may also hold an odd member, with more `**`s than a
+  // chain takes or with a brace on each side of a `*`.
   const NAMES = [
     "a",
     "b",
@@ -692,10 +682,9 @@ function makeGen(seed) {
       odd && chance(0.02) ? pick(ODD_MEMBERS)() : pick(MEMBERS)(),
     );
   };
-  // An instance of a pattern: each brace at one of its branches, inner ones
-  // first, then its wildcards filled, each `?` with one character, a class
-  // with one of its characters (a negated one with `.` or `q`). A lone
-  // surrogate is one character, U+FFFD.
+  // Fills a pattern in to a path that it should often match: takes one branch
+  // of each brace, inner braces first, then puts text in place of each
+  // wildcard. A lone surrogate counts as one character, U+FFFD.
   const fill = (pattern) => {
     let s = pattern;
     while (/\{[^{}]*\}/.test(s)) s = s.replace(/\{([^{}]*)\}/, (_, b) => pick(b.split(",")));
@@ -715,16 +704,16 @@ function makeGen(seed) {
       return chars[0] === "!" || chars[0] === "^" ? pick([".", "q"]) : (pick(chars) ?? "]");
     });
   };
-  // At times one character added or dropped, so that the path just misses.
+  // Sometimes adds or drops one character, so that the path just misses.
   const nearMiss = (path) => {
     if (path.length === 0 || !chance(0.3)) return path;
     const k = randint(0, path.length - 1);
     if (chance(0.5)) return path.slice(0, k) + path.slice(k + 1);
     return path.slice(0, k) + pick(["a", ".", "/", "A"]) + path.slice(k);
   };
-  // A path for a list or a line: an instance of one member or names at
-  // random, at times with one segment changed, added, dropped or made the
-  // last, or in upper case.
+  // A path for a list or a line: one member filled in, or random names.
+  // Sometimes one segment is changed, added or dropped, and sometimes the
+  // whole path is in upper case.
   const listPath = (patterns) => {
     const segs = chance(0.75)
       ? fill(pick(patterns)).split("/")
@@ -743,9 +732,9 @@ function makeGen(seed) {
     return chance(0.1) ? path.toUpperCase() : path;
   };
 
-  // A directory case gets paths filled in from its patterns, and half the
-  // time its directory is one of them cut at a `/`, so that some of those
-  // paths lie below it.
+  // A directory case gets four paths filled in from its patterns. Half the
+  // time its directory is one of them cut at a `/`, so that the path lies
+  // below it.
   const withSample = (c) => {
     const patterns = (c.patterns ?? [c.pat]).map(stripBang);
     c.sample = Array.from({ length: 4 }, () => fill(pick(patterns)));
@@ -766,6 +755,10 @@ function makeGen(seed) {
     "{a/,}",
     "{a/,b?/,*}",
   ];
+  // The stress lane: cases past the sizes where the engine changes its method.
+  // A brace that crosses `/` many times in a row, so that segments are cut
+  // into pieces. A long tail behind `**/`. A list where one key of the chain
+  // index holds more than 64 members.
   const stress = () => {
     const dot = chance(0.5);
     const ci = chance(0.5);
@@ -843,9 +836,9 @@ function makeGen(seed) {
       const near = nearMiss(fill(stripBang(pat)));
       return { cmd, dot, ci, pat, input: ci && chance(0.5) ? flip(near) : near };
     }
-    // One bad member fails the whole list, so in four lists of five a member
-    // is drawn again until it compiles alone. One list in twenty gets a
-    // negated member, which fails it too (GLOB_SPEC §16.1).
+    // One bad member fails the whole list, so in four lists of five each
+    // member is drawn until it compiles. One list in twenty gets a negated
+    // member, which fails it too (GLOB_SPEC §16.1).
     const k = randint(2, 10);
     const valid = chance(0.8);
     const patterns = [];
@@ -866,8 +859,8 @@ function makeGen(seed) {
   };
 }
 
-// Built once and then run as itself: `cargo run` takes 75 ms to start,
-// and the shrinker runs Rust a thousand times.
+// Built once and run directly: the shrinker starts it many times, and
+// `cargo run` is slow to start.
 const DIFFTEST = (() => {
   const args = ["build", "--quiet", "--profile", "fuzz", "-p", "difftest", "--message-format=json"];
   const r = spawnSync("cargo", args, { encoding: "utf8", maxBuffer: 1 << 26, cwd: ROOT });
@@ -933,8 +926,8 @@ function runSeed(seed) {
   return { seed, n: jsResults.length, diff, failed, samples };
 }
 
-// Smaller cases: a run of members or samples, or of the characters of a
-// pattern, a member or the path, left out; longer runs first.
+// Smaller versions of a case. Each leaves out a run of its members, of its
+// samples, or of the characters of a pattern or the path, longer runs first.
 function* smaller(c) {
   function* cut(list, min) {
     for (let size = list.length >> 1 || 1; size >= 1; size >>= 1) {
@@ -953,9 +946,9 @@ function* smaller(c) {
     for (const s of cut([...c.input], 0)) yield { ...c, input: s.join("") };
 }
 
-// The first failure made small: it takes the first smaller case that still
-// fails, until none does or 30 s are up. Candidates go to Rust a hundred at
-// a time.
+// Makes a failure small: takes the first smaller case that still fails, and
+// goes on from there until none does or 30 s are up. The candidates go to
+// Rust a hundred at a time.
 function shrink(s) {
   const until = Date.now() + 30_000;
   const failing = (batch) => {
