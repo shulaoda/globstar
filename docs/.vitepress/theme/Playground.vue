@@ -428,8 +428,7 @@ async function copyLink() {
             >{{ compiled.problem.text.slice(0, compiled.problem.at)
             }}<mark>{{
               compiled.problem.text.slice(compiled.problem.at, compiled.problem.at + 1)
-            }}</mark
-            >{{ compiled.problem.text.slice(compiled.problem.at + 1) }}</code
+            }}</mark>{{ compiled.problem.text.slice(compiled.problem.at + 1) }}</code
           >
           <p>
             <template v-for="(part, i) in compiled.problem.message.split('`')" :key="i">
