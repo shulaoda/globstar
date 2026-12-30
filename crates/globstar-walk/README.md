@@ -19,8 +19,8 @@ for entry in Walk::from_patterns(patterns, ".").unwrap() {
 - A pattern that starts with `!` is an ignore entry.
 - A pattern that ends in `/` stands for every file below that folder:
   `dist/` is `dist/**`.
-- It follows symbolic links, and stops where a link leads back into a
-  folder it is already in.
+- It follows symbolic links. A link back to a folder above it is followed
+  once, so a loop ends.
 
 The spec and the test corpus shared by both packages are in the
 [repository](https://github.com/shulaoda/globstar).

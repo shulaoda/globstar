@@ -78,9 +78,9 @@ Patterns are relative to that folder, and they cannot leave it. These are `Inval
 
 - A pattern that starts with `/`, like `/src/*.ts`. Write `src/*.ts` instead.
 - A pattern that goes above the folder with `..`, like `../shared/*.ts`.
-- A `..` after a wildcard or a brace, like `*/../a.ts` or `{a/b,c/../d}`.
+- A `..` after a name that holds a special character, like `*/../a.ts` or `{a/b,c/../d}`. These are `*`, `?`, `[`, `]`, `{`, `}`, `,` and `\`.
 
-A `..` after a name with no wildcard, brace or comma is allowed, so `src/../*.ts` is read as `*.ts`. `./src/*.ts`, `src//*.ts` and `src/./*.ts` all mean `src/*.ts`.
+A `..` after any other name is allowed, so `src/../*.ts` is read as `*.ts`. `./src/*.ts`, `src//*.ts` and `src/./*.ts` all mean `src/*.ts`.
 
 To walk `/etc` or the folder above, pass it as `cwd`. A `cwd` that does not exist, or that is a file, is an error.
 

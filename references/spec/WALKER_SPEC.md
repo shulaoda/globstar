@@ -98,7 +98,7 @@ Two system calls give a type outside a listing. `lstat` gives the type of an ent
 1. The options are checked (§3.1).
 2. The patterns are preprocessed into two sets, the *positive set* and the *ignore set*. Each set is compiled into one matcher: `positive` and `ignore` (§4).
 3. `cwd` is resolved and validated (§2.2).
-4. The tree below `cwd` is traversed. Every entry of every directory read is judged by one rule (§6.1). A file is returned when `positive` matches its relative path and `ignore` does not (§3.2). A directory is read when something below it may be returned. The traversal starts at the directories the patterns name literally instead of at `cwd` (§7).
+4. The tree below `cwd` is traversed. Every entry of every directory read is judged by one rule (§6.1). A file is returned when `positive` matches its relative path and `ignore` does not (§3.2). A directory is read when something below it may be returned. Unless `caseInsensitive` is on, the traversal starts at the directories the patterns name literally instead of at `cwd` (§7).
 5. The files are returned as paths relative to `cwd`, or as absolute paths (§8).
 
 Steps 1 to 3 read no directory, and an error in them ends the walk (§9).

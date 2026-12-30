@@ -96,9 +96,8 @@ export interface Matcher {
   /**
    * Directory-level verdict for walker pruning (see {@link DirMatch}).
    * Trailing separators are ignored: `src`, `src/` and `src//` ask
-   * about the same directory, and `""` is the root. A negated pattern
-   * always lets the walk go on, and covers a directory where its body
-   * prunes it. Throws a `TypeError` on non-string input.
+   * about the same directory, and `""` is the root. Throws a
+   * `TypeError` on non-string input.
    */
   matchDir(input: string): DirMatch;
   /**
