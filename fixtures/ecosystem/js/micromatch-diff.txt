@@ -6,7 +6,7 @@
 # micromatch runs with `strictSlashes: true`: a trailing `/` is a boundary and `a/**` does not match `a` (GLOB_SPEC §9.3, §14.2).
 # Rows where globstar and micromatch differ, by reason; each row asserts globstar's answer and
 # the comment above it gives micromatch's. Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS].
-# 2471 rows: 2205 agree (5 as a refusal), 183 disagree, 83 globstar refuses, 0 micromatch refuses.
+# 2749 rows: 2475 agree (5 as a refusal), 191 disagree, 83 globstar refuses, 0 micromatch refuses.
 
 ## micromatch.diff.regex-quantifier
 # A `+` after a class, brace or group (77 rows)
@@ -364,7 +364,7 @@ aaa[/]bbb	aaa/bbb	err:UnterminatedClass	dot=false
 [\\/]+	\	err:UnterminatedClass	dot=false
 
 ## micromatch.diff.backslash
-# A backslash in the pattern (10 rows)
+# A backslash in the pattern (12 rows)
 # `\X` is the literal `X` for every `X` (GLOB_SPEC §4.2), inside classes too,
 # and a path is never unescaped. The library gives some escapes another
 # meaning (`\b`, `\w`), keeps the backslash, or unescapes the path.
@@ -388,6 +388,36 @@ a\b	ab	match	dot=false
 a\*b/*	a*b/	match	dot=false
 # micromatch: no-match  [test/minimatch.js:37]
 a\*?/*	a*b/	match	dot=false
+# micromatch: match  [test/options.js:190]
+\^	\^	no-match	dot=false
+# micromatch: match  [test/options.js:191]
+a\*	a\*	no-match	dot=false
+
+## micromatch.diff.dot-segment
+# A `.` or `..` segment (10 rows)
+# `.` and `..` are plain names in a path and in a pattern (GLOB_SPEC §3.1);
+# normalize paths first. The library strips a leading `./`, or never lets a
+# wildcard match `.` or `..`.
+# micromatch: match  [test/api.isMatch.js:117]
+./*	ab	no-match	dot=false
+# micromatch: match  [test/api.isMatch.js:119]
+./*/	ab/	no-match	dot=false
+# micromatch: no-match  [test/dotfiles.js:32]
+a/.*/b	a/./b	match	dot=false
+# micromatch: no-match  [test/dotfiles.js:32]
+a/.*/b	a/../b	match	dot=false
+# micromatch: no-match  [test/dotfiles.js:33]
+a/.*/b	a/./b	match
+# micromatch: no-match  [test/dotfiles.js:33]
+a/.*/b	a/../b	match
+# micromatch: no-match  [test/dotfiles.js:34]
+a/*/b	a/./b	match
+# micromatch: no-match  [test/dotfiles.js:34]
+a/*/b	a/../b	match
+# micromatch: no-match  [test/dotfiles.js:35]
+**/**/**	../c	match
+# micromatch: no-match  [test/dotfiles.js:258]
+**/../*	a/../	match	dot=false
 
 ## micromatch.diff.trailing-slash
 # A trailing `/` (9 rows)
@@ -428,20 +458,6 @@ a/**/**/**/*	a/	match	dot=false
 "*"*	*foo	no-match	dot=false
 # micromatch: match  [test/bash.js:47]
 "\.\./*/"	"\.\./*/"	no-match	dot=false
-
-## micromatch.diff.dot-segment
-# A `.` or `..` segment (4 rows)
-# `.` and `..` are plain names in a path and in a pattern (GLOB_SPEC §3.1);
-# normalize paths first. The library strips a leading `./`, or never lets a
-# wildcard match `.` or `..`.
-# micromatch: match  [test/api.isMatch.js:117]
-./*	ab	no-match	dot=false
-# micromatch: match  [test/api.isMatch.js:119]
-./*/	ab/	no-match	dot=false
-# micromatch: no-match  [test/minimatch.js:37]
-a/.*/b	a/./b	match	dot=false
-# micromatch: no-match  [test/minimatch.js:37]
-a/.*/b	a/../b	match	dot=false
 
 ## micromatch.diff.we-reject-TrailingBackslash
 # A pattern ending in `\` (3 rows)

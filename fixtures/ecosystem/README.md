@@ -70,8 +70,8 @@ tried it on.
 
 | Suite | Version | Files | Harvested | Rows | Agree | Disagree | globstar refuses | Library refuses |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [picomatch](https://github.com/micromatch/picomatch/tree/4.0.7/test) | 4.0.7 | [agree](js/picomatch.txt) · [diff](js/picomatch-diff.txt) | 11046 | 4396 | 4068 (92.5%) | 321 | 7 | 0 |
-| [micromatch](https://github.com/micromatch/micromatch/tree/4.0.8/test) | 4.0.8 | [agree](js/micromatch.txt) · [diff](js/micromatch-diff.txt) | 8250 | 2471 | 2205 (89.2%) | 183 | 83 | 0 |
+| [picomatch](https://github.com/micromatch/picomatch/tree/4.0.7/test) | 4.0.7 | [agree](js/picomatch.txt) · [diff](js/picomatch-diff.txt) | 11185 | 4513 | 4149 (91.9%) | 357 | 7 | 0 |
+| [micromatch](https://github.com/micromatch/micromatch/tree/4.0.8/test) | 4.0.8 | [agree](js/micromatch.txt) · [diff](js/micromatch-diff.txt) | 9701 | 2749 | 2475 (90%) | 191 | 83 | 0 |
 | [minimatch](https://github.com/isaacs/minimatch/tree/v11.0.27/test) | 11.0.27 | [agree](js/minimatch.txt) · [diff](js/minimatch-diff.txt) | 1647 | 1190 | 1026 (86.2%) | 21 | 143 | 0 |
 | [globset](https://github.com/BurntSushi/ripgrep/blob/master/crates/globset/src/glob.rs) | 0.4.22 | [agree](rust/globset.txt) · [diff](rust/globset-diff.txt) | 185 | 141 | 135 (95.7%) | 2 | 2 | 2 |
 | [fast-glob](https://github.com/oxc-project/fast-glob/blob/v1.1.2/tests/test.rs) | 1.1.2 | [agree](rust/fast-glob.txt) · [diff](rust/fast-glob-diff.txt) | 1376 | 1252 | 1232 (98.4%) | 4 | 16 | 0 |
@@ -83,8 +83,8 @@ tried it on.
 
 ## What was not imported
 
-- **picomatch**: syntax: extglob (2756), option: format (787), option: windows (524), option: ignore (504), option: bash (270), syntax: POSIX class (185), a list of patterns (66), option: posix (17), option: matchBase (14), option: nonegate (12), longer than 512 bytes (6), option: keepQuotes (6), option: flags (6), option: unescape (5), option: noglobstar (5), option: nobracket (3), option: regex (2), a pattern or path that is not a string (1), option: basename (1), option: noextglob (1), option: relaxSlashes (1); 1478 duplicate rows merged.
-- **micromatch**: syntax: extglob (2843), a list of patterns (1107), option: bash (264), syntax: POSIX class (190), option: format (169), option: posix (61), option: windows (10), option: nobrace (9), option: regex (5), a pattern or path that is not a string (3), longer than 512 bytes (3), option: toPosixSlashes (2); 1113 duplicate rows merged.
+- **picomatch**: syntax: extglob (2756), option: format (787), option: windows (524), option: ignore (504), option: bash (270), syntax: POSIX class (185), a list of patterns (66), option: posix (17), option: nobrace (15), option: matchBase (14), option: nonegate (12), longer than 512 bytes (6), option: keepQuotes (6), option: flags (6), option: unescape (5), option: noglobstar (5), option: expandRange (4), option: nobracket (3), option: regex (2), a pattern or path that is not a string (1), option: basename (1), option: noextglob (1), option: relaxSlashes (1); 1481 duplicate rows merged.
+- **micromatch**: syntax: extglob (2923), a list of patterns (1125), option: format (541), option: ignore (500), option: bash (264), syntax: POSIX class (190), option: posix (61), option: windows (25), option: matchBase (18), option: nobrace (15), option: nonegate (11), option: flags (6), option: regex (5), a pattern or path that is not a string (3), longer than 512 bytes (3), option: nodupes (3), option: toPosixSlashes (2), option: failglob (1), option: noextglob (1); 1255 duplicate rows merged.
 - **minimatch**: syntax: extglob (351), syntax: POSIX class (40), a pattern starting with `#`, which the corpus reads as a comment (16), option: noglobstar (13), option: nonegate (6), option: matchBase (4); 27 duplicate rows merged.
 - **globset**: syntax: POSIX class (37), option: NOBSESC (3); 4 duplicate rows merged.
 - **fast-glob**: nothing; 124 duplicate rows merged.
@@ -95,8 +95,8 @@ tried it on.
 The reasons, per suite, most frequent first; the `-diff.txt` files hold the
 rows and a paragraph on each reason.
 
-- **picomatch**: A `.` or `..` segment (228), A `+` after a class, brace or group (33), Regex syntax in the pattern (33), A trailing `/` (10), Quotes in the pattern (9), A `[` that never closes (7), A backslash in the pattern (5), A class matching its own text (3).
-- **micromatch**: A `+` after a class, brace or group (77), Regex syntax in the pattern (71), A reversed class range (36), A `{` that never closes (31), A `[` that never closes (12), A backslash in the pattern (10), A trailing `/` (9), Quotes in the pattern (5), A `.` or `..` segment (4), A pattern ending in `\` (3), A `{a..z}` range (3), A name starting with `.` (3), A class matching its own text (1), An escaped separator (1).
+- **picomatch**: A `.` or `..` segment (228), A `+` after a class, brace or group (65), Regex syntax in the pattern (33), A trailing `/` (10), Quotes in the pattern (9), A `[` that never closes (7), A backslash in the pattern (5), A `{a..z}` range (3), A class matching its own text (3), A name starting with `.` (1).
+- **micromatch**: A `+` after a class, brace or group (77), Regex syntax in the pattern (71), A reversed class range (36), A `{` that never closes (31), A `[` that never closes (12), A backslash in the pattern (12), A `.` or `..` segment (10), A trailing `/` (9), Quotes in the pattern (5), A pattern ending in `\` (3), A `{a..z}` range (3), A name starting with `.` (3), A class matching its own text (1), An escaped separator (1).
 - **minimatch**: A reversed class range (103), A `{` that never closes (30), A `.` or `..` segment (14), A `[` that never closes (8), A trailing `/` (4), A backslash in the pattern (2), A negated class and a `/` (1), The empty pattern (1), A pattern ending in `\` (1).
 - **globset**: The library refuses the pattern (2), A `[` that never closes (2), A brace with one branch (2).
 - **fast-glob**: A `{` that never closes (7), A `[` that never closes (6), A brace with one branch (3), A pattern ending in `\` (3), A backslash in the pattern (1).
@@ -110,8 +110,8 @@ only the rows the library can be asked about.
 
 | Suite | globstar | picomatch | micromatch | minimatch | globset | fast-glob | wax |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| picomatch | 92.5% (4396) | 100% (4396) | 100% (4396) | 97.5% (4396) | 89.5% (3775) | 92.3% (3774) | 71.2% (3774) |
-| micromatch | 89.2% (2471) | 100% (2471) | 100% (2471) | 92.4% (2471) | 86.5% (2340) | 91.8% (2314) | 58.5% (2314) |
+| picomatch | 91.9% (4513) | 100% (4513) | 100% (4513) | 96.8% (4513) | 88.8% (3890) | 91.5% (3889) | 70% (3889) |
+| micromatch | 90% (2749) | 100% (2749) | 100% (2749) | 93.1% (2749) | 86.5% (2459) | 91.9% (2429) | 59.3% (2429) |
 | minimatch | 86.2% (1190) | 98.5% (1190) | 98.5% (1190) | 100% (1190) | 89.7% (863) | 97.4% (769) | 68.9% (769) |
 | globset | 95.7% (141) | 82.3% (141) | 82.3% (141) | 88.7% (141) | 100% (141) | 92.7% (137) | 79.6% (137) |
 | fast-glob | 98.4% (1252) | 98.4% (1252) | 98.4% (1252) | 98% (1252) | 92.6% (1252) | 100% (1252) | 67.3% (1252) |

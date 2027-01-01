@@ -6,7 +6,7 @@
 # micromatch runs with `strictSlashes: true`: a trailing `/` is a boundary and `a/**` does not match `a` (GLOB_SPEC §9.3, §14.2).
 # Rows where globstar and micromatch agree (both answers, or both refusing the pattern).
 # Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS]; see fixtures/corpus/README.md.
-# 2471 rows: 2205 agree (5 as a refusal), 183 disagree, 83 globstar refuses, 0 micromatch refuses.
+# 2749 rows: 2475 agree (5 as a refusal), 191 disagree, 83 globstar refuses, 0 micromatch refuses.
 
 ## micromatch.all_should_return_true_when_all_patterns_match_the_given
 b	b	match	dot=false
@@ -1200,6 +1200,289 @@ a/b{,/**}/bar{,/**}/*.*	a/b/bar/baz.qux	match	dot=false
 {a,b,c}	bb	no-match	dot=false
 {a,b,c}	cc	no-match	dot=false
 
+## micromatch.dotfiles_file_name_matching_should_not_match_a_dot_when_the
+*dot	.dot	no-match	dot=false
+a/*dot	a/.dot	no-match	dot=false
+**	a/b/.x	no-match	dot=false
+**	.x	no-match	dot=false
+**	.x/	no-match	dot=false
+**	.x/a	no-match	dot=false
+**	.x/a/b	no-match	dot=false
+**	.x/.x	no-match	dot=false
+**	a/.x	no-match	dot=false
+**	a/b/.x/c	no-match	dot=false
+**	a/b/.x/c/d	no-match	dot=false
+**	a/b/.x/c/d/e	no-match	dot=false
+**	a/b/.x/	no-match	dot=false
+**	a/.x/b	no-match	dot=false
+**	a/.x/b/.x/c	no-match	dot=false
+a/**/c	a/b/.x	no-match	dot=false
+a/**/c	.x	no-match	dot=false
+a/**/c	.x/	no-match	dot=false
+a/**/c	.x/a	no-match	dot=false
+a/**/c	.x/a/b	no-match	dot=false
+a/**/c	.x/.x	no-match	dot=false
+a/**/c	a/.x	no-match	dot=false
+a/**/c	a/b/.x/c	no-match	dot=false
+a/**/c	a/b/.x/c/d	no-match	dot=false
+a/**/c	a/b/.x/c/d/e	no-match	dot=false
+a/**/c	a/b/.x/	no-match	dot=false
+a/**/c	a/.x/b	no-match	dot=false
+a/**/c	a/.x/b/.x/c	no-match	dot=false
+**/*dot	.dot	no-match	dot=false
+**/?dot	.dot	no-match	dot=false
+*/*dot	.dot	no-match	dot=false
+*/?dot	.dot	no-match	dot=false
+/*dot	.dot	no-match	dot=false
+/?dot	.dot	no-match	dot=false
+**/*dot	/.dot	no-match	dot=false
+**/?dot	/.dot	no-match	dot=false
+*/*dot	/.dot	no-match	dot=false
+*/?dot	/.dot	no-match	dot=false
+/*dot	/.dot	no-match	dot=false
+*/*dot	a/.dot	no-match	dot=false
+*/?dot	a/.dot	no-match	dot=false
+**/*dot	a/b/.dot	no-match	dot=false
+**/?dot	a/b/.dot	no-match	dot=false
+
+## micromatch.dotfiles_file_name_matching_should_not_match_leading_dots
+?dot	.dot	no-match	dot=false
+/?dot	/.dot	no-match	dot=false
+a/?dot	a/.dot	no-match	dot=false
+
+## micromatch.dotfiles_file_name_matching_should_match_double_dots_with
+../*	a/../a	no-match	dot=false
+../*	ab/../ac	no-match	dot=false
+../*	../a	match	dot=false
+../*	a	no-match	dot=false
+../*	../../b	no-match	dot=false
+../*	../c	match	dot=false
+../*	../c/d	no-match	dot=false
+*/../*	a/../a	match	dot=false
+*/../*	ab/../ac	match	dot=false
+*/../*	../a	no-match	dot=false
+*/../*	a	no-match	dot=false
+*/../*	../../b	no-match	dot=false
+*/../*	../c	no-match	dot=false
+*/../*	../c/d	no-match	dot=false
+**/../*	a/../a	match	dot=false
+**/../*	ab/../ac	match	dot=false
+**/../*	../a	match	dot=false
+**/../*	a	no-match	dot=false
+**/../*	../../b	no-match	dot=false
+**/../*	../c	match	dot=false
+**/../*	../c/d	no-match	dot=false
+
+## micromatch.dotfiles_file_name_matching_should_not_match_exclusive
+a/.*/b	a/c/b	no-match	dot=false
+a/.*/b	a/.d/b	match	dot=false
+a/.*/b	a/c/b	no-match
+a/.*/b	a/.d/b	match
+a/*/b	a/c/b	match
+a/*/b	a/.d/b	match
+**/**/**	../c	no-match	dot=false
+
+## micromatch.dotfiles_file_name_matching_should_match_dotfiles_when_there
+.*.md	.dotfile	no-match
+.*.md	.dotfile.md	match
+.dotfile	.dotfile	match
+.dotfile	.dotfile.md	no-match
+.dotfile*	.dotfile	match
+.dotfile*	.dotfile.md	match
+a/{.*,**}	a/b	match
+a/{.*,**}	a/.b	match
+a/{.*,**}	.a/b	no-match
+a/{.*,**}	.a/.b	no-match
+{.*,**}	a/b	match
+{.*,**}	a/.b	match
+{.*,**}	.a/b	match
+{.*,**}	.a/.b	match
+*/.*	a/b	no-match
+*/.*	a/.b	match
+*/.*	.a/b	no-match
+*/.*	.a/.b	match
+
+## micromatch.dotfiles_file_name_matching_should_match_dotfiles_when_there
+*	.a	match
+*	a	match
+*	a/b	no-match
+*	a/.b	no-match
+*	.a/b	no-match
+*	.a/.b	no-match
+*/*	.a	no-match
+*/*	a	no-match
+*/*	a/b	match
+*/*	a/.b	match
+*/*	.a/b	match
+*/*	.a/.b	match
+**	.a	match
+**	a	match
+**	a/b	match
+**	a/.b	match
+**	.a/b	match
+**	.a/.b	match
+*.*	.dotfile	match
+*.*	.a	match
+*.*	.b	match
+*.*	c	no-match
+*.*	c.md	match
+*.md	.dotfile	no-match
+*.md	.verb.txt	no-match
+*.md	a/b/c/.dotfile	no-match
+*.md	a/b/c/.dotfile.md	no-match
+**/*.md	a/b/c/.verb.md	match
+*.md	foo.md	match
+**/**/**	b/.c	match
+**/**/**	b/.c	no-match	dot=false
+
+## micromatch.dotfiles_file_name_matching_should_use_negation_patterns_on
+!.*	.a	no-match	dot=false
+!.*	.b	no-match	dot=false
+!.*	c	match	dot=false
+!.*	c.md	match	dot=false
+!*.*	.a	match	dot=false
+!*.*	.b	match	dot=false
+!*.*	c	match	dot=false
+!*.*	c.md	no-match	dot=false
+
+## micromatch.dotfiles_file_name_matching_should_match_dotfiles_when
+**/*.md	a/b/c/.dotfile.md	match
+**/.*	a/b/c/.dotfile.md	match	dot=false
+**/.*.md	a/b/c/.dotfile.md	match	dot=false
+*.md	a/b/c/.dotfile.md	no-match	dot=false
+*.md	d.md	match
+
+## micromatch.dotfiles_file_name_matching_should_match_a_dot_when_the_dot
+**/.x/.x/**	.x	no-match	dot=false
+**/.x/.x/**	.x/	no-match	dot=false
+**/.x/.x/**	.x/.x	no-match	dot=false
+**/.x/.x/**	.x/a	no-match	dot=false
+**/.x/.x/**	.x/a/b	no-match	dot=false
+**/.x/.x/**	a/.x/.x/c	match	dot=false
+**/.x/.x/**	a/.x/.x/.x/c	no-match	dot=false
+**/.x/.x/**	a/.x/b	no-match	dot=false
+**/.x/.x/**	a/.x/b/.x/c	no-match	dot=false
+**/.x/.x/**	a/b/.x	no-match	dot=false
+**/.x/.x/**	a/b/.x/	no-match	dot=false
+**/.x/.x/**	a/b/.x/c	no-match	dot=false
+**/.x/.x/**	a/b/.x/c/d	no-match	dot=false
+**/.x/.x/**	a/b/.x/c/d/e	no-match	dot=false
+**/.x/*/.x/**	.x	no-match	dot=false
+**/.x/*/.x/**	.x/	no-match	dot=false
+**/.x/*/.x/**	.x/.x	no-match	dot=false
+**/.x/*/.x/**	.x/a	no-match	dot=false
+**/.x/*/.x/**	.x/a/b	no-match	dot=false
+**/.x/*/.x/**	a/.x/.x/c	no-match	dot=false
+**/.x/*/.x/**	a/.x/.x/.x/c	no-match	dot=false
+**/.x/*/.x/**	a/.x/b	no-match	dot=false
+**/.x/*/.x/**	a/.x/b/.x/c	match	dot=false
+**/.x/*/.x/**	a/b/.x	no-match	dot=false
+**/.x/*/.x/**	a/b/.x/	no-match	dot=false
+**/.x/*/.x/**	a/b/.x/c	no-match	dot=false
+**/.x/*/.x/**	a/b/.x/c/d	no-match	dot=false
+**/.x/*/.x/**	a/b/.x/c/d/e	no-match	dot=false
+**/.x/**	.x	no-match	dot=false
+**/.x/**	.x/	match	dot=false
+**/.x/**	.x/.x	no-match	dot=false
+**/.x/**	.x/a	match	dot=false
+**/.x/**	.x/a/b	match	dot=false
+**/.x/**	a/.x/.x/c	no-match	dot=false
+**/.x/**	a/.x/.x/.x/c	no-match	dot=false
+**/.x/**	a/.x/b	match	dot=false
+**/.x/**	a/.x/b/.x/c	no-match	dot=false
+**/.x/**	a/b/.x	no-match	dot=false
+**/.x/**	a/b/.x/	match	dot=false
+**/.x/**	a/b/.x/c	match	dot=false
+**/.x/**	a/b/.x/c/d	match	dot=false
+**/.x/**	a/b/.x/c/d/e	match	dot=false
+.*.*	.bar.baz	match	dot=false
+.*.*/	.bar.baz	no-match	dot=false
+.*.baz	.bar.baz	match	dot=false
+.*.*	.bar.baz/	no-match	dot=false
+.*.*{,/}	.bar.baz/	match	dot=false
+.*.*/	.bar.baz/	match	dot=false
+.*ot	.dot	match	dot=false
+.[d]ot	.dot	match	dot=false
+.*ot.*.*	.dot.foo.bar	match	dot=false
+.*.js	.dotfile.js	match	dot=false
+**/.[d]ot	/.dot	match	dot=false
+**/.dot*	/.dot	match	dot=false
+/.[d]ot	/.dot	match	dot=false
+/.dot*	/.dot	match	dot=false
+**/.[d]ot	a/.dot	match	dot=false
+*/.[d]ot	a/.dot	match	dot=false
+*/.dot*	a/.dot	match	dot=false
+**/.[d]ot	a/b/.dot	match	dot=false
+**/.dot*	a/b/.dot	match	dot=false
+.d?t	.dot	match	dot=false
+.dot*	.dot	match	dot=false
+**/[.]dot	/.dot	match	dot=false
+/[.]dot	/.dot	match	dot=false
+*/[.]dot	a/.dot	match	dot=false
+**/[.]dot	a/b/.dot	match	dot=false
+
+## micromatch.dotfiles_file_name_matching_should_match_dots_in_root_path
+**/.x	a/b/.x	match	dot=false
+
+## micromatch.dotfiles_file_name_matching_should_not_match_dotfiles_with
+*/*	foo/bar	match	dot=false
+*	.foo	no-match	dot=false
+*/*	.foo/bar	no-match	dot=false
+*/*	.foo/.bar	no-match	dot=false
+*/*	foo/.bar	no-match	dot=false
+*/*/*	foo/.bar/baz	no-match	dot=false
+
+## micromatch.dotfiles_file_name_matching_should_work_with_dots_in_the
+../*.js	../test.js	match	dot=false
+../*.js	../.test.js	no-match	dot=false
+
+## micromatch.dotfiles_file_name_matching_should_not_match_dotfiles_with
+**/**	.foo	no-match	dot=false
+**	.foo	no-match	dot=false
+**/*	.foo	no-match	dot=false
+**/*	bar/.foo	no-match	dot=false
+**/*	.bar	no-match	dot=false
+**/*	foo/.bar	no-match	dot=false
+**/*a*	foo/.bar	no-match	dot=false
+
+## micromatch.dotfiles_file_name_matching_should_match_dotfiles_when_a
+**/.*a*	foo	no-match	dot=false
+**/.*a*	.bar	match	dot=false
+**/.*a*	foo/.bar	match	dot=false
+**/.*	.foo	match	dot=false
+.*a*	foo	no-match	dot=false
+.*a*	.bar	match	dot=false
+.*a*	bar	no-match	dot=false
+.b*	foo	no-match	dot=false
+.b*	.bar	match	dot=false
+.b*	bar	no-match	dot=false
+.*r	foo	no-match	dot=false
+.*r	.bar	match	dot=false
+.*r	bar	no-match	dot=false
+
+## micromatch.dotfiles_multiple_directories_should_not_match_a_dot_when
+/aaa/bbb/**	/aaa/bbb/.git	no-match	dot=false
+aaa/bbb/**	aaa/bbb/.git	no-match	dot=false
+/aaa/bbb/**	/aaa/bbb/ccc/.git	no-match	dot=false
+/aaa/bbb/**	/aaa/bbb/.git	match
+aaa/bbb/**	aaa/bbb/.git	match
+/aaa/bbb/**	/aaa/bbb/ccc/.git	match
+
+## micromatch.dotfiles_options_dot_should_match_dotfiles_when_options_dot
+.*.js	.dotfile.js	match
+*dot	.dot	match
+?dot	.dot	match
+[.]dot	.dot	match
+**/*dot	/a/b/.dot	match
+**/.[d]ot	/a/b/.dot	match
+**/?dot	/a/b/.dot	match
+**/[.]dot	/a/b/.dot	match	dot=false
+**/[.]dot	/a/b/.dot	match
+**/*dot	a/b/.dot	match
+**/.[d]ot	a/b/.dot	match
+**/?dot	a/b/.dot	match
+**/[.]dot	a/b/.dot	match
+
 ## micromatch.extglobs_minimatch_a_b_should_not_match_a_b
 \*\(a\|b\[\)	*(a|b[)	match	dot=false
 
@@ -1643,16 +1926,10 @@ a/**b	a/c/b	no-match	dot=false
 ## micromatch.issue_related_tests_micromatch_issue_63_dots
 /aaa/**/*	/aaa/.git/foo	no-match	dot=false
 /aaa/bbb/*	/aaa/bbb/.git	no-match	dot=false
-/aaa/bbb/**	/aaa/bbb/.git	no-match	dot=false
-/aaa/bbb/**	/aaa/bbb/ccc/.git	no-match	dot=false
-aaa/bbb/**	aaa/bbb/.git	no-match	dot=false
 /aaa/**/*	/aaa/.git/foo	match
 /aaa/bbb/**	/aaa/bbb/	match	dot=false
 /aaa/bbb/*	/aaa/bbb/.git	match
-/aaa/bbb/**	/aaa/bbb/.git	match
-/aaa/bbb/**	/aaa/bbb/ccc/.git	match
 /aaa/bbb/**	/aaa/bbb/foo	match	dot=false
-aaa/bbb/**	aaa/bbb/.git	match
 
 ## micromatch.issue_related_tests_micromatch_issue_79
 **/foo.js	a/foo.js	match	dot=false
@@ -2060,10 +2337,6 @@ a/*/b	a/../b	no-match	dot=false
 a/*/b	a/c/b	match	dot=false
 a/*/b	a/.d/b	no-match	dot=false
 
-## micromatch.basic_tests_minimatch_parity_87_a_b
-a/.*/b	a/c/b	no-match	dot=false
-a/.*/b	a/.d/b	match	dot=false
-
 ## micromatch.basic_tests_minimatch_parity_99_a_b
 a?b	x/y/acb	no-match	dot=false
 a?b	acb	match	dot=false
@@ -2089,20 +2362,6 @@ a*	a!b	match	dot=false
 !\!a*	!ab	no-match	dot=false
 !\!a*	!abc	no-match	dot=false
 !\!a*	a!b	match	dot=false
-
-## micromatch.basic_tests_minimatch_parity_110_x
-**/.x/**	a/b/.x/c	match	dot=false
-**/.x/**	a/b/.x/c/d	match	dot=false
-**/.x/**	a/b/.x/c/d/e	match	dot=false
-**/.x/**	a/b/.x	no-match	dot=false
-**/.x/**	a/b/.x/	match	dot=false
-**/.x/**	a/.x/b	match	dot=false
-**/.x/**	.x	no-match	dot=false
-**/.x/**	.x/	match	dot=false
-**/.x/**	.x/a	match	dot=false
-**/.x/**	.x/a/b	match	dot=false
-**/.x/**	a/.x/b/.x/c	no-match	dot=false
-**/.x/**	.x/.x	no-match	dot=false
 
 ## micromatch.basic_tests_minimatch_issues_as_of_12_7_2016_https_github
 foo/**/*.txt	foo/bar.txt	match	dot=false
@@ -2220,6 +2479,70 @@ a!!b	a/b	no-match	dot=false
 a!!b	a!b	no-match	dot=false
 a!!b	a!!b	match	dot=false
 a!!b	a/!!/b	no-match	dot=false
+
+## micromatch.options_options_ignore_should_filter_out_ignored_patterns
+**	a/a	match	dot=false
+**	a/c	match	dot=false
+**	a/d	match	dot=false
+**	a/e	match	dot=false
+**	b/a	match	dot=false
+**	b/b	match	dot=false
+**	b/c	match	dot=false
+
+## micromatch.options_options_matchbase_should_match_the_basename_of_file
+*.md	a/b/c/d.md	no-match	dot=false
+*.md	a/b/c/foo.md	no-match	dot=false
+a?b	ab	no-match	dot=false
+a?b	x/y/acb/d	no-match	dot=false
+
+## micromatch.options_options_flags_should_be_case_sensitive_by_default
+a/b/D/*.md	a/b/d/e.md	no-match	dot=false
+A/b/*/E.md	a/b/c/e.md	no-match	dot=false
+A/b/C/*.MD	a/b/c/e.md	no-match	dot=false
+
+## micromatch.options_options_nobrace_should_not_expand_braces_when
+{a,b,c,d}	a	match	dot=false
+{a,b,c,d}	b	match	dot=false
+{a,b,c,d}	c	match	dot=false
+
+## micromatch.options_options_nocase_should_not_be_case_sensitive_when
+A/b/*/E.md	a/b/c/e.md	match	dot=false,case_insensitive=true
+A/b/C/*.MD	a/b/c/e.md	match	dot=false,case_insensitive=true
+A/b/C/*.md	a/b/c/e.md	match	dot=false,case_insensitive=true
+a/b/D/*.md	a/b/d/e.md	match	dot=false,case_insensitive=true
+
+## micromatch.options_options_nodupes_should_not_remove_duplicates
+/a/b/c	abc	no-match	dot=false
+/a/b/c	/a/b/c	match	dot=false
+/a/b/c	\a\b\c	no-match	dot=false
+
+## micromatch.options_options_nonegate_should_support_the_nonegate_option
+!**/a	a/a/a	no-match	dot=false
+!**/a	a/b/a	no-match	dot=false
+!**/a	b/b/a	no-match	dot=false
+!**/a	c/c/a	no-match	dot=false
+!**/a	c/c/b	match	dot=false
+
+## micromatch.options_options_windows_should_windows_file_paths_by_default
+**/*.md	a\b\c.md	match	dot=false
+**\\*.md	a\b\c.md	match	dot=false
+
+## micromatch.options_options_windows_should_windows_absolute_paths
+E:/**/*.md	E:\a\b\c.md	no-match	dot=false
+
+## micromatch.options_options_dot_when_dot_or_dotfile_is_not_true_should
+*	.dotfile	no-match	dot=false
+**	.dotfile	no-match	dot=false
+**	a/.b	no-match	dot=false
+**	.a/b	no-match	dot=false
+**	.a/.b	no-match	dot=false
+*.*	a/b/c/.dotfile	no-match	dot=false
+
+## micromatch.options_options_dot_when_dot_or_dotfile_is_not_true_should
+!.b	.a	match	dot=false
+!.b	.b	no-match	dot=false
+!.b	c	match	dot=false
+!.b	c.md	match	dot=false
 
 ## micromatch.qmarks_and_stars_should_match_with_qmarks
 /?	/ab	no-match	dot=false
@@ -2662,8 +2985,6 @@ a/*	a/x/y	no-match	dot=false
 a/*	a/x/y/z	no-match	dot=false
 
 ## micromatch.stars_single_stars_should_support_globstars
-**	a/a	match	dot=false
-**	a/c	match	dot=false
 **	a/x	match	dot=false
 **	a/x/y	match	dot=false
 **	a/x/y/z	match	dot=false
@@ -2714,7 +3035,6 @@ a/**/b	a/bb	no-match	dot=false
 **/..	/home/foo/..	match	dot=false
 */**	foo/	match	dot=false
 **/*	foo/bar	match	dot=false
-*/*	foo/bar	match	dot=false
 */**	foo/bar	match	dot=false
 **/	foo/bar/	match	dot=false
 **/*/	foo/bar/	match	dot=false

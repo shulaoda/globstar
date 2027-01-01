@@ -6,7 +6,7 @@
 # picomatch runs with `strictSlashes: true`: a trailing `/` is a boundary and `a/**` does not match `a` (GLOB_SPEC §9.3, §14.2).
 # Rows where globstar and picomatch differ, by reason; each row asserts globstar's answer and
 # the comment above it gives picomatch's. Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS].
-# 4396 rows: 4068 agree (1 as a refusal), 321 disagree, 7 globstar refuses, 0 picomatch refuses.
+# 4513 rows: 4149 agree (1 as a refusal), 357 disagree, 7 globstar refuses, 0 picomatch refuses.
 
 ## picomatch.diff.dot-segment
 # A `.` or `..` segment (228 rows)
@@ -471,11 +471,75 @@ abc/*/**/*	abc/abc/..	match
 **/**./**/**./**	abc/./abc/abc/./	match
 
 ## picomatch.diff.regex-quantifier
-# A `+` after a class, brace or group (33 rows)
+# A `+` after a class, brace or group (65 rows)
 # picomatch and micromatch read `[a]+`, `{a,b}+` and `(a)+` as regex
 # repetition. `+` is a literal character here (GLOB_SPEC §4.1).
 # picomatch: match  [test/bash.js:663]
 [A-Z]+/\\	XXX/\	no-match	dot=false
+# picomatch: match  [test/braces.js:68]
+foo[{a,b}]+baz	foo{}baz	no-match	dot=false
+# picomatch: match  [test/braces.js:69]
+[abc{}]+	{a}{b}{c}	no-match	dot=false
+# picomatch: match  [test/braces.js:150]
+{ab,c}+	ab	no-match	dot=false
+# picomatch: match  [test/braces.js:151]
+{ab,c}+	abab	no-match	dot=false
+# picomatch: match  [test/braces.js:152]
+{ab,c}+	abc	no-match	dot=false
+# picomatch: match  [test/braces.js:153]
+{ab,c}+	c	no-match	dot=false
+# picomatch: match  [test/braces.js:154]
+{ab,c}+	cab	no-match	dot=false
+# picomatch: match  [test/braces.js:155]
+{ab,c}+	cc	no-match	dot=false
+# picomatch: match  [test/braces.js:156]
+{ab,c}+	ababab	no-match	dot=false
+# picomatch: match  [test/braces.js:157]
+{ab,c}+	ababc	no-match	dot=false
+# picomatch: match  [test/braces.js:158]
+{ab,c}+	abcab	no-match	dot=false
+# picomatch: match  [test/braces.js:159]
+{ab,c}+	abcc	no-match	dot=false
+# picomatch: match  [test/braces.js:160]
+{ab,c}+	cabab	no-match	dot=false
+# picomatch: match  [test/braces.js:161]
+{ab,c}+	cabc	no-match	dot=false
+# picomatch: match  [test/braces.js:162]
+{ab,c}+	ccab	no-match	dot=false
+# picomatch: match  [test/braces.js:163]
+{ab,c}+	ccc	no-match	dot=false
+# picomatch: match  [test/braces.js:164]
+{a,b,c}+	ccc	no-match	dot=false
+# picomatch: match  [test/braces.js:166]
+{a,b,c}+	a	no-match	dot=false
+# picomatch: match  [test/braces.js:167]
+{a,b,c}+	b	no-match	dot=false
+# picomatch: match  [test/braces.js:168]
+{a,b,c}+	c	no-match	dot=false
+# picomatch: match  [test/braces.js:169]
+{a,b,c}+	aa	no-match	dot=false
+# picomatch: match  [test/braces.js:170]
+{a,b,c}+	ab	no-match	dot=false
+# picomatch: match  [test/braces.js:171]
+{a,b,c}+	ac	no-match	dot=false
+# picomatch: match  [test/braces.js:172]
+{a,b,c}+	ba	no-match	dot=false
+# picomatch: match  [test/braces.js:173]
+{a,b,c}+	bb	no-match	dot=false
+# picomatch: match  [test/braces.js:174]
+{a,b,c}+	bc	no-match	dot=false
+# picomatch: match  [test/braces.js:175]
+{a,b,c}+	ca	no-match	dot=false
+# picomatch: match  [test/braces.js:176]
+{a,b,c}+	cb	no-match	dot=false
+# picomatch: match  [test/braces.js:177]
+{a,b,c}+	cc	no-match	dot=false
+# picomatch: match  [test/braces.js:178]
+{a,b,c}+	aaa	no-match	dot=false
+# picomatch: match  [test/braces.js:179]
+{a,b,c}+	aab	no-match	dot=false
+# picomatch: match  [test/braces.js:180]
+{a,b,c}+	abc	no-match	dot=false
 # picomatch: match  [test/extglobs.js:765]
 a[\w]+c	a123c	no-match	dot=false
 # picomatch: match  [test/extglobs.js:765]
@@ -701,6 +765,18 @@ a\b	a	no-match	dot=false
 # picomatch: match  [test/slashes-windows.js:30]
 a\b	a\b	no-match	dot=false
 
+## picomatch.diff.brace-range
+# A `{a..z}` range (3 rows)
+# A `{1..3}` or `{a..c}` brace is a range to expand for the library. globstar
+# has no ranges: the brace holds one literal branch, so it is literal text
+# (GLOB_SPEC §10.4).
+# picomatch: match  [test/braces.js:45]
+a/{a..c}	a/a	no-match	dot=false
+# picomatch: match  [test/braces.js:46]
+a/{a..c}	a/b	no-match	dot=false
+# picomatch: match  [test/braces.js:47]
+a/{a..c}	a/c	no-match	dot=false
+
 ## picomatch.diff.class-or-literal
 # A class matching its own text (3 rows)
 # picomatch and micromatch let a bracket expression match either one of its
@@ -712,3 +788,11 @@ a\b	a\b	no-match	dot=false
 **/*[1]	foo/bar - foo + bar - copy [1]	no-match	dot=false
 # picomatch: match  [test/special-characters.js:353]
 a [b] c	a [b] c	no-match	dot=false
+
+## picomatch.diff.dotfile
+# A name starting with `.` (1 row)
+# Under `dot=false` no wildcard starts a name with `.` (GLOB_SPEC §12); under
+# `dot=true` any does. The library draws this line elsewhere for some
+# wildcards and positions.
+# picomatch: match  [test/braces.js:75]
+a{a,b/}*.txt	ab/.txt	no-match	dot=false

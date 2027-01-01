@@ -6,7 +6,7 @@
 # picomatch runs with `strictSlashes: true`: a trailing `/` is a boundary and `a/**` does not match `a` (GLOB_SPEC §9.3, §14.2).
 # Rows where globstar and picomatch agree (both answers, or both refusing the pattern).
 # Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS]; see fixtures/corpus/README.md.
-# 4396 rows: 4068 agree (1 as a refusal), 321 disagree, 7 globstar refuses, 0 picomatch refuses.
+# 4513 rows: 4149 agree (1 as a refusal), 357 disagree, 7 globstar refuses, 0 picomatch refuses.
 
 ## picomatch.picomatch_validation_should_throw_an_error_when_invalid
 # picomatch: error (Expected pattern to be a non-empty string)
@@ -826,6 +826,115 @@ a****c**?**??*****	abcdecdhjk	match	dot=false
 *c*?**	abc	no-match	dot=false
 a*****c*?**	abc	no-match	dot=false
 a********???*******	abc	no-match	dot=false
+
+## picomatch.braces_should_not_match_with_brace_patterns_when_disabled
+{a,b,c,d}	a	match	dot=false
+{a,b,c,d}	b	match	dot=false
+{a,b,c,d}	c	match	dot=false
+
+## picomatch.braces_should_treat_single_set_braces_as_literals
+a {abc} b	a {abc} b	match	dot=false
+a {a-b-c} b	a {a-b-c} b	match	dot=false
+a {a.c} b	a {a.c} b	match	dot=false
+
+## picomatch.braces_should_match_literal_braces_when_escaped
+a \{1,2\}	a {1,2}	match	dot=false
+a \{a..b\}	a {a..b}	match	dot=false
+
+## picomatch.braces_should_match_using_brace_patterns
+a/{a,b}	a/c	no-match	dot=false
+a/{a,b,c}	b/b	no-match	dot=false
+a/{a,b}	b/b	no-match	dot=false
+a/{a,b}	a/a	match	dot=false
+a/{a,b}	a/b	match	dot=false
+a/{a,b,c}	a/c	match	dot=false
+
+## picomatch.braces_should_support_kleene_stars
+{ab,c}*	ab	match	dot=false
+{ab,c}*	abab	match	dot=false
+{ab,c}*	abc	match	dot=false
+{ab,c}*	c	match	dot=false
+{ab,c}*	cab	match	dot=false
+{ab,c}*	cc	match	dot=false
+{ab,c}*	ababab	match	dot=false
+{ab,c}*	ababc	match	dot=false
+{ab,c}*	abcab	match	dot=false
+{ab,c}*	abcc	match	dot=false
+{ab,c}*	cabab	match	dot=false
+{ab,c}*	cabc	match	dot=false
+{ab,c}*	ccab	match	dot=false
+{ab,c}*	ccc	match	dot=false
+
+## picomatch.braces_should_support_braces_containing_slashes
+{/,}a/**	a	no-match	dot=false
+a{a,b/}*.txt	aa.txt	match	dot=false
+a{a,b/}*.txt	ab/a.txt	match	dot=false
+a/**{/,}	a/	match	dot=false
+a/**{/,}	a/a	match	dot=false
+a/**{/,}	a/a/	match	dot=false
+
+## picomatch.braces_should_support_braces_with_empty_elements
+a{,b}.txt	abc.txt	no-match	dot=false
+a{a,b,}.txt	abc.txt	no-match	dot=false
+a{b,}.txt	abc.txt	no-match	dot=false
+a{,b}.txt	a.txt	match	dot=false
+a{b,}.txt	a.txt	match	dot=false
+a{a,b,}.txt	aa.txt	match	dot=false
+a{,b}.txt	ab.txt	match	dot=false
+a{b,}.txt	ab.txt	match	dot=false
+
+## picomatch.braces_should_support_braces_with_slashes_and_empty_elements
+a{,/}*.txt	a.txt	match	dot=false
+a{,/}*.txt	ab.txt	match	dot=false
+a{,/}*.txt	a/b.txt	match	dot=false
+a{,/}*.txt	a/ab.txt	match	dot=false
+
+## picomatch.braces_should_support_braces_with_stars
+a{,.*{foo,db},\(bar\)}.txt	a.txt	match	dot=false
+a{,.*{foo,db},\(bar\)}.txt	adb.txt	no-match	dot=false
+a{,.*{foo,db},\(bar\)}.txt	a.db.txt	match	dot=false
+a{,*.{foo,db},\(bar\)}.txt	a.txt	match	dot=false
+a{,*.{foo,db},\(bar\)}.txt	adb.txt	no-match	dot=false
+a{,*.{foo,db},\(bar\)}.txt	a.db.txt	match	dot=false
+a{,.*{foo,db},\(bar\)}	a	match	dot=false
+a{,.*{foo,db},\(bar\)}	adb	no-match	dot=false
+a{,.*{foo,db},\(bar\)}	a.db	match	dot=false
+a{,*.{foo,db},\(bar\)}	a	match	dot=false
+a{,*.{foo,db},\(bar\)}	adb	no-match	dot=false
+a{,*.{foo,db},\(bar\)}	a.db	match	dot=false
+{,.*{foo,db},\(bar\)}	a	no-match	dot=false
+{,.*{foo,db},\(bar\)}	adb	no-match	dot=false
+{,.*{foo,db},\(bar\)}	a.db	no-match	dot=false
+{,.*{foo,db},\(bar\)}	.db	match	dot=false
+{,*.{foo,db},\(bar\)}	a	no-match	dot=false
+{*,*.{foo,db},\(bar\)}	a	match	dot=false
+{,*.{foo,db},\(bar\)}	adb	no-match	dot=false
+{,*.{foo,db},\(bar\)}	a.db	match	dot=false
+
+## picomatch.braces_should_support_braces_in_patterns_with_globstars
+a/b/**/c{d,e}/**/xyz.md	a/b/c/xyz.md	no-match	dot=false
+a/b/**/c{d,e}/**/xyz.md	a/b/d/xyz.md	no-match	dot=false
+a/b/**/c{d,e}/**/xyz.md	a/b/cd/xyz.md	match	dot=false
+a/b/**/{c,d,e}/**/xyz.md	a/b/c/xyz.md	match	dot=false
+a/b/**/{c,d,e}/**/xyz.md	a/b/d/xyz.md	match	dot=false
+
+## picomatch.braces_should_support_braces_with_globstars_slashes_and
+a{,/**/}*.txt	a.txt	match	dot=false
+a{,/**/,/}*.txt	a/b.txt	match	dot=false
+a{,/**/}*.txt	a/x/y.txt	match	dot=false
+a{,/**/}*.txt	a/x/y/z	no-match	dot=false
+
+## picomatch.braces_should_support_braces_with_globstars_and_empty
+a/b{,/**}/bar{,/**}/*.*	a/b/foo/bar/baz.qux	match	dot=false
+a/b{,/**}/bar{,/**}/*.*	a/b/bar/baz.qux	match	dot=false
+
+## picomatch.braces_should_support_braces
+{a,b,c}	a	match	dot=false
+{a,b,c}	b	match	dot=false
+{a,b,c}	c	match	dot=false
+{a,b,c}	aa	no-match	dot=false
+{a,b,c}	bb	no-match	dot=false
+{a,b,c}	cc	no-match	dot=false
 
 ## picomatch.brackets_trailing_stars_should_support_stars_following
 [a]*	a	match	dot=false
@@ -2227,8 +2336,6 @@ a/**/z/*.md	a/b/c/d/e/z/c.md	match	dot=false
 a/**/c/*.md	a/bb.bb/aa/b.b/aa/c/xyz.md	match	dot=false
 a/**/c/*.md	a/bb.bb/aa/bb/aa/c/xyz.md	match	dot=false
 a/**/j/**/z/*.md	a/b/c/j/e/z/c.txt	no-match	dot=false
-a/b/**/c{d,e}/**/xyz.md	a/b/c/xyz.md	no-match	dot=false
-a/b/**/c{d,e}/**/xyz.md	a/b/d/xyz.md	no-match	dot=false
 a/**/	a/b	no-match	dot=false
 **/*	a/b/.js/c.txt	no-match	dot=false
 a/**/	a/b/c/d	no-match	dot=false

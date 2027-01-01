@@ -117,18 +117,18 @@ const HARVEST = {
       dir: dirs.picomatch,
       real: require("picomatch"),
       wrap: wrapPicomatch,
-      extra: { minimatch: require("minimatch") },
+      extra: {
+        "fill-range": () => {
+          throw new Error("fill-range is not installed");
+        },
+      },
     }),
   micromatch: () =>
     harvestMocha({
       dir: dirs.micromatch,
       real: require("micromatch"),
       wrap: wrapMicromatch,
-      extra: {
-        "fill-range": () => {
-          throw new Error("fill-range is not installed");
-        },
-      },
+      extra: { minimatch: require("minimatch") },
     }),
   minimatch: () => harvestMinimatch(dirs.minimatch),
   globset: () => harvestGlobset(dirs.globset),
