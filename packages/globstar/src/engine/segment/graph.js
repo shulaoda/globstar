@@ -385,7 +385,9 @@ class Builder {
           groups = this.closeSegments(groups);
           break;
         case N_GLOBSTAR:
-          groups = groups.filter((g) => !(g.shadow && g.maybeGlobstar));
+          if (groups.some((g) => g.shadow && g.maybeGlobstar)) {
+            groups = groups.filter((g) => !(g.shadow && g.maybeGlobstar));
+          }
           for (const g of groups) {
             if (g.maybeGlobstar || inSegment(g)) {
               this.append(g, STAR_NODE);
