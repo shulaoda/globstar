@@ -39,7 +39,7 @@ src/*.ts	node_modules	pruned
 {src,lib}/**	src	descend-match
 {src,lib}/**	lib	descend-match
 {src,lib}/**	docs	pruned
-# `**` matches any non-empty content, so `src/a` itself is in L({src,lib}/**)
+# `**` takes `a`, so `src/a` itself is in L({src,lib}/**)
 # AND `src/a/b...` continues to match — descend-and-match (GLOB_SPEC §15.6).
 {src,lib}/**	src/a	descend-match
 {src,lib}/**	lib/a/b	descend-match
@@ -102,10 +102,11 @@ src/*	src/.hidden	pruned
 src/*	src/visible	match
 src/*	src/.hidden	match	dot=true
 
-## negation.prefix.cannot.prune
-# Anything below may match, and where the body prunes, everything does
-# (§15.4). `matches` is the opposite of the body's: `foo/**` and `src/**`
-# name the directories `foo` and `src`, and no other directory here.
+## negation.prefix
+# Where the body prunes, everything below matches. Under dot=false the body
+# leaves out dot-led names, so nothing is pruned here (§15.4). `matches` is
+# the opposite of the body's: `foo/**` and `src/**` name the directories
+# `foo` and `src`, and no other directory here.
 !foo/**	anywhere	descend-all-match
 !foo/**	foo	descend
 !src/**	lib	descend-all-match
@@ -255,10 +256,8 @@ x/{**,a}/**	x/.y	pruned	dot=false
 **/{**/a,b}	.b	pruned	dot=false
 
 ## cwd.empty_dir
-# Empty dir path is the cwd; every relative match lives under it, so every
-# engine answers descend, or descend-match when the pattern also matches
-# the empty string. Pins the contract for the literal and segment engines
-# (the walker itself never asks, so only this corpus exercises it).
+# The empty path is the cwd: something below may match for every pattern,
+# and the pattern may match the empty string too. The walkers never ask it.
 src/**/*.ts		descend
 *.md		descend
 literalfile.txt		descend
@@ -434,7 +433,6 @@ d/{?,a*}{,/**}	d	descend	dot=true
 
 ## all-below.not.covered
 # Some path below escapes the pattern: `descend`, never `descend-all`.
-# /p/dist/a — no `.js`
 # /p/dist/a — `*/**` needs two segments
 /p/dist/*/**	/p/dist	descend	dot=true
 /p/dist/*/**	/p/dist/a	descend-all-match	dot=true
@@ -495,8 +493,7 @@ a/**/*/*/*	a/x/y/z	descend-all-match	dot=true
 ## all-below.cap
 # The proof feeds wildcard-only segments until the states that take one
 # repeat, and gives up past 65: beside a `**`, a chain of 64 such
-# segments is proven and one of 65 gets the safe `descend`, in graphs of
-# any size.
+# segments is proven and one of 65 is not, in graphs of any size.
 d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d	descend-all-match	dot=true
 d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*}	d	descend-match	dot=true
 d/{**,*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/*/a}	d	descend-all-match	dot=true
@@ -519,8 +516,8 @@ dist/**	dist	descend-all-match	dot=true
 # A file pattern matching the folder's own path says nothing about the
 # files below it.
 **/*.log	x.log	descend-match	dot=true
-# A negated pattern is always worth walking, and says whether the folder
-# itself matches (§15.4).
+# A negated pattern says whether the folder itself matches, and is worth
+# walking unless its body covers everything below (§15.4).
 !**/*.ts		descend-match	dot=true
 !**/*.ts	src	descend-match	dot=true
 !**/*.ts	a.ts	descend	dot=true

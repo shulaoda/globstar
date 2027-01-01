@@ -9,8 +9,6 @@ const ignorePatterns = [
   "references/**",
   "BENCHMARKS.md",
   "fixtures/ecosystem/README.md",
-  "docs/.vitepress/cache/**",
-  "docs/.vitepress/dist/**",
 ];
 
 export default defineConfig({

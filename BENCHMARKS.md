@@ -80,7 +80,7 @@ so that code placement does not move the shortest rows between builds.
 | `globstar` | `src/**/*.ts` | `**` and `*` |
 | `brace-suffix` | `**/*.{ts,tsx,js,jsx}` | `**` and a brace of four extensions |
 | `reject-prefilter` | `**/*.md` | `**` and an extension no bench path has |
-| `class-anychar` | `src/**/n*d[k-m]e?txt` | a class, `?` and several `*` |
+| `class-anychar` | `src/**/n*d[k-m]e?txt` | `**`, a class, `?` and `*` |
 | `brace-anychar` | `src/**/{tob,crazy}/?*.{png,txt}` | two braces, `?` and `*` |
 
 ### Pattern sets

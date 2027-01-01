@@ -25,8 +25,8 @@ pub(super) struct Wild {
     pub(super) variable: bool,
     pub(super) dot_protect: bool,
     pub(super) any_seg: bool,
-    /// It holds a `?` or a class that takes a character past ASCII, which
-    /// can be longer than a byte.
+    /// On `Pieces` and `Generic`: it holds a `?` or a class that takes a
+    /// character past ASCII, which can be longer than a byte.
     pub(super) wide: bool,
 }
 
@@ -116,7 +116,7 @@ pub(super) fn compile_wild(nodes: &[&Node], dot: bool, ci: bool, pool: &mut usiz
     let Some(mut suffixes) = suffixes else {
         return Pieces::wild(nodes, dot, ci).unwrap_or_else(|| SegNfa::wild(nodes, dot, ci));
     };
-    let dot_protect = !dot && prefix.is_empty() && (has_star || anychars > 0);
+    let dot_protect = !dot && prefix.is_empty() && has_star;
     let any_seg = prefix.is_empty() && has_star && suffixes.iter().any(|s| s.is_empty());
     let mut min_len = prefix.len() as u32 + anychars;
     let kind = if suffixes.len() == 1 {
@@ -206,7 +206,7 @@ impl Wild {
         match &self.kind {
             WildKind::Affix(_) => 1,
             WildKind::Suffixes(set) => set.bounds.len(),
-            WildKind::Pieces(pieces) => pieces.at.len().max(1),
+            WildKind::Pieces(pieces) => pieces.at.len(),
             WildKind::Generic(nfa) => nfa.states(),
         }
     }
@@ -333,9 +333,10 @@ impl SegmentMatcher {
         }
         let len = seg.len();
         match &w.kind {
+            // It holds a `*` or its `min_len` is `NEVER`, so no length from
+            // `min_len` on is too long.
             WildKind::Affix(affix) => {
-                let need = w.min_len as usize;
-                if len < need || (!w.variable && len != need) {
+                if len < w.min_len as usize {
                     return false;
                 }
                 let (prefix, suffix) = affix.parts();
@@ -840,7 +841,7 @@ fn wild_lengths<B: Bits>(states: &[SegState], entry: &B) -> Vec<Lengths> {
     at
 }
 
-/// The states of `span` that reach an exit, through no character when
+/// The states of `span` that reach an exit, through splits alone when
 /// `empty`.
 fn reach<B: Bits>(
     states: &[SegState],
@@ -1142,7 +1143,7 @@ impl GlueNfa {
     pub(super) fn reach(&self, node: usize, exit_on: bool, empty: bool, good: &mut Wide) -> bool {
         let (lo, hi) = self.spans[node];
         reach(&self.states, lo as usize..hi as usize, exit_on, empty, good);
-        lo < hi && good.test(lo as usize)
+        good.test(lo as usize)
     }
 }
 

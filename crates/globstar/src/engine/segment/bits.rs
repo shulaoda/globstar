@@ -80,7 +80,7 @@ impl Bits for Wide {
         Wide(vec![0u64; words].into_boxed_slice())
     }
     fn words(n_bits: usize) -> usize {
-        n_bits.div_ceil(64).max(1)
+        n_bits.div_ceil(64)
     }
     #[inline]
     fn set(&mut self, i: usize) {

@@ -22,7 +22,7 @@ function next(c) {
 
 function cases(c) {
   const out = [c];
-  for (let x = next(c); x !== -1 && x !== c; x = next(x)) out.push(x);
+  for (let x = next(c); x !== c; x = next(x)) out.push(x);
   return out;
 }
 

@@ -29,7 +29,6 @@ foo[abc	-	err:UnterminatedClass@3
 # POSIX first-`]` rule (§8.5): a leading `]` is a member, so no closer
 # is left (`[]` itself is in corpus-class.txt).
 foo[]	-	err:UnterminatedClass@3
-# The first `]` of `[]` is a member (§8.5), so the class stays open.
 \\/$^+?.()=!|{},[].*	-	err:UnterminatedClass@16
 
 ## unterminated.brace

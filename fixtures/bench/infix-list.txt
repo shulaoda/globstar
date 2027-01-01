@@ -1,8 +1,8 @@
 # The `infix-dirs-100` bench set: `**/*<i>*/**` for i = 0..99, a folder
 # whose name holds the number anywhere. No key can file these members, so
-# a union searches a path's segments for the numbers: a route no real
-# list here takes, so the set stays out of `all-cases`. No bench path
-# holds a digit, so every path is a miss.
+# a union searches a path's folders for the numbers. No real list here
+# needs that, so the set stays out of `all-cases`. No bench path holds a
+# digit, so every path is a miss.
 **/*0*/**
 **/*1*/**
 **/*2*/**

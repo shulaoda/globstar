@@ -277,7 +277,7 @@ class Builder {
 
   finish(weight) {
     for (const t of this.ends) {
-      const next = t === START ? this.start : this.succs[t];
+      const next = this.succs[t];
       if (next.at(-1) !== ACCEPT) next.push(ACCEPT);
     }
     if (this.succs.some((next) => next.length === 0)) {
@@ -385,9 +385,7 @@ class Builder {
           groups = this.closeSegments(groups);
           break;
         case N_GLOBSTAR:
-          if (groups.some((g) => g.shadow && g.maybeGlobstar)) {
-            groups = groups.filter((g) => !(g.shadow && g.maybeGlobstar));
-          }
+          groups = groups.filter((g) => !(g.shadow && g.maybeGlobstar));
           for (const g of groups) {
             if (g.maybeGlobstar || inSegment(g)) {
               this.append(g, STAR_NODE);
@@ -522,7 +520,7 @@ class Builder {
 
   compileSegment(tokens) {
     if (tokens.some((n) => n.tag === N_LITERAL && hasEscapedSep(n.str))) {
-      return makeElem(EL_WILD, null, makeWild(WK_AFFIX, { minLen: NEVER_LEN, variable: false }));
+      return makeElem(EL_WILD, null, makeWild(WK_AFFIX, { minLen: NEVER_LEN }));
     }
     for (const n of tokens) {
       if (n.tag !== N_LITERAL)

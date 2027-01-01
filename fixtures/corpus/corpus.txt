@@ -535,8 +535,7 @@ a**	a/b	no-match
 **a	a/x	no-match
 **a**	a	match
 **a**	xax	match
-# `**a**` is degenerate `*a*` (neither `**` is segment-occupying); `xay`
-# does match because `*` accepts non-`a` chars too.
+# `**a**` is `*a*`: neither `**` owns its segment.
 **a**	xyz	no-match
 **a**	x/y	no-match
 a/**b	a/xxxb	match

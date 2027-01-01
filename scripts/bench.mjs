@@ -181,8 +181,7 @@ function nsToString(ns) {
   }
 }
 
-function formatCell(val, opts = {}) {
-  if (!val || val === "—") return val;
+function formatCell(val, opts) {
   const ns = timeToNs(val);
   if (ns !== null) {
     const scaled = opts.divideBy ? ns / opts.divideBy : ns;
@@ -422,7 +421,6 @@ if (!SKIP_JS) {
 }
 
 function table(headers, rows) {
-  if (rows.length === 0) return "_(no data)_";
   const sep = headers.map(() => "---").join(" | ");
   const head = headers.join(" | ");
   const body = rows.map((r) => `| ${r.join(" | ")} |`).join("\n");
@@ -609,7 +607,7 @@ sections.push(`## Test corpus
 | \`globstar\` | \`src/**/*.ts\` | \`**\` and \`*\` |
 | \`brace-suffix\` | \`**/*.{ts,tsx,js,jsx}\` | \`**\` and a brace of four extensions |
 | \`reject-prefilter\` | \`**/*.md\` | \`**\` and an extension no bench path has |
-| \`class-anychar\` | \`src/**/n*d[k-m]e?txt\` | a class, \`?\` and several \`*\` |
+| \`class-anychar\` | \`src/**/n*d[k-m]e?txt\` | \`**\`, a class, \`?\` and \`*\` |
 | \`brace-anychar\` | \`src/**/{tob,crazy}/?*.{png,txt}\` | two braces, \`?\` and \`*\` |
 
 ### Pattern sets

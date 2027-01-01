@@ -3,7 +3,7 @@ export class WalkError extends Error {
     super(formatMessage(kind, info ?? {}));
     this.name = "WalkError";
     this.kind = kind;
-    if (info) Object.assign(this, info);
+    Object.assign(this, info);
   }
 
   toJSON() {

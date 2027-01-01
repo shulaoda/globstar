@@ -102,7 +102,6 @@ a	/a	no-match
 
 ## abs.dot_protection_not_bypassed
 # The leading separators a `**/` accepts do not lift dot protection (§9.2, §12).
-# `**/a` cannot cross `.hidden` segment when dot=false (see §12).
 **/a	/.hidden/a	no-match	dot=false
 **/a	.hidden/a	no-match	dot=false
 # But literal `.` in pattern still matches dotfiles at any depth.

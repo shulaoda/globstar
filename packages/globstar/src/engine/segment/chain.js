@@ -109,7 +109,7 @@ function chainOf(graph, nodes, lone, ci) {
   for (let i = 0; i < n; i++) {
     if (!isGlobstar(elem(i))) continue;
     if (globstar === NO_G) globstar = i;
-    else if (g2 < 0 && i > globstar + 1) g2 = i;
+    else if (g2 < 0) g2 = i;
     else return null;
   }
   if (lone) {
@@ -118,7 +118,7 @@ function chainOf(graph, nodes, lone, ci) {
       while (i > 0 && ok(elem(i - 1))) i--;
       return i;
     };
-    const named = n > 0 && elemNamesDir(elem(n - 1));
+    const named = elemNamesDir(elem(n - 1));
     return {
       nodes,
       globstar,
@@ -167,8 +167,8 @@ export function chainMatches(m, chain, str) {
   return split >= 0 && blockBetween(m, ids, g, chain.g2, str, midStart, split);
 }
 
-export function hasLiteral(m, literals, str) {
-  const plain = m.plain;
+export function hasLiteral(m, str) {
+  const { literals, plain } = m;
   let lo = 0;
   let hi = literals.length;
   while (lo < hi) {
@@ -188,7 +188,8 @@ export function hasLiteral(m, literals, str) {
   return false;
 }
 
-export function literalsDir(m, literals, dir) {
+export function literalsDir(m, dir) {
+  const literals = m.literals;
   const root = dir.length === 0;
   let lo = 0;
   let hi = literals.length;
@@ -204,7 +205,7 @@ export function literalsDir(m, literals, dir) {
     prev.charCodeAt(dir.length) === 0x2f &&
     cmpFolded(prev, dir, 0, dir.length, m.ci) === 1;
   const below = root || (lo < literals.length && cmpBelow(literals[lo], dir, m.ci) === 0);
-  return dirMatch(hasLiteral(m, literals, dir) || named, below, false);
+  return dirMatch(hasLiteral(m, dir) || named, below, false);
 }
 
 function cmpBelow(lit, dir, ci) {
@@ -455,8 +456,7 @@ function keysOf(w, ci) {
     prefixes.push(p);
     if (!w.suffixEmpty) {
       for (const s of w.suffixSetStr) suffixes.push(keyOf(s, ci));
-      if (fixed && w.minLen === w.prefixStr.length)
-        for (const s of suffixes) exact.push(then(p, s));
+      if (fixed) for (const s of suffixes) exact.push(then(p, s));
     }
   } else if (w.kind === WK_PIECES) {
     const whole = pieceKeys(w.matcher, true, ci, suffixes);
@@ -492,7 +492,6 @@ function pieceKeys(p, back, ci, out) {
   const from = k === 0 ? 0 : p.ends[k - 1];
   const to = p.ends[k];
   const join = back ? (key, next) => then(next, key) : then;
-  out.length = 0;
   out.push(EMPTY_KEY);
   for (let i = from; i < to; i++) {
     const pos = p.at[back ? to - 1 - (i - from) : i];
@@ -698,17 +697,12 @@ function file(ix, role, kind, key, c, entries) {
   let lookup = 0;
   let len = 0;
   let outer = key.back;
-  let cmp = 0;
-  if (kind === K_EXACT) {
-    len = key.len;
-    cmp = ix.stamp !== null ? key.whole : (key.back & mask(key.len)) >>> 0;
-  } else {
-    if (kind === K_PREFIX) {
-      lookup = KEY_BYTES + short;
-      outer = key.front;
-    } else lookup = short;
-    cmp = (outer & mask(short)) >>> 0;
-  }
+  if (kind === K_EXACT) len = key.len;
+  else if (kind === K_PREFIX) {
+    lookup = KEY_BYTES + short;
+    outer = key.front;
+  } else lookup = short;
+  const cmp = kind === K_EXACT && ix.stamp !== null ? key.whole : outer;
   ix.lookups[role] |= 1 << lookup;
   const bit = outer & 63;
   const at = role * LOOKUPS + lookup;

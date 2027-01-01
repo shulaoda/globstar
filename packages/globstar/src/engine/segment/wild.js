@@ -42,7 +42,7 @@ export function makeWild(kind, fields) {
     suffixSetStr: fields.suffixSetStr ?? null,
     suffixKeys: fields.suffixKeys ?? null,
     suffixEmpty: fields.suffixEmpty ?? false,
-    minLen: fields.minLen ?? 0,
+    minLen: fields.minLen,
     variable: fields.variable ?? true,
     dotProtect: fields.dotProtect ?? false,
     matcher: fields.matcher ?? null,
@@ -79,7 +79,7 @@ export function compileWild(nodes, dot, ci, pools) {
     prefixStr: prefix,
     minLen: prefix.length + anychars,
     variable: hasStar,
-    dotProtect: !dot && prefix.length === 0 && (hasStar || anychars > 0),
+    dotProtect: !dot && prefix.length === 0 && hasStar,
     anySeg: prefix.length === 0 && hasStar && suffixes.some((s) => s.length === 0),
   };
   if (suffixes.length === 1) {
@@ -161,7 +161,7 @@ function suffixProduct(nodes, from, pools) {
 export function wildWeight(w) {
   if (w.kind === WK_AFFIX) return 1;
   if (w.kind === WK_SUFFIXES) return w.suffixSetStr.length + 1;
-  if (w.kind === WK_PIECES) return Math.max(w.matcher.at.length, 1);
+  if (w.kind === WK_PIECES) return w.matcher.at.length;
   return w.matcher.kinds.length;
 }
 
@@ -171,8 +171,7 @@ export function wildConsumes(m, w, str, s, t) {
   const len = t - s;
   switch (w.kind) {
     case WK_AFFIX: {
-      const need = w.minLen;
-      if (len < need || (!w.variable && len !== need)) return false;
+      if (len < w.minLen) return false;
       if (w.prefixStr.length > 0 && !affixEq(w.prefixStr, str, s, ci)) return false;
       if (w.suffixStr.length > 0 && !affixEq(w.suffixStr, str, t - w.suffixStr.length, ci)) {
         return false;
@@ -250,7 +249,6 @@ function compilePieces(nodes, dot, ci) {
       }
       let k = index.get(key);
       if (k === undefined) {
-        if (classes.length > 0xffff) return null;
         k = classes.length;
         index.set(key, k);
         classes.push(set);
@@ -272,7 +270,6 @@ function compilePieces(nodes, dot, ci) {
     minLen: classes.some(setEmpty) ? NEVER_LEN : at.length,
     variable: ends.length > 1 || wide,
     dotProtect: !dot && !canLitDot,
-    anySeg: false,
   };
 }
 
@@ -441,9 +438,9 @@ function reach(nfa, lo, hi, exitOn, empty, good) {
   }
 }
 
-function closeSmall(nfa, set, block) {
+function closeSmall(nfa, set) {
   const one = Int32Array.of(set);
-  closeWide(nfa, one, block);
+  closeWide(nfa, one, true);
   return one[0];
 }
 
@@ -508,7 +505,7 @@ class SegNfaSmall {
     }
     this.closures = exact(closures);
     this.init = closures[entry];
-    this.initDotBlocked = dot ? this.init : closeSmall(builder, 1 << entry, true);
+    this.initDotBlocked = dot ? this.init : closeSmall(builder, 1 << entry);
     this.acceptMask = 1 << (n - 1);
     this.wide = builder.wide;
     this.namesDir = namesDir;
@@ -880,7 +877,7 @@ export class GlueNfa {
     const lo = this.spanLo[node];
     const hi = this.spanHi[node];
     reach(this, lo, hi, exitOn, empty, good);
-    return lo < hi && good[lo] === 1;
+    return good[lo] === 1;
   }
 }
 
@@ -896,11 +893,11 @@ class SegBuilder {
     this.wide = false;
   }
 
-  alloc(kind, byteVal, next, splitB = UNSET, cls = null) {
+  alloc(kind, byteVal, next, cls = null) {
     this.kinds.push(kind);
     this.byteVals.push(byteVal);
     this.nexts.push(next);
-    this.splitBs.push(splitB);
+    this.splitBs.push(UNSET);
     this.clsRefs.push(cls);
     return this.kinds.length - 1;
   }
@@ -958,7 +955,7 @@ class SegBuilder {
       case N_CLASS: {
         const set = charSet(node, this.ci);
         if (setWide(set)) this.wide = true;
-        const s = this.alloc(S_CLASS, 0, UNSET, UNSET, set);
+        const s = this.alloc(S_CLASS, 0, UNSET, set);
         return [s, [s]];
       }
       case N_STAR: {
@@ -984,7 +981,7 @@ class SegBuilder {
 
   litState(b) {
     const cls = this.ci ? letterClass(b) : null;
-    if (cls !== null) return this.alloc(S_CLASS, 0, UNSET, UNSET, cls);
+    if (cls !== null) return this.alloc(S_CLASS, 0, UNSET, cls);
     return this.alloc(S_BYTE, b, UNSET);
   }
 }

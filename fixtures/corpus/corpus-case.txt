@@ -8,7 +8,7 @@
 #
 #     ReAdMe   rEaDmE   match
 #
-# would silently pass if either side were canonicalized at parse/compile.
+# fails if only one side is folded.
 #
 # Format: PATTERN<TAB>PATH<TAB>EXPECTED[<TAB>FLAGS]
 # ============================================================================

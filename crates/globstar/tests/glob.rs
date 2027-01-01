@@ -114,7 +114,7 @@ fn huge_segments_match_without_kept_closures() {
     }
 }
 
-// 18,000 states, two of them active.
+// 27,000 states, two of them active.
 #[test]
 fn wide_graphs_step_by_what_is_active() {
     let g = Glob::new(&("{a/,b/}".repeat(9000) + "x")).unwrap();
@@ -164,8 +164,8 @@ fn edges_that_multiply_stay_linear() {
     }
 }
 
-// The all-below proof feeds at most 65 wildcard-only segments, and a
-// chain's tail tokens are budgeted.
+// The all-below proof feeds at most 65 wildcard-only segments, one more on
+// the sparse NFA, and a chain's tail tokens are budgeted.
 #[test]
 fn match_dir_stays_cheap_on_long_wildcard_chains() {
     let union = Glob::union(["**".to_string(), format!("**/{}x", "*/".repeat(16_000))]).unwrap();

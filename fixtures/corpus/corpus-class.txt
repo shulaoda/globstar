@@ -112,7 +112,6 @@ file[0-9].txt	fileA.txt	no-match
 [-abc]	d	no-match
 [abc-]	c	match
 [abc-]	d	no-match
-# But mid-position `-` between two letters IS a range separator.
 # Negated form: `[!-a]` after `!`, `-` is at items[0] (first position) → literal
 [!-a]	-	no-match
 [!-a]	a	no-match
@@ -139,7 +138,6 @@ file[0-9].txt	fileA.txt	no-match
 [!]]	a	match
 [^]]	]	no-match
 [^]]	a	match
-# Combined with `-` at end
 # The first `]` is a member like any other, so it can start a range
 # (§8.5, as POSIX reads it): `[]-a]` is `]..=a`, `^`, `_` and `` ` `` in it.
 []-a]	]	match
@@ -257,7 +255,6 @@ file[0-9].txt	fileA.txt	no-match
 # ----------------------------------------------------------------------------
 
 ## class.bracket_brace_combinations
-# `[{}]` — class containing `{` and `}` as literals. Matches `{` or `}`.
 # `[{]}` — class `[{]` (containing `{`), then literal `}`. Pattern `{}`.
 [{]}	{}	match
 [{]}	{	no-match
@@ -460,7 +457,7 @@ src/[a-z]*.{ts,rs}	src/main.txt	no-match
 ## class.positive.boundary_ranges
 # A `/` written in a class is an error (§8.2); a range may span `/` and
 # still never matches a separator. These ranges stay above (`0`–`~`) or
-# below (`!`–`.`) `/` to test punctuation coverage.
+# below (space–`.`) `/` to test punctuation coverage.
 [0-~]	0	match
 [0-~]	A	match
 [0-~]	z	match

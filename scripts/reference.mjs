@@ -220,7 +220,7 @@ function regexOfAll(exps, dot, ci) {
   return new RegExp(`^(?:${src})$`, "su");
 }
 
-export function compileRef(pattern, { dot = true, caseInsensitive = false } = {}) {
+export function compileRef(pattern, { dot, caseInsensitive }) {
   const { negated, body } = parse(pattern);
   const exps = expand(body);
   if (exps === null) return null;
@@ -233,7 +233,7 @@ export function compileRef(pattern, { dot = true, caseInsensitive = false } = {}
 // globstar. Other stars may not take that name, so a last segment of such
 // stars alone is read as `?*`. Trailing `/`s of the path are dropped, and a
 // path of `/`s alone keeps one (§15.3).
-export function compileRefDir(pattern, { dot = true, caseInsensitive = false } = {}) {
+export function compileRefDir(pattern, { dot, caseInsensitive }) {
   const { negated, body } = parse(pattern);
   const exps = expand(body);
   if (exps === null) return null;

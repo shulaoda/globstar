@@ -130,7 +130,7 @@ impl Graph {
             (0..n).rev().find(|&j| !ok(elem(j))).map_or(0, |j| j + 1) as u32
         };
         let shape = match (globstars.next(), globstars.next(), globstars.next()) {
-            (Some(g1), Some(g2), None) if g2 > g1 + 1 => Shape::Block {
+            (Some(g1), Some(g2), None) => Shape::Block {
                 g1: g1 as u32,
                 g2: g2 as u32,
             },
@@ -851,7 +851,7 @@ fn keys_of(w: &Wild, ci: bool, k: &mut KeyScratch) -> Option<SegKeys> {
             prefixes.push(p);
             if !set.has_empty() {
                 suffixes.extend(set.iter().map(|s| Key::of(s, ci)));
-                if fixed && w.min_len as usize == p.len {
+                if fixed {
                     exact.extend(suffixes.iter().map(|&s| p.then(s)));
                 }
             }
@@ -908,7 +908,6 @@ fn infix_of(w: &Wild, read: Option<Kind>, ci: bool) -> Option<Box<[u8]>> {
 fn piece_keys(p: &Pieces, back: bool, ci: bool, out: &mut Vec<Key>) -> bool {
     let piece = p.piece(if back { p.count() - 1 } else { 0 });
     let join = |key: Key, next: Key| if back { next.then(key) } else { key.then(next) };
-    out.clear();
     out.push(Key::EMPTY);
     for k in 0..piece.len() {
         match piece[if back { piece.len() - 1 - k } else { k }] {
@@ -1140,8 +1139,8 @@ impl ChainIndex {
                 key.back,
                 self.exact(key.back, key.len, || key.whole),
             ),
-            Kind::Suffix => (short, 0, key.back, key.back & mask(short)),
-            Kind::Prefix => (KEY_BYTES + short, 0, key.front, key.front & mask(short)),
+            Kind::Suffix => (short, 0, key.back, key.back),
+            Kind::Prefix => (KEY_BYTES + short, 0, key.front, key.front),
         };
         let r = role as usize;
         self.lookups[r] |= 1 << lookup;

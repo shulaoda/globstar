@@ -128,7 +128,7 @@ export class SegmentMatcher {
     if (ix !== null) {
       return ix.stamp === null ? this._indexedChainMatches(str) : this._manyChainMatches(str);
     }
-    if (this.literals !== null && hasLiteral(this, this.literals, str)) return true;
+    if (this.literals !== null && hasLiteral(this, str)) return true;
     if (chains.length === 0) return false;
     const len = str.length;
     const first = len > 0 ? str.charCodeAt(0) : -1;
@@ -205,7 +205,7 @@ export class SegmentMatcher {
 
   _picked(id, str) {
     if (this.literals === null) return chainMatches(this, this.chains[id], str);
-    if (id === 0) return hasLiteral(this, this.literals, str);
+    if (id === 0) return hasLiteral(this, str);
     return chainMatches(this, this.chains[id - 1], str);
   }
 
@@ -262,7 +262,7 @@ export class SegmentMatcher {
   _matchDir(str) {
     if (this.nfa !== null) return nfaDir(this, str);
     if (this.chains.length > 0) return chainDir(this, str);
-    return literalsDir(this, this.literals, str);
+    return literalsDir(this, str);
   }
 }
 
@@ -289,7 +289,6 @@ function trailing(nodes, end, afterGlobstar) {
 }
 
 function suffixSet(nodes) {
-  if (nodes.length === 0) return [];
   const last = nodes[nodes.length - 1];
   if (last.tag !== N_BRACE) return [];
   const common = trailing(nodes, nodes.length - 1, false);

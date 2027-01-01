@@ -51,7 +51,6 @@ function parseFlags(s, flags, at) {
     else if (k === "case_insensitive") flags.caseInsensitive = v === "true";
     else throw new Error(`${at}: unknown flag "${k}"`);
   }
-  return flags;
 }
 
 function patternsOf(raw, at) {

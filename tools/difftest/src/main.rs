@@ -122,9 +122,9 @@ fn handle(line: &str) -> String {
     }
 }
 
-/// A walk's items in yield order, each after a tab: `F:` a file, `io:` an
-/// I/O error, then the path below `cwd` with `/`
-/// separators; `pat:<pattern>` when a pattern or ignore entry fails.
+/// A walk's items in yield order, each after a tab: `F:` a file, or a link
+/// returned as itself, `io:` an I/O error, then the path below `cwd` with
+/// `/` separators; `pat:<pattern>` when a pattern or ignore entry fails.
 fn walk(cols: &[&str]) -> String {
     let bad = || "err:BadRequest".to_string();
     let (Some(flags), Some(cwd), Some(n)) = (cols.first(), cols.get(1), cols.get(2)) else {
@@ -250,45 +250,20 @@ fn err_token(e: &GlobError) -> String {
     format!("err:{kind}{at}{index}")
 }
 
+/// The two escapes the drivers write: `\\` and `\xhh`.
 fn unescape(s: &str) -> Vec<u8> {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'\\' && i + 1 < b.len() {
-            match b[i + 1] {
-                b'\\' => {
-                    out.push(b'\\');
-                    i += 2;
-                }
-                b'x' if i + 3 < b.len() => {
-                    let hi = hex(b[i + 2]);
-                    let lo = hex(b[i + 3]);
-                    match (hi, lo) {
-                        (Some(h), Some(l)) => out.push((h << 4) | l),
-                        // A malformed `\x`: a lone backslash stands in.
-                        _ => out.push(b'\\'),
-                    }
-                    i += 4;
-                }
-                _ => {
-                    out.push(b'\\');
-                    i += 1;
-                }
-            }
+    let mut out = Vec::with_capacity(s.len());
+    let mut rest = s;
+    while let Some((plain, escape)) = rest.split_once('\\') {
+        out.extend_from_slice(plain.as_bytes());
+        rest = if let Some(hex) = escape.strip_prefix('x') {
+            out.push(u8::from_str_radix(&hex[..2], 16).expect("two hex digits"));
+            &hex[2..]
         } else {
-            out.push(b[i]);
-            i += 1;
-        }
+            out.push(b'\\');
+            escape.strip_prefix('\\').expect("a second backslash")
+        };
     }
+    out.extend_from_slice(rest.as_bytes());
     out
-}
-
-fn hex(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
 }

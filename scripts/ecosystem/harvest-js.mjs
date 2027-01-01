@@ -74,19 +74,10 @@ export async function harvestMocha({ dir, real, wrap, extra = {} }) {
     }
   };
   const it = (title, fn) => top().tests.push({ title, fn });
-  const noop = () => {};
-  describe.skip = noop;
-  describe.only = describe;
-  it.skip = noop;
-  it.only = it;
   const hook = (name) => (fn) => top().hooks[name].push(fn);
   const mocha = {
     describe,
     it,
-    context: describe,
-    specify: it,
-    xdescribe: noop,
-    xit: noop,
     before: hook("before"),
     beforeEach: hook("beforeEach"),
     after: hook("after"),
@@ -95,23 +86,11 @@ export async function harvestMocha({ dir, real, wrap, extra = {} }) {
 
   const SKIP = Symbol("skip");
   const ctx = {
-    timeout: noop,
-    slow: noop,
-    retries: noop,
     skip() {
       throw SKIP;
     },
   };
-  const call = async (fn) => {
-    if (fn.length >= 1) {
-      await Promise.race([
-        new Promise((resolve) => fn.call(ctx, () => resolve())),
-        new Promise((resolve) => setTimeout(resolve, 2000)),
-      ]);
-    } else {
-      await fn.call(ctx);
-    }
-  };
+  const call = async (fn) => fn.call(ctx);
   let failures = 0;
   const run = async (suite, chain) => {
     const path = [...chain, suite];

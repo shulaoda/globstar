@@ -1,6 +1,6 @@
 import { IS_WINDOWS_SEP } from "../bytes.js";
 
-export const wordsFor = (nBits) => Math.max(1, (nBits + 31) >>> 5);
+export const wordsFor = (nBits) => (nBits + 31) >>> 5;
 
 export const bitTest = (a, i) => (a[i >>> 5] & (1 << (i & 31))) !== 0;
 
