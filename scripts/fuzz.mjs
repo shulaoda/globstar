@@ -82,8 +82,9 @@ function rng(seed) {
 }
 
 // Mostly what the twins could read differently: classes, braces, `**` in
-// every position, escapes, stray closers, characters past ASCII. All of it is
-// valid UTF-8, since a Rust pattern is a `&str`.
+// every position, escapes, stray closers, characters past ASCII. One brace
+// has 17 branches: past 16 the suffix check keeps only the ending they share.
+// All of it is valid UTF-8, since a Rust pattern is a `&str`.
 const PAT_TOKENS = [
   "a",
   "b",
@@ -132,6 +133,7 @@ const PAT_TOKENS = [
   "[!中🎉]",
   "{a,b}",
   "{a,bc,def}",
+  "{a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q}",
   "{a}",
   "{,a}",
   "{a,}",
@@ -176,8 +178,9 @@ const PAT_TOKENS = [
 ];
 // In these JS strings `\xHH` is a character, not a byte. A lone surrogate
 // goes to Rust as U+FFFD, which is how the JS package must read it
-// (GLOB_SPEC §2.1).
+// (GLOB_SPEC §2.1). The backtick is the character before `a`.
 const PATH_TOKENS = [
+  "`",
   "a",
   "b",
   "c",
@@ -552,9 +555,10 @@ function makeGen(seed) {
   };
 
   // A union of variants of one pattern, each with one or two segments
-  // changed. Such members are factored together.
+  // changed. Such members are factored together. `??*{a,}` is read by an NFA
+  // and takes no name of one character.
   const LITERALS = ["a", "b", "c", "src", ".git", "A"];
-  const SEGMENTS = ["*", "*.ts", "?", "**", "a*", "[ab]", "[aé]", "{a,b}", "*x", "*a*"];
+  const SEGMENTS = ["*", "*.ts", "?", "**", "a*", "[ab]", "[aé]", "{a,b}", "*x", "*a*", "??*{a,}"];
   const genSegment = () => (chance(0.6) ? pick(LITERALS) : pick(SEGMENTS));
   // Sometimes adds an empty segment, as in `a//b` or a trailing `/`.
   const withEmpty = (segs) => {
@@ -612,6 +616,7 @@ function makeGen(seed) {
   // An ignore list of 20 to 400 members, in the shapes real lists hold. The
   // names and extensions are few, so that many members share a key of the
   // chain index. `*/?/*` has no key, and the key of `*a*` is searched for.
+  // `/a/b` starts with an empty segment.
   // One list in seven may also hold an odd member, with more `**`s than a
   // chain takes or with a brace on each side of a `*`.
   const NAMES = [
@@ -637,6 +642,7 @@ function makeGen(seed) {
   const MEMBERS = [
     () => name(),
     () => `${name()}/${name()}`,
+    () => `/${name()}/${name()}`,
     () => `${name()}/${name()}/${name()}.${ext()}`,
     () => `**/${name()}`,
     () => `**/${name()}.${ext()}`,
