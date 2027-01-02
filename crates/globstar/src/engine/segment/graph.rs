@@ -11,7 +11,7 @@ pub(super) const INNER: u32 = u32::MAX;
 pub(super) const ACCEPT: u32 = u32::MAX;
 
 const START: u32 = u32::MAX;
-const COPY_COST: usize = 4;
+const COPY_COST: usize = 6;
 const LINEAR_GROUPS: usize = 16;
 
 static STAR: Node = Node::Star;

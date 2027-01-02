@@ -39,7 +39,7 @@ const B_CUT = 2;
 
 export const room = (weight) => Math.max(4 * weight, 1 << 16);
 
-const COPY_COST = 4;
+const COPY_COST = 6;
 
 const LINEAR_GROUPS = 16;
 
